@@ -15,6 +15,12 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - Keyboard: arrow keys or WASD. Touch or mouse: pressing anywhere on the garden shows a joystick at that point; dragging moves the character; releasing hides it.
 - The character cannot leave the garden. The camera follows the character.
 
+## Parachute Spawn
+
+- Entering a garden, the character drifts down from the sky under a striped parachute, swaying, and lands where it starts. A shadow on the ground shows the landing spot and grows as it comes down. The canopy folds and disappears after landing, and the name label appears.
+- The character cannot move or tackle until it lands, about 1.4 seconds after entering.
+- Players who join later also parachute in on everyone else's screen. Players already in the garden when you enter are drawn standing.
+
 ## Sprint Tackles
 
 - While sprinting, press Z on the keyboard or release Run on touch while still holding the joystick in a direction. Walking, standing, exhaustion and cancelled touches do not trigger a tackle.

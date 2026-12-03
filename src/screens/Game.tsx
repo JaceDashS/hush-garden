@@ -54,6 +54,7 @@ import { BUBBLE_MS, CHAT_MAX_LENGTH, CHAT_RANGE, appendChatEntry, cleanMessage, 
 import { addSpeaker, applyPreset, deletePreset, moveSpeaker, removeSpeaker, resetGarden, savePreset, updateSpeaker, type MyGarden } from "../domain/garden";
 import { MAX_SPEAKERS, audibleCount, defaultSound, lookOf, type SourceLook, type Speaker, type SpeakerSound } from "../domain/sound";
 import { MAX_STAMINA, RUN_SPEED, initialStaminaState, spendTackleStamina, stepStamina, type StaminaState } from "../domain/stamina";
+import { LATE_JOIN_MS, PARACHUTE_LAND_MS, PARACHUTE_MS } from "../domain/spawn";
 import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, TACKLE_MS, TACKLE_SPEED, tackleTarget, type ImpactRole } from "../domain/tackle";
 import type { TextKey } from "../domain/text";
 import { GARDEN_SIZE, TILE_WIDTH, WALK_SPEED, clampToGarden, distance, keysToInput, step, toGarden, toScreen, type Point } from "../domain/world";
@@ -177,6 +178,12 @@ export function Game({
   const [motion, setMotion] = useState<Record<string, { facing: 1 | -1; walking: boolean }>>({});
   const [remoteActions, setRemoteActions] = useState<Record<string, Actor["action"]>>({});
   const [bonks, setBonks] = useState<Record<string, { role: ImpactRole; startedAt: number }>>({});
+  // Parachute spawns by actor id ("me" for this player), cleared once the effect ends.
+  const [spawns, setSpawns] = useState<Record<string, number>>({});
+  const mySpawnAt = useRef(0);
+  // When the garden last became reachable; players listed right after that are already standing.
+  const reachedAt = useRef(0);
+  const seenPlayers = useRef<Set<string>>(new Set());
   const bonkTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const remoteTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const pendingHold = useRef<Speaker | null>(null);
@@ -398,7 +405,7 @@ export function Game({
     const length = Math.hypot(direction.x, direction.y);
     if (length <= 0.05 || !staminaRef.current.sprinting || acting.current ||
       panelRef.current || carryIdRef.current || linkRef.current !== "online" ||
-      now < stunUntilRef.current || tackle.current || (isRoom && !roomDetailRef.current?.allowInteraction)) return;
+      now < stunUntilRef.current || now < mySpawnAt.current + PARACHUTE_LAND_MS || tackle.current || (isRoom && !roomDetailRef.current?.allowInteraction)) return;
     staminaRef.current = spendTackleStamina(staminaRef.current, now);
     tackle.current = { direction: { x: direction.x / length, y: direction.y / length }, startedAt: now, until: now + TACKLE_MS, hit: false };
     triggerBonkEffect("me", "tackle");
@@ -472,7 +479,8 @@ export function Game({
       const seconds = (now - previous) / 1000;
       last = now;
       const stick = joystick.current;
-      const stunned = now < stunUntilRef.current;
+      // Landing under the parachute holds the character still, like a stun.
+      const stunned = now < stunUntilRef.current || now < mySpawnAt.current + PARACHUTE_LAND_MS;
       const input = acting.current || stunned ? { x: 0, y: 0 } : stick.x || stick.y ? stick : keysToInput(keys.current);
       const dive = tackle.current;
       if (dive && (stunned || now >= dive.until)) tackle.current = null;
@@ -1540,6 +1548,42 @@ export function Game({
     }
   };
 
+  const spawn = useCallback((id: string, at: number) => {
+    setSpawns((current) => ({ ...current, [id]: at }));
+    setTimeout(() => {
+      if (!alive.current) return;
+      setSpawns((current) => {
+        if (current[id] !== at) return current;
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+    }, PARACHUTE_MS);
+  }, []);
+
+  // This player parachutes in the first time the garden is reachable.
+  useEffect(() => {
+    if (link !== "online") return;
+    const now = Date.now();
+    reachedAt.current = now;
+    if (mySpawnAt.current) return;
+    mySpawnAt.current = now;
+    spawn("me", now);
+  }, [link, spawn]);
+
+  // Players who join after this player has landed parachute in; those already here are standing.
+  useEffect(() => {
+    const now = Date.now();
+    const late = reachedAt.current > 0 && now - reachedAt.current >= LATE_JOIN_MS;
+    const ids = new Set(Object.keys(others));
+    for (const id of ids) {
+      if (seenPlayers.current.has(id)) continue;
+      seenPlayers.current.add(id);
+      if (late) spawn(id, now);
+    }
+    for (const id of seenPlayers.current) if (!ids.has(id)) seenPlayers.current.delete(id);
+  }, [others, spawn]);
+
   const myName = online ? entry?.name ?? "…" : settings.name || t("name.me");
   const actors: Actor[] = useMemo(() => {
     const list: Actor[] = Object.values(others).map((player) => {
@@ -1558,6 +1602,7 @@ export function Game({
         walking: motion[player.id]?.walking,
         muted: player.muted,
         bonk: bonks[player.id],
+        spawnedAt: spawns[player.id],
         carrying: remoteAction ? undefined : held ? lookOf(held.sound) : undefined,
         action: remoteAction,
       };
@@ -1576,11 +1621,12 @@ export function Game({
       muted: !playing,
       stamina: staminaUi,
       bonk: bonks.me,
+      spawnedAt: spawns.me,
       carrying: action ? undefined : carried ? lookOf(carried.sound) : undefined,
       action,
     });
     return list;
-  }, [others, remoteActions, placed, motion, bubbles, bonks, me, myName, place, facing, walking, playing, staminaUi, settings.character, settings.customCharacter, carried, action, isLocalTest, testName, testPlace]);
+  }, [others, remoteActions, placed, motion, bubbles, bonks, spawns, me, myName, place, facing, walking, playing, staminaUi, settings.character, settings.customCharacter, carried, action, isLocalTest, testName, testPlace]);
 
   const liftable = useMemo(() => {
     if (!canEdit || carryId || action) return null;

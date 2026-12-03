@@ -4,6 +4,13 @@
 
 Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`). "Browser check" means a manual run of the web build on 2026-11-11 against a local API.
 
+## Parachute Spawn
+
+- Input: a player entering Test Garden, then a second tab entering while the first is already inside.
+- Steps: Enter in the first tab and hold an arrow key right away; enter in the second tab after a few seconds and watch from the first.
+- Result: The first character drifts down under a parachute and starts moving only after landing at about 1.4 s; the canopy folds by 1.8 s and the name label fades in. The second player parachutes in on the first tab, while the first player is already standing on the second tab.
+- Test: "a spawning character drifts down under a parachute, lands and folds it" covers the fall, landing and fold timing.
+
 ## Sprint Tackle Controls
 
 - Input: a player in the private garden with stamina available.

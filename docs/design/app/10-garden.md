@@ -13,6 +13,24 @@
 - The joystick has a 15% dead zone; a half-pushed stick walks slower.
 - Scenario: Up is held at (10, 10) for 0.1 s → the character moves straight up the screen, garden x and y both decrease.
 
+## Parachute Spawn
+
+- Input: the time this player's garden first becomes reachable (`link` turns "online"), and players appearing in `others`.
+- Output: a 1.8 second parachute effect per spawning actor; this player cannot move or tackle for the first 1.4 seconds.
+- Code: `src/domain/spawn.ts` → `parachuteAt()`, `PARACHUTE_MS`, `PARACHUTE_LAND_MS`, `LATE_JOIN_MS`; `src/screens/Game.tsx` → `spawn()`, `spawns`, `mySpawnAt`, `reachedAt`; `src/game/Scene.tsx` → `ActorView`, `ParachuteArt`, `LandingShadow`.
+- `parachuteAt()` returns the height (260 px easing down to 0 over the first 78%), the sway (up to 9 degrees, fading as it lands) and the canopy fold for the last 22%, or null once the effect ends. It depends only on elapsed time.
+- `Game` spawns "me" the first time `link` is "online". A player appearing in `others` spawns only when at least `LATE_JOIN_MS` (1.5 s) has passed since the garden last became reachable, so the first snapshot after entering or reconnecting is drawn standing. Each spawn entry is removed after `PARACHUTE_MS`. The movement loop and `startTackle()` treat the time before landing like a stun.
+- `ActorView` lifts the character and canopy by the height, swings them around the canopy, hides the name label and stamina bar while falling, and fades the label in as the canopy folds. The landing shadow stays on the ground.
+- Scenario: A player enters Test Garden → the character starts 260 px above its spot under the canopy, lands at about 1.4 s, the canopy folds by 1.8 s and the name label appears; arrow keys do nothing until landing.
+
+```mermaid
+flowchart LR
+    Enter[Garden reachable] --> Fall[Fall under canopy 1.4 s]
+    Fall --> Land[Land and move again]
+    Land --> Fold[Canopy folds 0.4 s]
+    Join[Player appears after 1.5 s] --> Fall
+```
+
 ## Sprint Tackles
 
 - Input: a sprinting character's movement direction and either a fresh Z keypress or the Run finger lifting while the joystick finger still directs movement.

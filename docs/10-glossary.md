@@ -19,6 +19,11 @@
 - Definition: A placed sound source: a position, a name and one sound. Its sound is either the synthesiser or a nature source; a nature source is drawn as its own object instead of a cabinet.
 - Code: `Speaker`, `SpeakerSound`, `SynthSound` in `src/domain/sound.ts`
 
+## Parachute Spawn
+- Definition: How a character enters a garden: it drifts down from the sky under a parachute and lands before it can move. Players who join later parachute in on others' screens.
+- Code: `parachuteAt()`, `PARACHUTE_MS` in `src/domain/spawn.ts`; `spawn()` in `src/screens/Game.tsx`; `ParachuteArt` in `src/game/Scene.tsx`
+- Avoid: "respawn" (it happens on entry, not after being knocked down)
+
 ## Tackle
 - Definition: A feet-first slide, like a football slide tackle, started while sprinting. In a room with tackling enabled, a player hit by the slide falls and is stunned.
 - Code: `startTackle()` in `src/screens/Game.tsx`, `tackleTarget()`, `slidePose()` and `tackleDust()` in `src/domain/tackle.ts`

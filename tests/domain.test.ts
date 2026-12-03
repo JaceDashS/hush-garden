@@ -14,6 +14,7 @@ import { DEFAULT_TEMPO, RECORDINGS, TEMPO, defaultRecording } from "../src/domai
 import { MAX_OSCILLATORS, MAX_SPEAKERS, NATURE_SOURCES, REACH, WAVES, audibleCount, baseLevel, defaultSound, gainAt, isMono, isSynth, lookOf, loudnessAt, loudnessOf, mixFor, normalizeSound, reachOf, waveShape, withMono, withSource, type Speaker, type SpeakerSound, type SynthSound } from "../src/domain/sound.ts";
 import { GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, SCREEN_PX_PER_TILE, joystickToInput, keysToInput, nextZoom, step, toGarden, toScreen } from "../src/domain/world.ts";
 import { TACKLE_EFFECT_MS, TACKLE_MS, slidePose, tackleDust, tackleTarget } from "../src/domain/tackle.ts";
+import { PARACHUTE_HEIGHT, PARACHUTE_LAND_MS, PARACHUTE_MS, parachuteAt } from "../src/domain/spawn.ts";
 
 /** A brown noise at the given volume with no oscillators, so its loudest part is the noise. */
 const noiseAt = (level: number): SynthSound => ({ ...defaultSound(), noise: { color: "brown", level }, oscillators: [] });
@@ -61,6 +62,22 @@ test("a slide tackle trails dust behind the feet that settles before the effect 
   for (const puff of [...sliding, ...tackleDust(TACKLE_MS + 100)]) assert.ok(puff.opacity > 0 && puff.opacity <= 1 && puff.radius > 0);
   assert.deepEqual(tackleDust(TACKLE_EFFECT_MS), []);
   assert.deepEqual(tackleDust(TACKLE_MS * 0.5), tackleDust(TACKLE_MS * 0.5));
+});
+
+test("a spawning character drifts down under a parachute, lands and folds it", () => {
+  const start = parachuteAt(0)!;
+  assert.equal(start.height, PARACHUTE_HEIGHT);
+  assert.equal(start.landed, false);
+  const half = parachuteAt(PARACHUTE_LAND_MS / 2)!;
+  const late = parachuteAt(PARACHUTE_LAND_MS * 0.9)!;
+  assert.ok(half.height < PARACHUTE_HEIGHT && late.height < half.height && late.height > 0);
+  assert.ok(PARACHUTE_HEIGHT - half.height > half.height - late.height, "it slows down near the ground");
+  const landed = parachuteAt(PARACHUTE_LAND_MS)!;
+  assert.ok(landed.landed && landed.height === 0 && landed.canopy === 1);
+  const folding = parachuteAt((PARACHUTE_LAND_MS + PARACHUTE_MS) / 2)!;
+  assert.ok(folding.canopy < 1 && folding.opacity < 1 && folding.opacity > 0);
+  assert.equal(parachuteAt(PARACHUTE_MS), null);
+  assert.deepEqual(parachuteAt(400), parachuteAt(400));
 });
 
 test("moves up the screen when up is pressed", () => {

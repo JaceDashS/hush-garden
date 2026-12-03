@@ -7,6 +7,7 @@ import type { CharacterKind } from "../domain/characters";
 import { CHAT_RANGE } from "../domain/chat";
 import { defaultSpeakerName } from "../domain/garden";
 import { lookOf, type SourceLook, type Speaker } from "../domain/sound";
+import { PARACHUTE_HEIGHT, parachuteAt } from "../domain/spawn";
 import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, slidePose, tackleDust, type ImpactRole } from "../domain/tackle";
 import { TILE_HEIGHT, TILE_WIDTH, joystickToInput, nextZoom, toScreen, type Point } from "../domain/world";
 import { useT } from "../i18n";
@@ -38,6 +39,8 @@ export interface Actor {
   muted?: boolean;
   stamina?: { value: number; exhausted: boolean };
   bonk?: { role: ImpactRole; startedAt: number };
+  /** When the character spawned; it drifts down under a parachute for a short while after. */
+  spawnedAt?: number;
 }
 
 /** Something pressable placed in the garden, such as the lift button beside a speaker. */
@@ -189,6 +192,22 @@ function TackleDust({ elapsed, facing }: { elapsed: number; facing: 1 | -1 }) {
   );
 }
 
+const CANOPY_BOX = { width: 100, height: 80, left: (CHARACTER_SIZE.width - 100) / 2, top: -70 };
+
+/** The parachute over a spawning character: a striped canopy with lines down to its shoulders. */
+function ParachuteArt({ canopy, opacity }: { canopy: number; opacity: number }) {
+  return (
+    <View pointerEvents="none" testID="parachute" style={{ position: "absolute", left: CANOPY_BOX.left, top: CANOPY_BOX.top, width: CANOPY_BOX.width, height: CANOPY_BOX.height, opacity, transformOrigin: `${CANOPY_BOX.width / 2}px ${CANOPY_BOX.height - 4}px`, transform: [{ scaleY: Math.max(0.05, canopy) }] }}>
+      <Svg width={CANOPY_BOX.width} height={CANOPY_BOX.height} viewBox={`0 0 ${CANOPY_BOX.width} ${CANOPY_BOX.height}`}>
+        <Path d="M8 33 L36 76 M50 35 L50 74 M92 33 L64 76" stroke="#4a4038" strokeWidth={1.4} />
+        <Path d="M4 33 Q50 -14 96 33 Q85 27 73 33 Q62 27 50 35 Q38 27 27 33 Q15 27 4 33 Z" fill="#ff9eb5" stroke="#4a4038" strokeWidth={2.2} strokeLinejoin="round" />
+        <Path d="M27 33 Q30 12 50 4 Q40 14 38 30 Q33 29 27 33 Z" fill="#fff5f7" />
+        <Path d="M73 33 Q70 12 50 4 Q60 14 62 30 Q67 29 73 33 Z" fill="#fff5f7" />
+      </Svg>
+    </View>
+  );
+}
+
 function BonkHitStars({ progress }: { progress: number }) {
   const fade = progress < 0.75 ? 1 : Math.max(0, 1 - (progress - 0.75) / 0.25);
   const orbit = progress * Math.PI * 3;
@@ -320,17 +339,29 @@ function ActorBody({ actor, moment, progress, sheet, bonkProgress, bonkStunProgr
   );
 }
 
+/** Where a falling character will land: a shadow on the ground that grows as it comes down. */
+function LandingShadow({ height }: { height: number }) {
+  const near = 1 - Math.min(1, height / PARACHUTE_HEIGHT);
+  const width = 18 + 22 * near;
+  return (
+    <View pointerEvents="none" style={{ position: "absolute", bottom: CHARACTER_SIZE.height - CHARACTER_FEET.y - 4, left: 90 - width / 2, width, height: width / 3.2, borderRadius: width, backgroundColor: "rgba(74,64,56,1)", opacity: 0.1 + 0.15 * near }} />
+  );
+}
+
 /** While an action plays, a timer redraws the character frame by frame. */
 function ActorView({ actor }: { actor: Actor }) {
   const [now, setNow] = useState(() => Date.now());
   const action = actor.action;
   const bonk = actor.bonk;
+  const spawnedAt = actor.spawnedAt;
   useEffect(() => {
-    if (!action && !bonk) return;
+    if (!action && !bonk && !spawnedAt) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), ACTION_FRAME_MS);
     return () => clearInterval(timer);
-  }, [action, bonk]);
+  }, [action, bonk, spawnedAt]);
+  const drop = spawnedAt ? parachuteAt(now - spawnedAt) : null;
+  const falling = !!drop && !drop.landed;
   const sheet = useSheet(actor.custom);
   const kind = actionKindOf(actor.kind, actor.custom);
   const moment = action ? actionAt(kind, action.name, now - action.startedAt, action.ground) : null;
@@ -353,12 +384,16 @@ function ActorView({ actor }: { actor: Actor }) {
           </View>
         )}
       </View>
-      <View style={{ height: LABEL_HEIGHT, marginBottom: 2 + headroom, backgroundColor: "rgba(255,250,242,0.88)", borderRadius: 10, paddingHorizontal: 8, justifyContent: "center", alignItems: "center" }}>
+      <View style={{ opacity: drop ? 1 - drop.opacity : 1, height: LABEL_HEIGHT, marginBottom: 2 + headroom, backgroundColor: "rgba(255,250,242,0.88)", borderRadius: 10, paddingHorizontal: 8, justifyContent: "center", alignItems: "center" }}>
         <T size={11.5} weight="800" lines={1}>{actor.name}</T>
         <T size={9.5} weight="600" tone="muted" lines={1}>{actor.label}</T>
       </View>
-      <ActorBody actor={actor} moment={moment} progress={progress} sheet={sheet} bonkProgress={bonkProgress} bonkStunProgress={bonkStunProgress} />
-      {!!actor.stamina && <StaminaBar value={actor.stamina.value} exhausted={actor.stamina.exhausted} />}
+      {falling && <LandingShadow height={drop.height} />}
+      <View style={drop ? { transformOrigin: `${CHARACTER_SIZE.width / 2}px ${CANOPY_BOX.top + 30}px`, transform: [{ translateY: -drop.height }, { rotate: `${drop.sway}deg` }] } : undefined}>
+        {!!drop && <ParachuteArt canopy={drop.canopy} opacity={drop.opacity} />}
+        <ActorBody actor={actor} moment={moment} progress={progress} sheet={sheet} bonkProgress={bonkProgress} bonkStunProgress={bonkStunProgress} />
+      </View>
+      {!!actor.stamina && !falling && <StaminaBar value={actor.stamina.value} exhausted={actor.stamina.exhausted} />}
     </View>
   );
 }
@@ -374,6 +409,7 @@ const ActorMemo = React.memo(ActorView, (a, b) =>
   a.actor.stamina?.value === b.actor.stamina?.value &&
   a.actor.stamina?.exhausted === b.actor.stamina?.exhausted &&
   a.actor.bonk === b.actor.bonk &&
+  a.actor.spawnedAt === b.actor.spawnedAt &&
   a.actor.kind === b.actor.kind &&
   a.actor.custom === b.actor.custom &&
   a.actor.name === b.actor.name &&
