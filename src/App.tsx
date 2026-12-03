@@ -32,9 +32,9 @@ function Home({ character, onPick }: { character: CharacterKind; onPick: (mode: 
     <View style={{ flex: 1, backgroundColor: colors.sky, alignItems: "center", justifyContent: "center", padding: 20 }}>
       <Prepared style={{ width: "100%", maxWidth: 380, gap: 14 }}>
         <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "center", gap: 6 }}>
-          <SpeakerArt color="brown" playing />
+          <SpeakerArt color="brown" />
           <Character kind={character} walking />
-          <SpeakerArt color="pink" playing />
+          <SpeakerArt color="pink" />
         </View>
         <Card>
           <T size={30} weight="800" style={{ textAlign: "center" }}>Hush Garden</T>

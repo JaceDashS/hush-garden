@@ -6,8 +6,8 @@ import { CARRY, NEUTRAL, actionAt, actionDuration, actionKindOf, type ActionMome
 import type { CharacterKind } from "../domain/characters";
 import { CHAT_RANGE } from "../domain/chat";
 import { defaultSpeakerName } from "../domain/garden";
-import { lookOf, loudnessAt, type SourceLook, type Speaker } from "../domain/sound";
-import { TILE_HEIGHT, TILE_WIDTH, distance, joystickToInput, nextZoom, toScreen, type Point } from "../domain/world";
+import { lookOf, type SourceLook, type Speaker } from "../domain/sound";
+import { TILE_HEIGHT, TILE_WIDTH, joystickToInput, nextZoom, toScreen, type Point } from "../domain/world";
 import { useT } from "../i18n";
 import { T, colors } from "../ui";
 import { CHARACTER_FEET, CHARACTER_SIZE, Character } from "./characters";
@@ -431,13 +431,12 @@ export function Scene({ me, actors, speakers, carriedId, heldIds, chatRipples, m
         {speakers.map((speaker) => {
           if (speaker.id === carriedId || heldIds?.has(speaker.id)) return null;
           const at = place(speaker);
-          const playing = loudnessAt(distance(me, speaker), speaker.sound) > 0.01;
           return (
             <View key={speaker.id} pointerEvents="none" style={{ position: "absolute", left: at.left - 70, top: at.top - SPEAKER_SIZE.height - 14, width: 140, alignItems: "center", zIndex: depth(speaker) }}>
               <View style={{ height: 18, backgroundColor: "rgba(255,250,242,0.88)", borderRadius: 9, paddingHorizontal: 7, justifyContent: "center" }}>
                 <T size={10.5} weight="700" tone="muted" lines={1}>{speaker.name || defaultSpeakerName(speaker.sound, t)}</T>
               </View>
-              <SourceArt look={lookOf(speaker.sound)} playing={playing} />
+              <SourceArt look={lookOf(speaker.sound)} />
             </View>
           );
         })}

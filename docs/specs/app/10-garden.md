@@ -67,6 +67,7 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - The waves have the colour of the noise: brown for brown noise, pink for pink noise, white for white noise. A nature source has a colour of its own, such as blue for rain and orange for the campfire.
 - A louder speaker is heard further away, so its waves spread wider, and they are brighter. A silent speaker sends none.
 - Where waves overlap, their colours blend.
+- The synthesiser speaker cabinet shows the same artwork at every listening distance.
 - A held speaker's shadow moves with the character.
 
 ## Equalizer

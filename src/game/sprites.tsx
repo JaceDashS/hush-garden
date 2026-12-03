@@ -71,17 +71,11 @@ export const SPEAKER_SIZE = { width: 60, height: 76 };
 const SPEAKER_TINT = { brown: "#d9a877", pink: "#ffb3c6", white: "#f4f1ea" } as const;
 
 /** The synthesiser speaker: a smiling cabinet on little feet, tinted by its noise colour. `shadow` false leaves out the ground shadow for a speaker held in the air. */
-export const SpeakerArt = React.memo(function SpeakerArt({ color, selected, playing, shadow = true }: { color: keyof typeof SPEAKER_TINT; selected?: boolean; playing?: boolean; shadow?: boolean }) {
+export const SpeakerArt = React.memo(function SpeakerArt({ color, selected, shadow = true }: { color: keyof typeof SPEAKER_TINT; selected?: boolean; shadow?: boolean }) {
   const tint = SPEAKER_TINT[color];
   return (
     <Svg width={SPEAKER_SIZE.width} height={SPEAKER_SIZE.height} viewBox="0 0 60 76" pointerEvents="none">
       {shadow && <Ellipse cx={30} cy={70} rx={20} ry={5} fill="rgba(74,64,56,0.18)" />}
-      {playing && (
-        <G opacity={0.9}>
-          <Path d="M8 14 q-6 8 0 16" stroke="#8fd6b4" strokeWidth={3} fill="none" strokeLinecap="round" />
-          <Path d="M52 14 q6 8 0 16" stroke="#8fd6b4" strokeWidth={3} fill="none" strokeLinecap="round" />
-        </G>
-      )}
       <Rect x={17} y={64} width={7} height={6} rx={3} fill="#4a4038" />
       <Rect x={36} y={64} width={7} height={6} rx={3} fill="#4a4038" />
       <Rect x={12} y={8} width={36} height={58} rx={11} fill={tint} stroke={selected ? "#e9728f" : "#4a4038"} strokeWidth={selected ? 4 : 2.5} />
@@ -104,8 +98,8 @@ export const SpeakerArt = React.memo(function SpeakerArt({ color, selected, play
 export const SHADOW_TINT: Record<SourceLook, string> = { brown: "#8a5326", pink: "#ff4f98", white: "#ffffff", ...NATURE_TINT };
 
 /** What stands in the garden for a speaker: the cabinet in its noise colour, or the object of its nature source. */
-export function SourceArt({ look, playing, shadow = true, still }: { look: SourceLook; playing?: boolean; shadow?: boolean; still?: boolean }) {
-  return NOISE_COLORS.includes(look as NoiseColor) ? <SpeakerArt color={look as NoiseColor} playing={playing} shadow={shadow} /> : <NatureArt source={look as Exclude<SourceLook, NoiseColor>} shadow={shadow} still={still} />;
+export function SourceArt({ look, shadow = true, still }: { look: SourceLook; shadow?: boolean; still?: boolean }) {
+  return NOISE_COLORS.includes(look as NoiseColor) ? <SpeakerArt color={look as NoiseColor} shadow={shadow} /> : <NatureArt source={look as Exclude<SourceLook, NoiseColor>} shadow={shadow} still={still} />;
 }
 const NATIVE_DRIVER = Platform.OS !== "web";
 

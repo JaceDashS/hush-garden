@@ -275,6 +275,11 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Result: the speakers start at different moments and the gaps between rings vary between 0.6 and 1.4 s, differently for each speaker; no speaker pulses at a fixed period.
 - Test: "speakers send their sound waves at an uneven pace". Browser check in Chrome 2026-11-14: first rings at 0.35, 0.45 and 0.9 s, gaps between 0.6 and 1.15 s.
 
+## Speaker Cabinet At Different Distances
+- Input: a synthesiser speaker in the private garden with its noise volume above zero.
+- Steps: Start outside its sound range, then walk into the ground rings and up to the speaker.
+- Result: The cabinet has no side arcs at any distance, and the ground rings continue to spread from the speaker.
+
 ## Oscillator Panels
 - Input: the oscillator tab of a new speaker; add pressed; the square wave picture pressed on OSC A; the OSC A level knob dragged up 57 px; the OSC B frequency knob dragged right 50 px.
 - Result: OSC A at 55 Hz and 55%; OSC B appears at 165 Hz and 20% and the add button goes away; the display of OSC A shows a square wave; the level reads 82%; the frequency of OSC B reads 676 Hz.
