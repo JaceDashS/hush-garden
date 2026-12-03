@@ -167,6 +167,7 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 ## Nearby Chat
 
 - A message appears as a speech bubble above the sender for 6 seconds, to players within 10 tiles.
+- One Enter sends the message, also when typing Korean, Japanese or Chinese with the last character still being composed.
 - A nearby message must be noticeable without breaking the masking, so no notification sound is played. The default cue keeps volume and bass and briefly darkens the tone of the noise (about 0.3 s with 0.05 s fades), deeper when the sender is closer and leaning toward the sender's side. On phones a light vibration accompanies it.
 - Settings offer two alternatives: a short volume dip, or no cue.
 - Browser notifications are enabled by default. Entering a test garden or joining an online room asks for browser permission when needed. With permission, an unfocused browser tab shows a silent notification for an incoming nearby message even with garden sound paused. The setting can be turned off.

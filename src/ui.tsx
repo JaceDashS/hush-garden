@@ -64,9 +64,51 @@ export function Card({ title, children, style }: { title?: string; children: Rea
   );
 }
 
-export function Input({ label, value, onChangeText, secure, onSubmit, testID, maxLength, placeholder, inputRef, autoFocus, submitBehavior }: { label: string; value: string; onChangeText: (text: string) => void; secure?: boolean; onSubmit?: () => void; testID?: string; maxLength?: number; placeholder?: string; inputRef?: React.Ref<React.ComponentRef<typeof TextInput>>; autoFocus?: boolean; submitBehavior?: "submit" }) {
+/** Ignores a second submit this soon after the first, such as the extra Enter some browsers send after an IME commit. */
+const SUBMIT_DEDUPE_MS = 150;
+/** Waits this long after an IME commit so the committed text has reached the parent's state before submitting. */
+const COMPOSITION_SUBMIT_DELAY_MS = 30;
+
+type InputHandle = React.ComponentRef<typeof TextInput>;
+
+export function Input({ label, value, onChangeText, secure, onSubmit, testID, maxLength, placeholder, inputRef, autoFocus, submitBehavior }: { label: string; value: string; onChangeText: (text: string) => void; secure?: boolean; onSubmit?: () => void; testID?: string; maxLength?: number; placeholder?: string; inputRef?: React.Ref<InputHandle>; autoFocus?: boolean; submitBehavior?: "submit" }) {
+  const submitRef = useRef(onSubmit);
+  submitRef.current = onSubmit;
+  const lastSubmitAt = useRef(0);
+  const enterWhileComposing = useRef(false);
+  const node = useRef<InputHandle | null>(null);
+  const submit = () => {
+    const now = Date.now();
+    if (now - lastSubmitAt.current < SUBMIT_DEDUPE_MS) return;
+    lastSubmitAt.current = now;
+    submitRef.current?.();
+  };
+  // On the web, react-native-web skips Enter while an IME (Korean, Japanese, Chinese) is still composing, so Enter
+  // right after the last syllable did nothing. Remember that Enter and submit once the composition is committed.
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const element = node.current as unknown as HTMLElement | null;
+    if (!element?.addEventListener) return;
+    const committed = () => {
+      if (!enterWhileComposing.current) return;
+      enterWhileComposing.current = false;
+      setTimeout(submit, COMPOSITION_SUBMIT_DELAY_MS);
+    };
+    element.addEventListener("compositionend", committed);
+    return () => element.removeEventListener("compositionend", committed);
+  }, []);
+  const setRef = (instance: InputHandle | null) => {
+    node.current = instance;
+    if (typeof inputRef === "function") inputRef(instance);
+    else if (inputRef) (inputRef as React.MutableRefObject<InputHandle | null>).current = instance;
+  };
   return (
-    <TextInput ref={inputRef} autoFocus={autoFocus} submitBehavior={submitBehavior}
+    <TextInput ref={setRef} autoFocus={autoFocus} submitBehavior={submitBehavior}
+      onKeyPress={(event) => {
+        const key = event.nativeEvent as unknown as KeyboardEvent;
+        const composing = key.isComposing || key.keyCode === 229;
+        if (composing && (key.key === "Enter" || key.code === "Enter" || key.code === "NumpadEnter")) enterWhileComposing.current = true;
+      }}
       accessibilityLabel={label}
       testID={testID}
       value={value}
@@ -77,7 +119,7 @@ export function Input({ label, value, onChangeText, secure, onSubmit, testID, ma
       maxLength={maxLength}
       placeholder={placeholder}
       placeholderTextColor={colors.muted}
-      onSubmitEditing={onSubmit}
+      onSubmitEditing={onSubmit ? submit : undefined}
       style={{ minHeight: 44, borderRadius: 14, borderWidth: 2, borderColor: colors.panelEdge, backgroundColor: colors.white, paddingHorizontal: 12, fontSize: 15, color: colors.ink }}
     />
   );

@@ -4,6 +4,13 @@
 
 Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`). "Browser check" means a manual run of the web build on 2026-11-11 against a local API.
 
+## Chat Enter With An IME
+
+- Input: a chat message typed with a Korean IME in a PC browser, the last syllable still composing.
+- Steps: Press Enter once. Repeat with a browser that sends another plain Enter after the commit, then send a message typed without an IME.
+- Result: Each message is sent exactly once and the field clears; the first Enter is not lost and the extra Enter does not send a duplicate.
+- Browser check 2026-12-04 in the local Test Garden with synthetic events: a composing Enter (key code Process) followed by `compositionend`, the same followed by a plain Enter, and a plain Enter each added one chat line.
+
 ## Parachute Spawn
 
 - Input: a player entering Test Garden, then a second tab entering while the first is already inside.

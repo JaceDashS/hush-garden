@@ -359,6 +359,7 @@ stateDiagram-v2
 - Output: The chat text field receives focus; Enter submits without blurring. Touch-primary web and native mobile keep their existing focus behavior.
 - Code: `src/screens/Game.tsx` passes the chat ref, desktop autoFocus and submit behavior to `Input`; sendChat restores desktop focus. `src/ui.tsx` forwards optional inputRef, autoFocus and submitBehavior only to TextInput.
 - Scenario: Input a signed-in desktop player with chat available; steps type a message and press Enter or Send; result the draft clears and typing can continue in the same field. On a phone, entering the garden does not automatically open the keyboard.
+- IME Enter: react-native-web skips Enter while an IME is composing (`isComposing` or key code 229), so Korean, Japanese or Chinese text sent with Enter right after the last syllable used to stay in the field. `Input` in `src/ui.tsx` remembers such an Enter from `onKeyPress` and submits 30 ms after the field's `compositionend`, once the committed text has reached state. It ignores a second submit within 150 ms, which covers browsers that also send a plain Enter after the commit.
 
 ## Browser Chat Notifications
 
