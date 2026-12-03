@@ -9,6 +9,7 @@ flowchart TD
     GAME --> PANELS["src/components<br/>editor and cards"]
     GAME --> AUDIO["src/audio<br/>engine, noise, session"]
     GAME --> API["src/api<br/>client, socket, transports"]
+    GAME --> TABS["src/api/testGarden.ts<br/>development browser tabs"]
     APP --> STORE["src/storage.ts<br/>device storage"]
     SCENE --> DOMAIN["src/domain<br/>world, sound, garden, chat"]
     AUDIO --> DOMAIN
@@ -33,10 +34,11 @@ Key points in text: `App` owns the audio engine and stored data and switches bet
 
 Design: [Garden Design](../design/app/10-garden.md).
 
-## Two Gardens
+## Garden Modes
 
 - Private garden: everything runs on the device. No network call is made.
 - Public garden: the server owns the speaker layout, presence and chat. The client sends its position and chat text and draws what the server reports. Sound is always synthesised on the device from the speaker settings.
+- Test garden: the web development build exchanges character presence, movement, chat and tackles among same-origin browser tabs through a `BroadcastChannel`. The channel connects only tabs that enter Test Garden. Each tab runs its own audio and speaker editing.
 
 ## Platforms
 

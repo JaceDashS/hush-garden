@@ -13,6 +13,26 @@
 - The joystick has a 15% dead zone; a half-pushed stick walks slower.
 - Scenario: Up is held at (10, 10) for 0.1 s → the character moves straight up the screen, garden x and y both decrease.
 
+## Sprint Tackles
+
+- Input: a sprinting character's movement direction and either a fresh Z keypress or the Run finger lifting while the joystick finger still directs movement.
+- Output: a 280 ms feet-first slide drawn for 700 ms with its dust, and, on contact in a room that allows tackling, a fallen player with a 1.2 second stun.
+- Code: `src/screens/Game.tsx` → `startTackle()`, movement loop, `stunPlayer()`; `src/game/Scene.tsx` → joystick touch tracking and `ActorBody`; `src/domain/tackle.ts` → `tackleTarget()`, `slidePose()`, `tackleDust()`; `src/api/meshPeer.ts` → tackle start and hit messages.
+- Run and the joystick track separate touch identifiers. The movement loop uses `step()` to move the runner and checks the segment moved in each frame for the nearest player in front. The first hit stops further hit checks for that slide.
+- `startTackle()` calls `spendTackleStamina()` in `src/domain/stamina.ts` once after the input guard passes. Both tackle and sprint use the same drain rules, which clamp stamina at zero, set exhaustion, and restart the recovery delay.
+- The slide effect lasts `TACKLE_EFFECT_MS` (700 ms): `slidePose()` leans the body back up to 64 degrees around the feet over the first 18% of the 280 ms slide, shifts it 10 px forward and 6 px down, holds, and stands it up over the last 15%. `tackleDust()` returns dust puffs born at the feet every 40 ms of the slide, drifting behind at about 70% of the on-screen slide speed while swelling and fading over 420 ms, then three puffs in front of the feet when the slide stops. `ActorBody` draws each puff as three merged circles over the body, mirrored for a character facing left. Both functions depend only on the elapsed time, so every screen draws the same dust.
+- Room peers render the slide and the knockdown from the mesh messages. The recipient checks the hit position against its own position. The same stun and speaker-drop path serves both a tackle hit and a legacy hammer hit.
+- Scenario: A player holds Shift and Right and presses Z while sprinting toward a nearby player → the runner slides right feet first trailing dust, the other player falls on contact, and movement resumes after 1.2 seconds.
+
+```mermaid
+flowchart LR
+    Input[Z or Run release] --> Sprint{Sprinting with direction}
+    Sprint -- Yes --> Dive[Feet first slide with dust]
+    Dive --> Contact{First contact in a room with tackles enabled}
+    Contact -- Yes --> Stun[Fall and stun for 1.2 seconds]
+    Stun --> Recover[Movement resumes]
+```
+
 ## Distance Mixing
 
 - Input: listener position and the speaker list.
@@ -135,7 +155,10 @@ flowchart LR
 - Output: a third garden on the first screen and developer options in its settings.
 - Code: `src/config.ts` → `TEST_GARDEN` (`__DEV__`); `src/App.tsx` (mode `test`, its own garden state); `src/storage.ts` → `loadTestGarden()`, `saveTestGarden()` (key `hush-garden.test-garden.v1`); `src/screens/Game.tsx` → `developer`; `src/components/Panels.tsx` → `SettingsCard` (`developer`).
 - `__DEV__` is true only when Metro serves a development bundle (`npm run web`, `npx expo start`); `npm run export:web` and release builds set it false, so the button and the options are not rendered there.
-- The test garden is a private garden (`online` false) with its own stored speakers and the title "Test garden". Its settings card shows a dashed developer group: download again (resets `natureSounds` to "ask", `clearPatch()` empties the store and the engine's files, then `startPatch()` asks and downloads), temporary notice (`showNotices()` with a local notice, shown even if one was shown before), fetch notices again (`loadNotices(true)`), short message (`showMessage()`).
+- Test Garden keeps its own stored speakers and developer settings. The developer group offers download again, temporary notice, fetch notices again, and short message.
+- In a web development build, `src/api/testGarden.ts` opens a same-origin `BroadcastChannel`. A tab announces its position and character on entry, receives the other tabs' snapshots, and exchanges movement, chat and tackle events while inside the garden. Departing tabs send a leave message, and a heartbeat expires peers that disappear without one.
+- `Game` forwards tab movement to the existing remote movement interpolation and reuses `receiveTackle()` and `stunPlayer()` for both room and test peers. Speaker editing uses each tab's existing garden state and storage.
+- `Game.sendChat()` shares cleaning and cooldown rules for room and test peers. Test peers use the local channel and skip the account check. `receivePeerChat()` checks range from the sender's latest reported position before appending to the chat log.
 - Scenario: In the dev server choose the test garden → settings → "Show a temporary notice" → a toast slides down from the top; the private garden's settings show no developer options. Checked in Chrome 2026-11-14, and the exported web build shows no test garden.
 
 ## Toasts And Platform Notices

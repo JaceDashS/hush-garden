@@ -3,6 +3,7 @@
 export const MAX_STAMINA = 100;
 export const RUN_SPEED = 5.4;
 export const STAMINA_DRAIN_PER_SEC = 30;
+export const TACKLE_STAMINA_COST = 30;
 export const STAMINA_REGEN_PER_SEC = 22;
 export const STAMINA_REGEN_DELAY_MS = 600;
 export const EXHAUSTED_RECOVERY = 25;
@@ -16,6 +17,17 @@ export interface StaminaState {
 
 export function initialStaminaState(): StaminaState {
   return { stamina: MAX_STAMINA, exhausted: false, sprinting: false, lastDrainAt: 0 };
+}
+
+function drainStamina(state: StaminaState, cost: number, nowMs: number, sprinting: boolean): StaminaState {
+  const stamina = Math.max(0, state.stamina - cost);
+  const exhausted = stamina === 0;
+  return { stamina, exhausted, sprinting: sprinting && !exhausted, lastDrainAt: nowMs };
+}
+
+/** Charges one tackle when it starts and restarts the stamina recovery delay. */
+export function spendTackleStamina(state: StaminaState, nowMs: number): StaminaState {
+  return drainStamina(state, TACKLE_STAMINA_COST, nowMs, false);
 }
 
 /**
@@ -32,14 +44,7 @@ export function stepStamina(
   const dt = Math.max(0, Math.min(dtSeconds, 0.1));
   const canSprint = wantsSprint && moving && !state.exhausted && state.stamina > 0;
   if (canSprint) {
-    const next = Math.max(0, state.stamina - STAMINA_DRAIN_PER_SEC * dt);
-    const exhausted = next <= 0;
-    return {
-      stamina: next,
-      exhausted,
-      sprinting: !exhausted,
-      lastDrainAt: nowMs,
-    };
+    return drainStamina(state, STAMINA_DRAIN_PER_SEC * dt, nowMs, true);
   }
 
   let stamina = state.stamina;

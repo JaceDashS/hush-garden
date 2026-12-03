@@ -19,13 +19,19 @@
 - Definition: A placed sound source: a position, a name and one sound. Its sound is either the synthesiser or a nature source; a nature source is drawn as its own object instead of a cabinet.
 - Code: `Speaker`, `SpeakerSound`, `SynthSound` in `src/domain/sound.ts`
 
+## Tackle
+- Definition: A feet-first slide, like a football slide tackle, started while sprinting. In a room with tackling enabled, a player hit by the slide falls and is stunned.
+- Code: `startTackle()` in `src/screens/Game.tsx`, `tackleTarget()`, `slidePose()` and `tackleDust()` in `src/domain/tackle.ts`
+- Avoid: "dive" for new text (the tackle is a slide, not a head-first dive)
+- UI text: 태클
+
 ## Nature Source
 - Definition: One of the ten recorded sounds a speaker can play instead of the synthesiser (rain, stream, waterfall, reeds, airplane, campfire, waves, cafe, train, heartbeat). Its recording takes the place of the noise and has its own volume; it has oscillators and an equalizer like the synthesiser, and its own garden object.
 - Code: `NATURE_SOURCES`, `NatureSound`, `NatureArt`, `NATURE_TINT`, `withSource()`
 - Avoid: "nature speaker" in code (use source); "ambience" (too broad)
 
 ## Test Garden
-- Definition: A garden that exists only in development builds, with its own stored speakers and developer options in its settings.
+- Definition: A garden that exists only in development builds, with its own stored speakers and developer options. In web builds, tabs sharing a browser profile and origin share character presence and tackles.
 - Code: `TEST_GARDEN`, mode `test`, `loadTestGarden()`, `developer` in `Game`
 - Avoid: "dev mode" (it is a garden, not a mode of the app)
 

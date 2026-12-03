@@ -1,15 +1,16 @@
 /** The quarter-view garden: ground, sound shadows, trees, speakers and characters, with the camera following the player. */
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, PanResponder, Platform, View } from "react-native";
-import Svg, { G, Path, Rect } from "react-native-svg";
+import { Animated, Easing, PanResponder, Platform, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 import { CARRY, NEUTRAL, actionAt, actionDuration, actionKindOf, type ActionMoment, type ActionName, type GroundSpot } from "../domain/actions";
 import type { CharacterKind } from "../domain/characters";
 import { CHAT_RANGE } from "../domain/chat";
 import { defaultSpeakerName } from "../domain/garden";
 import { lookOf, type SourceLook, type Speaker } from "../domain/sound";
+import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, slidePose, tackleDust, type ImpactRole } from "../domain/tackle";
 import { TILE_HEIGHT, TILE_WIDTH, joystickToInput, nextZoom, toScreen, type Point } from "../domain/world";
 import { useT } from "../i18n";
-import { T, colors } from "../ui";
+import { NO_TOUCH_SCROLL, T, colors } from "../ui";
 import { CHARACTER_FEET, CHARACTER_SIZE, Character } from "./characters";
 import { ImageCharacter, SheetLoading, useSheet } from "./imageCharacter";
 import { FxView, PropView } from "./props";
@@ -36,7 +37,7 @@ export interface Actor {
   walking?: boolean;
   muted?: boolean;
   stamina?: { value: number; exhausted: boolean };
-  bonk?: { role: "swing" | "hit"; startedAt: number };
+  bonk?: { role: ImpactRole; startedAt: number };
 }
 
 /** Something pressable placed in the garden, such as the lift button beside a speaker. */
@@ -133,8 +134,6 @@ const place = (point: Point) => {
 };
 const depth = (point: Point) => Math.round((point.x + point.y) * 10);
 
-const BONK_MS = 420;
-const BONK_STUN_MS = 1200;
 const STAMINA_FADE_MS = 450;
 
 function ToyHammerArt({ progress, facing }: { progress: number; facing: 1 | -1 }) {
@@ -151,6 +150,40 @@ function ToyHammerArt({ progress, facing }: { progress: number; facing: 1 | -1 }
         <Rect x={9} y={5} width={24} height={14} rx={6} fill="#ff9eb5" stroke="#4a4038" strokeWidth={2.2} />
         <Rect x={11} y={7} width={6} height={10} rx={3} fill="#e9728f" />
         <Rect x={25} y={7} width={6} height={10} rx={3} fill="#e9728f" />
+      </Svg>
+    </View>
+  );
+}
+
+const DUST_BOX = { width: 200, height: 70 };
+/** The three overlapping circles of one dust cloud, in units of its radius. */
+const DUST_LOBES = [
+  { x: -0.55, y: 0.15, r: 0.7 },
+  { x: 0.5, y: 0.2, r: 0.65 },
+  { x: 0, y: -0.25, r: 0.8 },
+];
+
+/** Dust kicked up by a slide tackle, drawn around the feet and mirrored when the character faces left. */
+function TackleDust({ elapsed, facing }: { elapsed: number; facing: 1 | -1 }) {
+  const puffs = tackleDust(elapsed);
+  if (!puffs.length) return null;
+  const originX = DUST_BOX.width / 2;
+  const originY = DUST_BOX.height - 16;
+  return (
+    <View pointerEvents="none" testID="tackle-dust" style={{ position: "absolute", left: CHARACTER_FEET.x - originX, top: CHARACTER_FEET.y - originY, width: DUST_BOX.width, height: DUST_BOX.height }}>
+      <Svg width={DUST_BOX.width} height={DUST_BOX.height} viewBox={`0 0 ${DUST_BOX.width} ${DUST_BOX.height}`}>
+        {puffs.map((puff, index) => {
+          const x = originX + puff.x * facing;
+          const y = originY + puff.y;
+          const lobes = DUST_LOBES.map((lobe) => ({ cx: x + lobe.x * puff.radius * facing, cy: y + lobe.y * puff.radius, r: lobe.r * puff.radius }));
+          // Outlines first, fills on top, so the lobes merge into one cloud.
+          return (
+            <G key={index} opacity={puff.opacity}>
+              {lobes.map((lobe, at) => <Circle key={"o" + at} {...lobe} r={lobe.r + 1.4} fill="#a88f66" />)}
+              {lobes.map((lobe, at) => <Circle key={"f" + at} {...lobe} fill={at === 2 ? "#f6eedd" : "#eadbbd"} />)}
+            </G>
+          );
+        })}
       </Svg>
     </View>
   );
@@ -241,6 +274,25 @@ function ActorBody({ actor, moment, progress, sheet, bonkProgress, bonkStunProgr
     ? { transformOrigin: `${CHARACTER_FEET.x}px ${CHARACTER_FEET.y}px`, transform: [{ scaleX: 1 / Math.sqrt(hitSquash) }, { scaleY: hitSquash }] }
     : undefined;
 
+  const role = actor.bonk?.role;
+  if (role === "tackle" || role === "knockdown") {
+    const time = bonkProgress ?? 0;
+    // The tackler slides feet first leaning back; the one knocked down falls backwards.
+    const elapsed = time * TACKLE_EFFECT_MS;
+    const slide = role === "tackle" ? slidePose(elapsed) : null;
+    const rotation = slide ? facing * slide.tilt : facing * -86 * Math.min(1, time * 8);
+    const shift = slide ? [{ translateX: facing * slide.reach }, { translateY: slide.drop }] : [];
+    return (
+      <View testID={`${role}-${actor.id}`} style={{ width: CHARACTER_SIZE.width, height: CHARACTER_SIZE.height }}>
+        <View style={{ transformOrigin: `${CHARACTER_FEET.x}px ${CHARACTER_FEET.y}px`, transform: [...shift, { rotate: `${rotation}deg` }] }}>
+          {actor.custom ? <ImageCharacter id={actor.custom} sheet={sheet} facing={facing} muted={actor.muted} /> : <Character kind={actor.kind} facing={facing} muted={actor.muted} />}
+        </View>
+        {role === "tackle" && <TackleDust elapsed={elapsed} facing={facing} />}
+        {role === "knockdown" && <BonkHitStars progress={time} />}
+      </View>
+    );
+  }
+
   if (!moment) {
     return (
       <View style={[{ width: CHARACTER_SIZE.width, height: CHARACTER_SIZE.height }, hitTransform]}>
@@ -284,8 +336,9 @@ function ActorView({ actor }: { actor: Actor }) {
   const moment = action ? actionAt(kind, action.name, now - action.startedAt, action.ground) : null;
   const length = action ? actionDuration(kind, action.name === "putDown" ? "lift" : action.name) : 0;
   const progress = action && length > 0 ? Math.max(0, Math.min(1, (now - action.startedAt) / length)) : 0;
-  const bonkProgress = bonk ? Math.max(0, Math.min(1, (now - bonk.startedAt) / BONK_MS)) : null;
-  const bonkStunProgress = bonk?.role === "hit" ? Math.max(0, Math.min(1, (now - bonk.startedAt) / BONK_STUN_MS)) : null;
+  const impactDuration = bonk?.role === "tackle" ? TACKLE_EFFECT_MS : bonk?.role === "knockdown" ? STUN_MS : BONK_MS;
+  const bonkProgress = bonk ? Math.max(0, Math.min(1, (now - bonk.startedAt) / impactDuration)) : null;
+  const bonkStunProgress = bonk?.role === "hit" ? Math.max(0, Math.min(1, (now - bonk.startedAt) / STUN_MS)) : null;
   const at = place(actor);
   // While lifting or putting down, the name rises and sinks with the speaker instead of jumping.
   const lifting = action && (action.name === "lift" || action.name === "putDown") && moment;
@@ -361,36 +414,41 @@ export function Scene({ me, actors, speakers, carriedId, heldIds, chatRipples, m
   const latest = useRef({ onInput });
   latest.current = { onInput };
   const touch = useRef({ x: 0, y: 0 });
+  const joystickTouch = useRef<number | null>(null);
 
-  const responder = useMemo(() => {
+  const joystick = useMemo(() => {
+    const start = (pageX: number, pageY: number) => {
+      touch.current = { x: pageX, y: pageY };
+      setStick({ x: pageX - origin.current.x, y: pageY - origin.current.y, dx: 0, dy: 0 });
+    };
+    const move = (pageX: number, pageY: number) => {
+      const dx = pageX - touch.current.x;
+      const dy = pageY - touch.current.y;
+      const length = Math.hypot(dx, dy) || 1;
+      const clamp = Math.min(1, JOYSTICK_RADIUS / length);
+      setStick((current) => (current ? { ...current, dx: dx * clamp, dy: dy * clamp } : current));
+      latest.current.onInput(joystickToInput(dx, dy, JOYSTICK_RADIUS));
+    };
     const finish = () => {
       setStick(null);
       latest.current.onInput({ x: 0, y: 0 });
     };
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: (event) => {
-        const { pageX, pageY } = event.nativeEvent;
-        root.current?.measureInWindow((x, y) => {
-          origin.current = { x, y };
-        });
-        touch.current = { x: pageX, y: pageY };
-        setStick({ x: pageX - origin.current.x, y: pageY - origin.current.y, dx: 0, dy: 0 });
-      },
-      onPanResponderMove: (event) => {
-        const dx = event.nativeEvent.pageX - touch.current.x;
-        const dy = event.nativeEvent.pageY - touch.current.y;
-        const length = Math.hypot(dx, dy) || 1;
-        const clamp = Math.min(1, JOYSTICK_RADIUS / length);
-        setStick((current) => (current ? { ...current, dx: dx * clamp, dy: dy * clamp } : current));
-        latest.current.onInput(joystickToInput(dx, dy, JOYSTICK_RADIUS));
-      },
-      onPanResponderRelease: finish,
-      onPanResponderTerminate: finish,
-    });
+    return { start, move, finish };
   }, []);
 
+  const mouse = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: ({ nativeEvent }) => "type" in nativeEvent && nativeEvent.type === "mousedown" && joystickTouch.current === null,
+    onPanResponderGrant: ({ nativeEvent }) => joystick.start(nativeEvent.pageX, nativeEvent.pageY),
+    onPanResponderMove: ({ nativeEvent }) => joystick.move(nativeEvent.pageX, nativeEvent.pageY),
+    onPanResponderRelease: joystick.finish,
+    onPanResponderTerminate: joystick.finish,
+  }), [joystick]);
+
+  const finishTouch = ({ nativeEvent }: GestureResponderEvent) => {
+    if (joystickTouch.current === null || !Array.from(nativeEvent.changedTouches).some((item) => item.identifier === joystickTouch.current)) return;
+    joystickTouch.current = null;
+    joystick.finish();
+  };
   const camera = place(me);
   return (
     <View
@@ -403,8 +461,24 @@ export function Scene({ me, actors, speakers, carriedId, heldIds, chatRipples, m
         });
       }}
       style={{ flex: 1, overflow: "hidden", backgroundColor: colors.sky }}
-      {...responder.panHandlers}
     >
+      <View
+        testID="garden-joystick"
+        style={[StyleSheet.absoluteFill, NO_TOUCH_SCROLL]}
+        {...(Platform.OS === "web" ? mouse.panHandlers : {})}
+        onTouchStart={({ nativeEvent }) => {
+          const item = nativeEvent.changedTouches[0];
+          if (!item || joystickTouch.current !== null) return;
+          joystickTouch.current = item.identifier;
+          joystick.start(item.pageX, item.pageY);
+        }}
+        onTouchMove={({ nativeEvent }) => {
+          const item = Array.from(nativeEvent.changedTouches).find((point) => point.identifier === joystickTouch.current);
+          if (item) joystick.move(item.pageX, item.pageY);
+        }}
+        onTouchEnd={finishTouch}
+        onTouchCancel={finishTouch}
+      />
       <Animated.View pointerEvents="box-none" style={{ position: "absolute", left: size.width / 2, top: size.height / 2, width: 0, height: 0, transform: [{ scale: zoomAnim }] }}>
       <View pointerEvents="box-none" style={{ position: "absolute", left: 0, top: 0, transform: [{ translateX: -camera.left }, { translateY: -camera.top }] }}>
         <Ground />

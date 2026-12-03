@@ -13,6 +13,7 @@ import { BUILT_IN_PRESETS, addSpeaker, applyPreset, defaultSpeakerName, deletePr
 import { DEFAULT_TEMPO, RECORDINGS, TEMPO, defaultRecording } from "../src/domain/recordings.ts";
 import { MAX_OSCILLATORS, MAX_SPEAKERS, NATURE_SOURCES, REACH, WAVES, audibleCount, baseLevel, defaultSound, gainAt, isMono, isSynth, lookOf, loudnessAt, loudnessOf, mixFor, normalizeSound, reachOf, waveShape, withMono, withSource, type Speaker, type SpeakerSound, type SynthSound } from "../src/domain/sound.ts";
 import { GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, joystickToInput, keysToInput, nextZoom, step, toGarden, toScreen } from "../src/domain/world.ts";
+import { TACKLE_EFFECT_MS, TACKLE_MS, slidePose, tackleDust, tackleTarget } from "../src/domain/tackle.ts";
 
 /** A brown noise at the given volume with no oscillators, so its loudest part is the noise. */
 const noiseAt = (level: number): SynthSound => ({ ...defaultSound(), noise: { color: "brown", level }, oscillators: [] });
@@ -28,6 +29,38 @@ const synthOf = (value: unknown): SynthSound => {
 test("screen projection round-trips", () => {
   const point = toGarden(toScreen({ x: 3.5, y: 9.25 }));
   assert.ok(Math.abs(point.x - 3.5) < 1e-9 && Math.abs(point.y - 9.25) < 1e-9);
+});
+
+test("a tackle hits the closest player in front of its path", () => {
+  const start = { x: 3, y: 3 };
+  const end = { x: 4, y: 3 };
+  const behind = { x: 2.9, y: 3 };
+  const outside = { x: 3.1, y: 3.8 };
+  const close = { x: 3.3, y: 3.2 };
+  const far = { x: 4.3, y: 3 };
+  assert.equal(tackleTarget(start, end, [far, behind, outside, close]), close);
+  assert.equal(tackleTarget(start, end, [behind, outside]), undefined);
+  assert.equal(tackleTarget(start, start, [close]), undefined);
+});
+
+test("a slide tackle leans back feet first and stands up when the slide ends", () => {
+  const still = slidePose(0);
+  assert.ok(still.tilt === 0 && still.drop === 0 && still.reach === 0);
+  const mid = slidePose(TACKLE_MS / 2);
+  assert.ok(mid.tilt < -45, "the body leans back, head behind the feet");
+  assert.ok(mid.reach > 0 && mid.drop > 0);
+  assert.equal(slidePose(TACKLE_MS).tilt, 0);
+  assert.equal(slidePose(TACKLE_EFFECT_MS).tilt, 0);
+});
+
+test("a slide tackle trails dust behind the feet that settles before the effect ends", () => {
+  assert.ok(tackleDust(0).length > 0);
+  const sliding = tackleDust(TACKLE_MS * 0.9);
+  assert.ok(sliding.some((puff) => puff.x < -20), "older puffs fall behind the runner");
+  assert.ok(tackleDust(TACKLE_MS + 20).some((puff) => puff.x > 0), "a cloud rises in front of the feet when the slide stops");
+  for (const puff of [...sliding, ...tackleDust(TACKLE_MS + 100)]) assert.ok(puff.opacity > 0 && puff.opacity <= 1 && puff.radius > 0);
+  assert.deepEqual(tackleDust(TACKLE_EFFECT_MS), []);
+  assert.deepEqual(tackleDust(TACKLE_MS * 0.5), tackleDust(TACKLE_MS * 0.5));
 });
 
 test("moves up the screen when up is pressed", () => {

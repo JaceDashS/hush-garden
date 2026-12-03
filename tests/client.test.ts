@@ -466,9 +466,20 @@ import { parseMeshMessage } from "../src/api/meshPeer.ts";
 import { ADMIN_KICKED_CODE as ROOM_ADMIN_KICKED_CODE, KICKED_CODE, REPLACED_CODE as ROOM_REPLACED_CODE, parseRoomServerMessage, roomSocketUrl } from "../src/api/roomSocket.ts";
 import { ADMIN_KICKED_CODE as SOCKET_ADMIN_KICKED_CODE, REPLACED_CODE as SOCKET_REPLACED_CODE } from "../src/api/socket.ts";
 import { LANGUAGES, ROOM_NAME_PLACEHOLDERS, randomRoomNamePlaceholder, translate } from "../src/domain/text.ts";
-import { EXHAUSTED_RECOVERY, MAX_STAMINA, STAMINA_DRAIN_PER_SEC, STAMINA_REGEN_DELAY_MS, initialStaminaState, stepStamina } from "../src/domain/stamina.ts";
+import { EXHAUSTED_RECOVERY, MAX_STAMINA, STAMINA_DRAIN_PER_SEC, STAMINA_REGEN_DELAY_MS, initialStaminaState, spendTackleStamina, stepStamina } from "../src/domain/stamina.ts";
 import { MAX_SPEAKER_PRESETS, normalizeSpeakerPresets, removeSpeakerPreset, upsertSpeakerPreset } from "../src/domain/speakerPresets.ts";
 import { defaultSound } from "../src/domain/sound.ts";
+
+test("a tackle spends 30 stamina at once and can exhaust the runner", () => {
+  const now = 1_000;
+  const sprinting = { ...initialStaminaState(), stamina: 80, sprinting: true };
+  const afterTackle = spendTackleStamina(sprinting, now);
+  assert.deepEqual(afterTackle, { stamina: 50, exhausted: false, sprinting: false, lastDrainAt: now });
+  assert.equal(stepStamina(afterTackle, false, false, 0.1, now + STAMINA_REGEN_DELAY_MS - 1).stamina, 50);
+  const exhausted = spendTackleStamina({ ...sprinting, stamina: 20 }, now);
+  assert.deepEqual(exhausted, { stamina: 0, exhausted: true, sprinting: false, lastDrainAt: now });
+  assert.equal(stepStamina(exhausted, true, true, 0.1, now + STAMINA_REGEN_DELAY_MS).sprinting, false);
+});
 
 test("stamina drains while sprinting, exhausts at zero, and recovers after delay", () => {
   let s = initialStaminaState();
@@ -547,6 +558,9 @@ test("room signaling and mesh messages parse defensively", () => {
 
   assert.deepEqual(parseMeshMessage(JSON.stringify({ t: "move", x: 100, y: -5 })), { t: "move", x: 23.65, y: 0.35 });
   assert.deepEqual(parseMeshMessage(JSON.stringify({ t: "bonk", targetId: "p2", x: 5, y: 6 })), { t: "bonk", targetId: "p2", x: 5, y: 6 });
+  assert.deepEqual(parseMeshMessage(JSON.stringify({ t: "tackle", x: 5, y: 6 })), { t: "tackle", x: 5, y: 6 });
+  assert.deepEqual(parseMeshMessage(JSON.stringify({ t: "tackle", targetId: "p2", x: 5, y: 6 })), { t: "tackle", targetId: "p2", x: 5, y: 6 });
+  assert.equal(parseMeshMessage(JSON.stringify({ t: "tackle", targetId: "", x: 5, y: 6 })), null);
   assert.equal(parseMeshMessage(JSON.stringify({ t: "chat", text: "   ", x: 5, y: 5 })), null);
 });
 

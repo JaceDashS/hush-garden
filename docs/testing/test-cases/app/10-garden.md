@@ -4,6 +4,39 @@
 
 Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`). "Browser check" means a manual run of the web build on 2026-11-11 against a local API.
 
+## Sprint Tackle Controls
+
+- Input: a player in the private garden with stamina available.
+- Steps: Press Z while standing or walking, then press Z while sprinting with Shift and a direction. On a touch screen, drag the joystick and hold Run with a second finger, then release Run while continuing to hold the joystick. Repeat by releasing the joystick first.
+- Result: The slide runs once for the sprinting Z press and the Run release with the joystick still held. Neither walking, standing nor releasing the joystick first triggers the slide.
+
+## Slide Tackle Animation
+
+- Input: a sprinting character facing right, then the same character facing left.
+- Steps: Tackle with Z and watch the slide; look at it from a second Test Garden tab as well.
+- Result: The body leans back with the feet leading instead of falling head first, a dust trail rises behind the feet and stays behind as the character slides, a cloud rises in front of the feet when the slide stops, and the body stands up as it ends. Everything is mirrored when facing left, the dust is gone 700 ms after the start, and the other tab shows the same slide.
+- Test: "a slide tackle leans back feet first and stands up when the slide ends" and "a slide tackle trails dust behind the feet that settles before the effect ends" cover the pose and dust timing.
+
+## Sprint Tackle Contact
+
+- Input: a runner and two other players in a room that allows tackling, with the closest player ahead and carrying a speaker.
+- Steps: Sprint toward the player and tackle, then try to move as the player who was hit.
+- Result: The player falls and drops the speaker, cannot move for 1.2 seconds, and can move after the stun. The slide hits only one player and the hammer button stays hidden.
+- Test: "a tackle hits the closest player in front of its path" covers target selection.
+
+## Sprint Tackle Stamina Cost
+
+- Input: a character with 80 stamina at tackle start, then another with 20.
+- Steps: Start one tackle with each character and let both miss.
+- Result: The first drops to 50. The second drops to zero and is exhausted. Both use the regular recovery delay.
+- Test: "a tackle spends 30 stamina at once and can exhaust the runner".
+
+## Test Garden Peers Across Tabs
+
+- Input: two web development tabs under the same browser profile and origin.
+- Steps: Enter Test Garden in both tabs, move in one and watch from the other. Sprint and tackle the other character, then close one tab.
+- Result: Both players appear with distinct tab identifiers and see the movement and knockdown. The player who was hit is stunned and recovers. The closed tab's player disappears.
+
 ## Walk Up
 - Input: position (10, 10), Up held for 0.1 s.
 - Steps: `keysToInput()` → `step()`.

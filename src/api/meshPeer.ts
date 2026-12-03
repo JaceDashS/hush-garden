@@ -1,4 +1,4 @@
-/** WebRTC full-mesh peer connection manager for 1-hop player movement, chat, actions, and toy-hammer bonks. */
+/** WebRTC full-mesh peer connection manager for player movement, chat, and actions. */
 import { cleanMessage } from "../domain/chat";
 import type { SourceLook } from "../domain/sound";
 import { clampToGarden, type Point } from "../domain/world";
@@ -13,6 +13,7 @@ export type MeshDataMessage =
   | { t: "move"; x: number; y: number }
   | { t: "chat"; text: string; color?: string; x: number; y: number }
   | { t: "bonk"; targetId: string; x: number; y: number }
+  | { t: "tackle"; x: number; y: number; targetId?: string }
   | { t: "action"; name: "create" | "discard"; look: SourceLook; facing?: 1 | -1 };
 
 export function isWebRtcSupported(): boolean {
@@ -42,10 +43,13 @@ export function parseMeshMessage(raw: string): MeshDataMessage | null {
       const color = typeof m.color === "string" && /^#[0-9a-fA-F]{6}$/.test(m.color) ? m.color.toLowerCase() : undefined;
       return { t: "chat", text, ...(color ? { color } : {}), x: point.x, y: point.y };
     }
+    case "tackle":
     case "bonk": {
       const point = readCoords(m);
-      if (typeof m.targetId !== "string" || !m.targetId || !point) return null;
-      return { t: "bonk", targetId: m.targetId, x: point.x, y: point.y };
+      if (!point) return null;
+      const targetId = m.targetId;
+      if (typeof targetId === "string" && targetId) return { t: m.t, ...point, targetId };
+      return m.t === "tackle" && targetId === undefined ? { t: "tackle", ...point } : null;
     }
     case "action": {
       if ((m.name !== "create" && m.name !== "discard") || typeof m.look !== "string" || !m.look) return null;

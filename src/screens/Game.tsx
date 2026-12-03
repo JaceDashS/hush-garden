@@ -1,12 +1,13 @@
 /**
  * The playable garden.
- * - `mine` / `test`: private offline garden kept on the device.
+ * - `mine`: private offline garden kept on the device.
+ * - `test`: development garden shared with other tabs on the same origin.
  * - `room`: P2P full-mesh online room coordinated by the room signaling socket.
  * - `public`: legacy server-relayed public garden (kept for compatibility).
  */
 import * as Haptics from "expo-haptics";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, View, useWindowDimensions, type TextInput } from "react-native";
+import { Platform, View, useWindowDimensions, type GestureResponderEvent, type TextInput } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { HushClient } from "../api/client";
 import { MeshPeerManager, type MeshDataMessage } from "../api/meshPeer";
@@ -18,6 +19,7 @@ import {
   roomSocketUrl,
 } from "../api/roomSocket";
 import { ADMIN_KICKED_CODE, GardenSocket, REPLACED_CODE, socketUrl } from "../api/socket";
+import { connectTestGarden } from "../api/testGarden";
 import { getDeviceId } from "../deviceId";
 import {
   ApiError,
@@ -45,13 +47,14 @@ import { GardenStatus } from "../components/GardenStatus";
 import { SOUND_KEY_CODE, SoundButton } from "../components/SoundButton";
 import { SpeakerEditor } from "../components/SpeakerEditor";
 import { clearPatch, startPatch, usePatchState } from "../audio/patchSession";
-import { API_ORIGIN } from "../config";
+import { API_ORIGIN, TEST_GARDEN } from "../config";
 import { actionDuration, actionKindOf, liftTravel, type ActionName, type GroundSpot } from "../domain/actions";
 import { PICK_UP_TILES, resolveChatColor } from "../domain/characters";
-import { BUBBLE_MS, CHAT_MAX_LENGTH, CHAT_RANGE, appendChatEntry, cleanMessage, cueFor, type ChatEntry } from "../domain/chat";
+import { BUBBLE_MS, CHAT_MAX_LENGTH, CHAT_RANGE, appendChatEntry, cleanMessage, cueFor, inChatRange, type ChatEntry } from "../domain/chat";
 import { addSpeaker, applyPreset, deletePreset, moveSpeaker, removeSpeaker, resetGarden, savePreset, updateSpeaker, type MyGarden } from "../domain/garden";
 import { MAX_SPEAKERS, audibleCount, defaultSound, lookOf, type SourceLook, type Speaker, type SpeakerSound } from "../domain/sound";
-import { MAX_STAMINA, RUN_SPEED, initialStaminaState, stepStamina, type StaminaState } from "../domain/stamina";
+import { MAX_STAMINA, RUN_SPEED, initialStaminaState, spendTackleStamina, stepStamina, type StaminaState } from "../domain/stamina";
+import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, TACKLE_MS, TACKLE_SPEED, tackleTarget, type ImpactRole } from "../domain/tackle";
 import type { TextKey } from "../domain/text";
 import { GARDEN_SIZE, TILE_WIDTH, WALK_SPEED, clampToGarden, distance, keysToInput, step, toGarden, toScreen, type Point } from "../domain/world";
 import { Scene, groundSpotFor, type Actor, type ChatRipple, type Marker } from "../game/Scene";
@@ -59,17 +62,15 @@ import { useT } from "../i18n";
 import { requestCoordinates } from "../location";
 import { sendNearbyChatNotification } from "../notifications";
 import type { Settings } from "../settings";
-import { Btn, GearIcon, IconBtn, Input, Modal, T, colors } from "../ui";
+import { Btn, GearIcon, IconBtn, Input, Modal, NO_TOUCH_SCROLL, T, colors } from "../ui";
 
 type Panel = null | "settings" | "presets" | "login" | "room";
 type Link = "consent" | "entering" | "online" | "lost" | "replaced" | "adminClosed";
 
 const SAVE_DELAY_MS = 350;
 const RETRY_MS = 3000;
-const BONK_RANGE = 2.5;
-const BONK_COOLDOWN_MS = 1500;
-const BONK_DURATION_MS = 420;
-const BONK_STUN_MS = 1200;
+// const BONK_RANGE = 2.5;
+// const BONK_COOLDOWN_MS = 1500;
 const CHAT_COOLDOWN_MS = 900;
 
 const newId = () => "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -120,6 +121,12 @@ export function Game({
   const wide = width >= 820;
   const isRoom = mode === "room";
   const online = mode === "public" || isRoom;
+  const isLocalTest = TEST_GARDEN && mode === "test" && Platform.OS === "web" && typeof BroadcastChannel === "function";
+  const [testId] = useState(() => isLocalTest ? globalThis.crypto?.randomUUID?.() ?? newId() : "me");
+  const testName = `${settings.name || t("name.me")} · ${testId.slice(-4)}`;
+  const testPlace = t("status.test");
+  const testIdentity = useRef({ name: testName, place: testPlace });
+  testIdentity.current = { name: testName, place: testPlace };
 
   const [me, setMe] = useState<Point>(() => ({
     x: GARDEN_SIZE / 2 + (Math.random() - 0.5) * 2,
@@ -169,7 +176,7 @@ export function Game({
   const [others, setOthers] = useState<Record<string, RemotePlayer>>({});
   const [motion, setMotion] = useState<Record<string, { facing: 1 | -1; walking: boolean }>>({});
   const [remoteActions, setRemoteActions] = useState<Record<string, Actor["action"]>>({});
-  const [bonks, setBonks] = useState<Record<string, { role: "swing" | "hit"; startedAt: number }>>({});
+  const [bonks, setBonks] = useState<Record<string, { role: ImpactRole; startedAt: number }>>({});
   const bonkTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const remoteTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const pendingHold = useRef<Speaker | null>(null);
@@ -186,8 +193,9 @@ export function Game({
   const [chatLog, setChatLog] = useState<ChatEntry[]>([]);
   const nextChatId = useRef(0);
   const lastChatSentAt = useRef(0);
-  const lastBonkAt = useRef(0);
+  // const lastBonkAt = useRef(0);
   const stunUntilRef = useRef(0);
+  const tackle = useRef<{ direction: Point; startedAt: number; until: number; hit: boolean } | null>(null);
   const changeSpeakersRef = useRef<(next: Speaker[], changedId?: string) => void>(() => undefined);
   const [draft, setDraft] = useState("");
   const chatInput = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -199,7 +207,8 @@ export function Game({
   });
   const staminaUiRef = useRef(staminaUi);
   staminaUiRef.current = staminaUi;
-  const touchSprint = useRef(false);
+  const runTouch = useRef<number | null>(null);
+  const mouseSprint = useRef(false);
   const [sprintDown, setSprintDown] = useState(false);
 
   const placed = online ? publicSpeakers : garden.speakers;
@@ -233,7 +242,7 @@ export function Game({
   const gardenRef = useRef(garden);
   gardenRef.current = garden;
   const acting = useRef(false);
-  const myId = useRef("me");
+  const myId = useRef(testId);
   const canEdit = isRoom
     ? !!roomDetail && (roomDetail.hostPeerId === myId.current || roomDetail.allowGuestEdit)
     : online
@@ -246,6 +255,7 @@ export function Game({
   const socket = useRef<GardenSocket | null>(null);
   const roomSocket = useRef<RoomSocket | null>(null);
   const mesh = useRef<MeshPeerManager | null>(null);
+  const localTest = useRef<ReturnType<typeof connectTestGarden> | null>(null);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const onSettingsRef = useRef(onSettings);
@@ -366,6 +376,35 @@ export function Game({
     [],
   );
 
+  const triggerBonkEffect = useCallback((actorKey: string, role: ImpactRole) => {
+    clearTimeout(bonkTimers.current[actorKey]);
+    setBonks((current) => ({ ...current, [actorKey]: { role, startedAt: Date.now() } }));
+    const duration = role === "swing" ? BONK_MS : role === "tackle" ? TACKLE_EFFECT_MS : STUN_MS;
+    bonkTimers.current[actorKey] = setTimeout(() => {
+      delete bonkTimers.current[actorKey];
+      if (!alive.current) return;
+      setBonks((current) => {
+        if (!current[actorKey]) return current;
+        const next = { ...current };
+        delete next[actorKey];
+        return next;
+      });
+    }, duration);
+  }, []);
+
+  const startTackle = useCallback((direction: Point) => {
+    const now = Date.now();
+    const length = Math.hypot(direction.x, direction.y);
+    if (length <= 0.05 || !staminaRef.current.sprinting || acting.current ||
+      panelRef.current || carryIdRef.current || linkRef.current !== "online" ||
+      now < stunUntilRef.current || tackle.current || (isRoom && !roomDetailRef.current?.allowInteraction)) return;
+    staminaRef.current = spendTackleStamina(staminaRef.current, now);
+    tackle.current = { direction: { x: direction.x / length, y: direction.y / length }, startedAt: now, until: now + TACKLE_MS, hit: false };
+    triggerBonkEffect("me", "tackle");
+    mesh.current?.broadcast({ t: "tackle", ...meRef.current });
+    localTest.current?.broadcast({ t: "tackle", ...meRef.current });
+  }, [isRoom, triggerBonkEffect]);
+
   // --- movement + sprint stamina ---------------------------------------------------------------------------
   useEffect(() => {
     if (Platform.OS !== "web") return;
@@ -387,6 +426,13 @@ export function Game({
         return;
       }
       if (typing(event)) return;
+      if (event.code === "KeyZ" && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (keys.current.has("Shift") || mouseSprint.current) {
+          const stick = joystick.current;
+          startTackle(stick.x || stick.y ? stick : keysToInput(keys.current));
+        }
+        return;
+      }
       if (event.code === SOUND_KEY_CODE && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
         void togglePlayRef.current();
@@ -398,7 +444,12 @@ export function Game({
     const up = (event: KeyboardEvent) => {
       keys.current.delete(event.key);
     };
-    const blur = () => keys.current.clear();
+    const blur = () => {
+      keys.current.clear();
+      runTouch.current = null;
+      mouseSprint.current = false;
+      setSprintDown(false);
+    };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     window.addEventListener("blur", blur);
@@ -407,7 +458,7 @@ export function Game({
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", blur);
     };
-  }, []);
+  }, [startTackle]);
 
   useEffect(() => {
     let frame = 0;
@@ -416,18 +467,22 @@ export function Game({
     const tick = () => {
       frame = requestAnimationFrame(tick);
       const now = Date.now();
-      const seconds = (now - last) / 1000;
+      const previous = last;
+      const seconds = (now - previous) / 1000;
       last = now;
       const stick = joystick.current;
       const stunned = now < stunUntilRef.current;
       const input = acting.current || stunned ? { x: 0, y: 0 } : stick.x || stick.y ? stick : keysToInput(keys.current);
-      const active = Math.hypot(input.x, input.y) > 0.05;
+      const dive = tackle.current;
+      if (dive && (stunned || now >= dive.until)) tackle.current = null;
+      const diving = dive && !stunned && previous < dive.until ? dive : null;
+      const active = !diving && Math.hypot(input.x, input.y) > 0.05;
       if (active !== wasWalking) {
         wasWalking = active;
         setWalking(active);
       }
 
-      const wantsSprint = keys.current.has("Shift") || touchSprint.current;
+      const wantsSprint = keys.current.has("Shift") || runTouch.current !== null || mouseSprint.current;
       const nextStamina = stepStamina(staminaRef.current, wantsSprint, active, seconds, now);
       staminaRef.current = nextStamina;
       const isFull = nextStamina.stamina >= MAX_STAMINA;
@@ -442,17 +497,30 @@ export function Game({
         setStaminaUi(ui);
       }
 
-      if (active) {
-        const speed = nextStamina.sprinting ? RUN_SPEED : WALK_SPEED;
-        const next = step(meRef.current, input, seconds, speed);
-        if (next.x !== meRef.current.x || next.y !== meRef.current.y) {
+      if (active || diving) {
+        const direction = diving?.direction ?? input;
+        const speed = diving ? TACKLE_SPEED : nextStamina.sprinting ? RUN_SPEED : WALK_SPEED;
+        const duration = diving ? (Math.min(now, diving.until) - Math.max(previous, diving.startedAt)) / 1000 : seconds;
+        const current = meRef.current;
+        const next = step(current, direction, duration, speed);
+        if (next.x !== current.x || next.y !== current.y) {
           meRef.current = next;
           setMe(next);
           if (isRoom) mesh.current?.move(next);
+          else if (isLocalTest) localTest.current?.broadcast({ t: "move", ...next });
           else socket.current?.move(next);
         }
-        if (input.x > 0.1) setFacing(1);
-        else if (input.x < -0.1) setFacing(-1);
+        if (diving && !diving.hit && (isLocalTest || (isRoom && roomDetailRef.current?.allowInteraction))) {
+          const target = tackleTarget(current, next, Object.values(othersRef.current));
+          if (target) {
+            diving.hit = true;
+            triggerBonkEffect(target.id, "knockdown");
+            mesh.current?.broadcast({ t: "tackle", targetId: target.id, ...next });
+            localTest.current?.broadcast({ t: "tackle", targetId: target.id, ...next });
+          }
+        }
+        if (direction.x > 0.1) setFacing(1);
+        else if (direction.x < -0.1) setFacing(-1);
       }
 
       const moves = targets.current;
@@ -507,7 +575,7 @@ export function Game({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [isRoom]);
+  }, [isLocalTest, isRoom, triggerBonkEffect]);
 
   const playRemote = useCallback((playerId: string, kind: ReturnType<typeof actionKindOf>, name: ActionName, look: SourceLook, ground?: GroundSpot) => {
     clearTimeout(remoteTimers.current[playerId]);
@@ -524,20 +592,43 @@ export function Game({
     }, actionDuration(kind, name));
   }, []);
 
-  const triggerBonkEffect = useCallback((actorKey: string, role: "swing" | "hit") => {
-    clearTimeout(bonkTimers.current[actorKey]);
-    setBonks((current) => ({ ...current, [actorKey]: { role, startedAt: Date.now() } }));
-    bonkTimers.current[actorKey] = setTimeout(() => {
-      delete bonkTimers.current[actorKey];
-      if (!alive.current) return;
-      setBonks((current) => {
-        if (!current[actorKey]) return current;
-        const next = { ...current };
-        delete next[actorKey];
-        return next;
-      });
-    }, role === "hit" ? BONK_STUN_MS : BONK_DURATION_MS);
+  const finishRunTouch = (event: GestureResponderEvent, released: boolean) => {
+    const id = runTouch.current;
+    if (id === null || !Array.from(event.nativeEvent.changedTouches).some((touch) => touch.identifier === id)) return;
+    runTouch.current = null;
+    setSprintDown(false);
+    if (released && event.nativeEvent.touches.length > 0) startTackle(joystick.current);
+  };
+
+  const stunPlayer = useCallback(() => {
+    stunUntilRef.current = Math.max(stunUntilRef.current, Date.now() + STUN_MS);
+    tackle.current = null;
+    pendingHold.current = null;
+    const droppedId = carryIdRef.current;
+    if (!droppedId) return;
+    const dropSpot = clampToGarden(meRef.current);
+    carryIdRef.current = null;
+    setCarryId(null);
+    setEditing(false);
+    roomSocket.current?.release(droppedId, dropSpot, facingRef.current);
+    if (placedRef.current.some((speaker) => speaker.id === droppedId)) {
+      changeSpeakersRef.current(moveSpeaker(placedRef.current, droppedId, dropSpot), droppedId);
+    }
   }, []);
+
+  const receiveTackle = useCallback((fromPeerId: string, message: Extract<MeshDataMessage, { t: "tackle" }>) => {
+    if (!othersRef.current[fromPeerId]) return;
+    if (!message.targetId) {
+      triggerBonkEffect(fromPeerId, "tackle");
+      return;
+    }
+    if (message.targetId === fromPeerId) return;
+    const mine = message.targetId === myId.current;
+    const target = mine ? meRef.current : othersRef.current[message.targetId];
+    if (!target || distance(target, message) > 1.5) return;
+    triggerBonkEffect(mine ? "me" : message.targetId, "knockdown");
+    if (mine) stunPlayer();
+  }, [stunPlayer, triggerBonkEffect]);
 
   const receiveChat = useCallback(
     (payload: { senderId: string; name: string; text: string; color?: string; x: number; y: number }) => {
@@ -580,6 +671,63 @@ export function Game({
     [audio],
   );
 
+  const receivePeerChat = useCallback((senderId: string, message: Extract<MeshDataMessage, { t: "chat" }>) => {
+    const sender = othersRef.current[senderId];
+    const at = targets.current[senderId] ?? sender ?? message;
+    const text = cleanMessage(message.text);
+    if (!text || !inChatRange(meRef.current, at)) return;
+    receiveChat({ senderId, name: sender?.name || "?", text, color: message.color, x: at.x, y: at.y });
+  }, [receiveChat]);
+
+  useEffect(() => {
+    if (!isLocalTest) return;
+    const session = connectTestGarden({
+      id: testId,
+      readPlayer: () => ({
+        id: testId,
+        ...meRef.current,
+        ...testIdentity.current,
+        character: settingsRef.current.character,
+        custom: settingsRef.current.customCharacter || undefined,
+        muted: !playingRef.current,
+      }),
+      onPlayer: (player) => {
+        setOthers((current) => {
+          const existing = current[player.id];
+          const updated = existing ? { ...player, x: existing.x, y: existing.y } : player;
+          return { ...current, [player.id]: updated };
+        });
+      },
+      onAction: (id, message) => {
+        if (message.t === "move") targets.current[id] = { x: message.x, y: message.y };
+        else if (message.t === "chat") receivePeerChat(id, message);
+        else receiveTackle(id, message);
+      },
+      onLeave: (id) => {
+        delete targets.current[id];
+        setOthers((current) => {
+          const next = { ...current };
+          delete next[id];
+          return next;
+        });
+        setMotion((current) => {
+          const next = { ...current };
+          delete next[id];
+          return next;
+        });
+      },
+    });
+    localTest.current = session;
+    return () => {
+      localTest.current = null;
+      session.close();
+    };
+  }, [isLocalTest, testId, receivePeerChat, receiveTackle]);
+
+  useEffect(() => {
+    localTest.current?.refresh();
+  }, [testName, testPlace, settings.character, settings.customCharacter, playing]);
+
   // --- P2P Room Mode -----------------------------------------------------------------------------------------
   const handleMeshMessage = useCallback(
     (fromPeerId: string, message: MeshDataMessage) => {
@@ -601,38 +749,18 @@ export function Game({
           break;
         }
         case "chat": {
-          const sender = othersRef.current[fromPeerId];
-          const senderAt = sender ? { x: sender.x, y: sender.y } : { x: message.x, y: message.y };
-          if (distance(meRef.current, senderAt) > CHAT_RANGE) return;
-          receiveChat({
-            senderId: fromPeerId,
-            name: sender?.name || "?",
-            text: message.text,
-            color: message.color,
-            x: senderAt.x,
-            y: senderAt.y,
-          });
+          receivePeerChat(fromPeerId, message);
+          break;
+        }
+        case "tackle": {
+          if (roomDetailRef.current?.allowInteraction) receiveTackle(fromPeerId, message);
           break;
         }
         case "bonk": {
           if (!roomDetailRef.current?.allowInteraction) return;
           triggerBonkEffect(fromPeerId, "swing");
           triggerBonkEffect(message.targetId === myId.current ? "me" : message.targetId, "hit");
-          if (message.targetId === myId.current) {
-            stunUntilRef.current = Math.max(stunUntilRef.current, Date.now() + BONK_STUN_MS);
-            pendingHold.current = null;
-            if (carryIdRef.current) {
-              const droppedId = carryIdRef.current;
-              const dropSpot = clampToGarden(meRef.current);
-              carryIdRef.current = null;
-              setCarryId(null);
-              setEditing(false);
-              roomSocket.current?.release(droppedId, dropSpot, facingRef.current);
-              if (placedRef.current.some((s) => s.id === droppedId)) {
-                changeSpeakersRef.current(moveSpeaker(placedRef.current, droppedId, dropSpot), droppedId);
-              }
-            }
-          }
+          if (message.targetId === myId.current) stunPlayer();
           const sender = othersRef.current[fromPeerId];
           const at = sender ? { x: sender.x, y: sender.y } : { x: message.x, y: message.y };
           const dist = distance(meRef.current, at);
@@ -646,7 +774,7 @@ export function Game({
         }
       }
     },
-    [audio, playRemote, receiveChat, triggerBonkEffect],
+    [audio, playRemote, receivePeerChat, receiveTackle, stunPlayer, triggerBonkEffect],
   );
 
   const receiveRoom = useCallback(
@@ -683,6 +811,7 @@ export function Game({
           bonkTimers.current = {};
           setBonks({});
           stunUntilRef.current = 0;
+          tackle.current = null;
           pendingHold.current = null;
           targets.current = {};
 
@@ -895,6 +1024,7 @@ export function Game({
           bonkTimers.current = {};
           setBonks({});
           stunUntilRef.current = 0;
+          tackle.current = null;
           pendingHold.current = null;
           targets.current = {};
           setLink("online");
@@ -1030,6 +1160,7 @@ export function Game({
       bonkTimers.current = {};
       setBonks({});
       stunUntilRef.current = 0;
+      tackle.current = null;
       pendingHold.current = null;
       carryIdRef.current = null;
       setLink(nextLink);
@@ -1298,7 +1429,7 @@ export function Game({
     });
   };
 
-  // --- toy hammer bonk ---------------------------------------------------------------------------------------
+  /* Temporarily disabled with the toy hammer button.
   const bonkPlayer = (target: RemotePlayer) => {
     if (Date.now() < stunUntilRef.current) return;
     if (!isRoom || !roomDetailRef.current?.allowInteraction) return;
@@ -1323,13 +1454,14 @@ export function Game({
       y: meRef.current.y,
     });
   };
+  */
 
   // --- chat and account --------------------------------------------------------------------------------------
   const sendChat = () => {
     const text = cleanMessage(draft);
     if (text) {
-      if (isRoom) {
-        if (!entry?.canChat) {
+      if (isRoom || isLocalTest) {
+        if (isRoom && !entry?.canChat) {
           flash("notice.chatLogin");
           return;
         }
@@ -1340,14 +1472,13 @@ export function Game({
         }
         lastChatSentAt.current = now;
         const color = settingsRef.current.chatColor || undefined;
-        mesh.current?.broadcast({ t: "chat", text, ...(color ? { color } : {}), x: meRef.current.x, y: meRef.current.y });
+        const message = { t: "chat" as const, text, color, ...meRef.current };
+        if (isLocalTest) localTest.current?.broadcast(message);
+        else mesh.current?.broadcast(message);
         receiveChat({
           senderId: myId.current,
-          name: entry?.name || settingsRef.current.name || t("name.me"),
-          text,
-          color,
-          x: meRef.current.x,
-          y: meRef.current.y,
+          name: isLocalTest ? testName : entry?.name || settingsRef.current.name || t("name.me"),
+          ...message,
         });
       } else {
         socket.current?.chat(text, settingsRef.current.chatColor || undefined);
@@ -1408,8 +1539,8 @@ export function Game({
       id: "me",
       x: me.x,
       y: me.y,
-      name: myName,
-      label: place || "…",
+      name: isLocalTest ? testName : myName,
+      label: isLocalTest ? testPlace : place || "…",
       bubble: bubbles.me?.text,
       kind: settings.character,
       custom: settings.customCharacter || undefined,
@@ -1422,7 +1553,7 @@ export function Game({
       action,
     });
     return list;
-  }, [others, remoteActions, placed, motion, bubbles, bonks, me, myName, place, facing, walking, playing, staminaUi, settings.character, settings.customCharacter, carried, action]);
+  }, [others, remoteActions, placed, motion, bubbles, bonks, me, myName, place, facing, walking, playing, staminaUi, settings.character, settings.customCharacter, carried, action, isLocalTest, testName, testPlace]);
 
   const liftable = useMemo(() => {
     if (!canEdit || carryId || action) return null;
@@ -1433,6 +1564,7 @@ export function Game({
       .sort((a, b) => a.gap - b.gap)[0]?.speaker ?? null;
   }, [canEdit, carryId, action, placed, heldIds, me]);
 
+  /*
   const bonkable = useMemo(() => {
     if (!isRoom || !roomDetail?.allowInteraction || carryId || action || liftable) return null;
     return Object.values(others)
@@ -1440,6 +1572,7 @@ export function Game({
       .filter((item) => item.gap <= BONK_RANGE)
       .sort((a, b) => a.gap - b.gap)[0]?.player ?? null;
   }, [isRoom, roomDetail?.allowInteraction, carryId, action, liftable, others, me]);
+  */
 
   const markers: Marker[] = [];
   if (liftable) {
@@ -1452,6 +1585,7 @@ export function Game({
       content: <Btn small variant="mint" title={t("near.lift")} onPress={() => lift(liftable)} testID="speaker-lift" />,
     });
   }
+  /*
   if (bonkable) {
     markers.push({
       id: "bonk",
@@ -1462,6 +1596,7 @@ export function Game({
       content: <Btn small variant="primary" title={t("near.bonk")} onPress={() => bonkPlayer(bonkable)} testID="player-bonk" />,
     });
   }
+  */
   if (carried && !action) {
     markers.push({
       id: "hold",
@@ -1480,6 +1615,7 @@ export function Game({
 
   const heard = audibleCount(me, speakers);
   const showEditor = editing && !!carried && !action;
+  const showChat = !showEditor && (isLocalTest || (online && link === "online"));
 
   const settingsHandlers = useRef({ onSettings, changeName, togglePlay, logout, onExit, downloadNature, developer });
   settingsHandlers.current = { onSettings, changeName, togglePlay, logout, onExit, downloadNature, developer };
@@ -1560,7 +1696,7 @@ export function Game({
   const statusTitle = isRoom && roomDetail
     ? `${countryFlag(roomDetail.hostCountry.code)} ${roomDetail.name} · ${t("lobby.players", { count: Object.keys(others).length + 1, max: roomDetail.maxPlayers })}`
     : t(online ? "status.public" : mode === "test" ? "status.test" : "status.mine") +
-      (online && link === "online" ? " · " + t("status.people", { n: Object.keys(others).length + 1 }) : "");
+      ((online && link === "online") || isLocalTest ? " · " + t("status.people", { n: Object.keys(others).length + 1 }) : "");
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.sky, flexDirection: "column" }}>
@@ -1613,23 +1749,37 @@ export function Game({
             style={{
               position: "absolute",
               right: 12,
-              bottom: insets.bottom + (!wide && online && link === "online" ? 70 : 14),
+              bottom: insets.bottom + (!wide && showChat ? 70 : 14),
               zIndex: 5,
             }}
           >
-            <Pressable
+            <View
               accessibilityRole="button"
               accessibilityLabel={t("sprint.button")}
               testID="sprint-button"
-              onPressIn={() => {
-                touchSprint.current = true;
+              onTouchStart={(event) => {
+                const touch = event.nativeEvent.changedTouches[0];
+                if (!touch || runTouch.current !== null) return;
+                runTouch.current = touch.identifier;
                 setSprintDown(true);
               }}
-              onPressOut={() => {
-                touchSprint.current = false;
-                setSprintDown(false);
-              }}
-              style={{
+              onTouchEnd={(event) => finishRunTouch(event, true)}
+              onTouchCancel={(event) => finishRunTouch(event, false)}
+              {...(Platform.OS === "web" ? {
+                onMouseDown: () => {
+                  mouseSprint.current = true;
+                  setSprintDown(true);
+                },
+                onMouseUp: () => {
+                  mouseSprint.current = false;
+                  setSprintDown(runTouch.current !== null);
+                },
+                onMouseLeave: () => {
+                  mouseSprint.current = false;
+                  setSprintDown(runTouch.current !== null);
+                },
+              } : {})}
+              style={[NO_TOUCH_SCROLL, {
                 minHeight: 38,
                 paddingHorizontal: 14,
                 borderRadius: 999,
@@ -1639,18 +1789,18 @@ export function Game({
                 borderColor: sprintDown ? colors.mintDeep : colors.panelEdge,
                 alignItems: "center",
                 justifyContent: "center",
-              }}
+              }]}
             >
               <T size={12.5} weight="800">{t("sprint.button")}</T>
-            </Pressable>
+            </View>
           </View>
         )}
 
-        {online && link === "online" && !showEditor && (
+        {showChat && (
           <View pointerEvents="box-none" style={{ position: "absolute", left: 10, right: wide ? 100 : 10, bottom: insets.bottom + 10, maxWidth: 520, gap: 6 }}>
             <ChatLog entries={chatLog} />
             <View style={{ flexDirection: "row", gap: 6 }}>
-              {entry?.canChat ? (
+              {isLocalTest || entry?.canChat ? (
                 <>
                   <View style={{ flex: 1 }}>
                     <Input inputRef={chatInput} label={t("chat.label")} placeholder={t("chat.placeholder")} value={draft} maxLength={CHAT_MAX_LENGTH} onChangeText={setDraft} onSubmit={sendChat} testID="chat-input" />

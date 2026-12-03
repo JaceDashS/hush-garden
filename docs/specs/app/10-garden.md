@@ -14,6 +14,13 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - Keyboard: arrow keys or WASD. Touch or mouse: pressing anywhere on the garden shows a joystick at that point; dragging moves the character; releasing hides it.
 - The character cannot leave the garden. The camera follows the character.
 
+## Sprint Tackles
+
+- While sprinting, press Z on the keyboard or release Run on touch while still holding the joystick in a direction. Walking, standing, exhaustion and cancelled touches do not trigger a tackle.
+- Starting a tackle spends 30 of the character's 100 stamina immediately, even on a miss. With less than 30 left, it spends the remainder and leaves the character exhausted.
+- The runner slides feet first in the current movement direction like a football slide tackle: the body leans back, the leading feet kick up a trail of dust, and a last cloud rises when the slide stops. Every player in the room sees the same slide and dust. In an online room that allows tackling, the first player hit falls and is stunned for 1.2 seconds. They cannot move during the stun and drop any speaker they are carrying.
+- The private garden allows the slide for practice. In the web test garden, a slide can also stun another tab's player. The toy hammer button is temporarily hidden.
+
 ## Characters
 
 - The player chooses one of ten characters on the title screen: bunny, cat, bear, frog, chick, fox, penguin, pig, panda and mouse. The choice is kept on the device. A logged-in player may also use a character of their own: [Character Images](30-character-images.md).
@@ -129,6 +136,8 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 
 - Only when the app runs from the development server, the first screen also offers a test garden. The Vercel site and release apps never show it.
 - It works like the private garden but keeps its own speakers, so testing never changes the private garden.
+- In the web development build, players who enter Test Garden in tabs under the same browser profile and origin can see one another move and tackle each other. Player names show a short tab identifier. Speaker edits are local to the open tab until it reloads its saved garden.
+- Players in the web test garden can send nearby chat without signing in.
 - Its settings add developer options: download the nature sounds again from scratch (asking again), show a temporary notice, fetch the platform notices again (showing them again), and show a short message.
 
 ## Notices And Messages
