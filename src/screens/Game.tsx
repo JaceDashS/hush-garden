@@ -60,7 +60,7 @@ import { GARDEN_SIZE, TILE_WIDTH, WALK_SPEED, clampToGarden, distance, keysToInp
 import { Scene, groundSpotFor, type Actor, type ChatRipple, type Marker } from "../game/Scene";
 import { useT } from "../i18n";
 import { requestCoordinates } from "../location";
-import { sendNearbyChatNotification } from "../notifications";
+import { isBrowserNotificationSupported, sendNearbyChatNotification } from "../notifications";
 import type { Settings } from "../settings";
 import { Btn, GearIcon, IconBtn, Input, Modal, NO_TOUCH_SCROLL, T, colors } from "../ui";
 
@@ -193,6 +193,7 @@ export function Game({
   const [chatLog, setChatLog] = useState<ChatEntry[]>([]);
   const nextChatId = useRef(0);
   const lastChatSentAt = useRef(0);
+  const unreadChatTitle = useRef<string | null>(null);
   // const lastBonkAt = useRef(0);
   const stunUntilRef = useRef(0);
   const tackle = useRef<{ direction: Point; startedAt: number; until: number; hit: boolean } | null>(null);
@@ -663,13 +664,39 @@ export function Game({
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
           }
         }
-        if (settingsRef.current.chatNotifications) {
-          void sendNearbyChatNotification(payload.name, payload.text);
-        }
+      }
+      if (!mine && settingsRef.current.chatNotifications && (isLocalTest || playingRef.current || isBrowserNotificationSupported())) {
+        void sendNearbyChatNotification(payload.name, payload.text, isLocalTest).then((shown) => {
+          if (!isLocalTest || shown || !alive.current) return;
+          showMessage(`${payload.name}: ${payload.text}`);
+          if (unreadChatTitle.current === null) {
+            unreadChatTitle.current = document.title;
+            document.title = `● ${document.title}`;
+          }
+        });
       }
     },
-    [audio],
+    [audio, isLocalTest],
   );
+
+  useEffect(() => {
+    if (!isLocalTest) return;
+    const clearUnread = () => {
+      const title = unreadChatTitle.current;
+      if (title === null) return;
+      if (document.title === `● ${title}`) document.title = title;
+      unreadChatTitle.current = null;
+    };
+    window.addEventListener("focus", clearUnread);
+    window.addEventListener("pointerdown", clearUnread);
+    window.addEventListener("keydown", clearUnread);
+    return () => {
+      window.removeEventListener("focus", clearUnread);
+      window.removeEventListener("pointerdown", clearUnread);
+      window.removeEventListener("keydown", clearUnread);
+      clearUnread();
+    };
+  }, [isLocalTest]);
 
   const receivePeerChat = useCallback((senderId: string, message: Extract<MeshDataMessage, { t: "chat" }>) => {
     const sender = othersRef.current[senderId];

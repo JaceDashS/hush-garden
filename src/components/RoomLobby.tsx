@@ -9,6 +9,7 @@ import { getDeviceId } from "../deviceId";
 import { randomRoomNamePlaceholder, type TextKey } from "../domain/text";
 import { useT } from "../i18n";
 import { requestCoordinates } from "../location";
+import { requestDefaultBrowserChatNotifications } from "../notifications";
 import type { Settings } from "../settings";
 import { showMessage } from "../toasts";
 import { Btn, Card, Check, Chips, Input, Modal, T, colors } from "../ui";
@@ -104,6 +105,7 @@ export function RoomLobby({
 
   const join = async (target: { roomId?: string; code?: string }) => {
     if (busy || !webrtcOk) return;
+    requestDefaultBrowserChatNotifications(settings.chatNotifications);
     setBusy(true);
     setError("");
     try {
@@ -126,6 +128,7 @@ export function RoomLobby({
 
   const create = async () => {
     if (busy || !user || !webrtcOk) return;
+    requestDefaultBrowserChatNotifications(settings.chatNotifications);
     setBusy(true);
     setError("");
     try {

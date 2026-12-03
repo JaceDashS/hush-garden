@@ -13,6 +13,7 @@ import type { CharacterKind } from "./domain/characters";
 import type { SpeakerSound } from "./domain/sound";
 import { removeSpeakerPreset, upsertSpeakerPreset } from "./domain/speakerPresets";
 import { RoomLobby } from "./components/RoomLobby";
+import { requestDefaultBrowserChatNotifications } from "./notifications";
 import { Character } from "./game/characters";
 import { SpeakerArt } from "./game/sprites";
 import { LanguageProvider, useT } from "./i18n";
@@ -178,6 +179,9 @@ export default function App() {
       audio.setVolume(settings.volume);
       audio.setMono(settings.mono);
       void audio.start().catch(() => undefined);
+    }
+    if (next === "test" && typeof BroadcastChannel === "function") {
+      requestDefaultBrowserChatNotifications(settings.chatNotifications);
     }
     setMode(next);
   };

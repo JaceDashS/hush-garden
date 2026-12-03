@@ -342,6 +342,14 @@ stateDiagram-v2
 - Code: `src/screens/Game.tsx` passes the chat ref, desktop autoFocus and submit behavior to `Input`; sendChat restores desktop focus. `src/ui.tsx` forwards optional inputRef, autoFocus and submitBehavior only to TextInput.
 - Scenario: Input a signed-in desktop player with chat available; steps type a message and press Enter or Send; result the draft clears and typing can continue in the same field. On a phone, entering the garden does not automatically open the keyboard.
 
+## Browser Chat Notifications
+
+- Input: An incoming nearby chat, browser notification permission, tab focus and the saved notifications setting.
+- Output: A silent browser notification containing the sender and message when the setting is enabled, permission is granted and the tab is unfocused.
+- Code: `src/notifications.ts` → `requestDefaultBrowserChatNotifications()`, `sendNearbyChatNotification()`; `src/App.tsx` and `src/components/RoomLobby.tsx` request permission from a user's entry click; `src/screens/Game.tsx` → `receiveChat()`.
+- Test Garden passes an explicit focus override to the delivery helper. `SettingsCard` shows the current browser permission and lets the player retry or test delivery. Permission and the saved notification preference are independent. If delivery returns false, the receiving Test Garden tab shows the chat as a toast and prefixes its page title with a dot. Focus or interaction clears the dot.
+- Scenario: A player enters the test garden, grants permission, pauses the garden sound and switches tabs. Another nearby player sends chat. The original tab records the chat and shows a browser notification.
+
 ## Account Character Name Restore
 - Input: Authenticated enter response with characterName. Output: settings.name replaced by the server nickname, including empty fallback. Code: src/api/types.ts Entry and src/screens/Game.tsx entry handling. NAME_SAVE_FAILED is displayed for failed socket saves.
 - Scenario: Input another device with stale name; steps enter the public garden after login; expected result settings and displayed name follow the account profile. Private offline use remains device-local.

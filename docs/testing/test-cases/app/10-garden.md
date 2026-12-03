@@ -37,6 +37,13 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Steps: Enter Test Garden in both tabs, move in one and watch from the other. Sprint and tackle the other character, then close one tab.
 - Result: Both players appear with distinct tab identifiers and see the movement and knockdown. The player who was hit is stunned and recovers. The closed tab's player disappears.
 
+## Test Garden Chat And Browser Notifications
+
+- Input: Two nearby players in Test Garden tabs sharing a browser profile, with notification preference enabled and browser permission granted.
+- Steps: Pause the receiver's garden sound, focus the sender's tab and send a message. Focus the receiver and reply. Turn notifications off and send another message to the unfocused receiver.
+- Result: Both players see the messages in their chat logs without signing in. The recipient gets a browser notification even with garden sound paused or the receiving tab focused. No notification is sent to the sender or to a recipient who has turned notifications off.
+- With browser permission blocked, settings show the reason. Incoming chat still reaches the log, shows an in-game toast and marks the receiving tab's title with notifications enabled. The dot clears when the player interacts with the tab.
+
 ## Walk Up
 - Input: position (10, 10), Up held for 0.1 s.
 - Steps: `keysToInput()` → `step()`.

@@ -13,7 +13,7 @@ import { CHARACTER_COLORS, CHAT_RIPPLE_COLORS } from "../domain/characters";
 import { NAME_MAX_LENGTH, checkName } from "../domain/names";
 import { LANGUAGES, LANGUAGE_NAMES, type TextKey } from "../domain/text";
 import { useT } from "../i18n";
-import { isOsNotificationSupported, requestOsNotificationPermission } from "../notifications";
+import { browserNotificationPermission, isOsNotificationSupported, requestOsNotificationPermission, sendNearbyChatNotification } from "../notifications";
 import type { Settings } from "../settings";
 import { showMessage } from "../toasts";
 import { Btn, Card, Check, Chips, DragLockContext, Input, Slider, T, colors, ensureWebScrollbarStyle } from "../ui";
@@ -220,9 +220,26 @@ export function SettingsCard({ client, open = true, playing = false, settings, u
   }, [open]);
   const [problem, setProblem] = useState<TextKey | "">("");
   const [dragging, setDragging] = useState(false);
+  const [browserPermission, setBrowserPermission] = useState(browserNotificationPermission);
+  useEffect(() => {
+    if (!open || Platform.OS !== "web") return;
+    const refresh = () => setBrowserPermission(browserNotificationPermission());
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [open]);
   const osNotifySupported = isOsNotificationSupported();
   const isGuestOnline = online && !user;
+  const allowBrowserNotifications = async () => {
+    await requestOsNotificationPermission();
+    setBrowserPermission(browserNotificationPermission());
+  };
   const toggleOsNotify = async (next: boolean) => {
+    if (browserPermission !== undefined) {
+      onChange({ ...settings, chatNotifications: next });
+      if (next && browserPermission === "default") await allowBrowserNotifications();
+      return;
+    }
     if (!next) return onChange({ ...settings, chatNotifications: false });
     const granted = await requestOsNotificationPermission();
     if (!granted) {
@@ -260,7 +277,20 @@ export function SettingsCard({ client, open = true, playing = false, settings, u
               {osNotifySupported && (
                 <View style={{ gap: 4, paddingTop: 4 }}>
                   <Check label={t("settings.osNotify")} value={settings.chatNotifications} onChange={(next) => void toggleOsNotify(next)} testID="settings-os-notify" />
-                  <T size={12} tone="muted">{t("settings.osNotifyHelp")}</T>
+                  <T size={12} tone="muted">{t(browserPermission === undefined ? "settings.osNotifyHelp" : developer ? "settings.browserNotifyTestHelp" : "settings.browserNotifyHelp")}</T>
+                  {settings.chatNotifications && browserPermission === "default" && (
+                    <Btn small title={t("settings.browserNotifyAllow")} onPress={() => void allowBrowserNotifications()} testID="browser-notify-allow" />
+                  )}
+                  {settings.chatNotifications && browserPermission === "denied" && (
+                    <T size={12} tone="muted">{t("settings.browserNotifyBlocked")}</T>
+                  )}
+                  {settings.chatNotifications && browserPermission === "granted" && developer && (
+                    <Btn small title={t("settings.browserNotifyTest")} onPress={() => {
+                      void sendNearbyChatNotification("", t("settings.browserNotifyTest"), true).then((shown) => {
+                        if (!shown) showMessage(t("settings.browserNotifyUnavailable"));
+                      });
+                    }} testID="browser-notify-test" />
+                  )}
                 </View>
               )}
             </Group>
