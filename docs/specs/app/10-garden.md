@@ -11,6 +11,7 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 
 - The garden is a 24 by 24 tile square drawn in quarter view with cute pastel vector art.
 - The character moves up, down, left and right on screen, and diagonally when two directions are held.
+- Walking, running and tackling move the same distance on screen in every direction, so going up or down the screen is as fast as going sideways.
 - Keyboard: arrow keys or WASD. Touch or mouse: pressing anywhere on the garden shows a joystick at that point; dragging moves the character; releasing hides it.
 - The character cannot leave the garden. The camera follows the character.
 

@@ -33,18 +33,22 @@ export function clampToGarden(point: Point): Point {
   return { x: Math.min(max, Math.max(EDGE_MARGIN, point.x)), y: Math.min(max, Math.max(EDGE_MARGIN, point.y)) };
 }
 
+/** Screen pixels a character covers per tile of speed, in every screen direction (one tile of left-right travel). */
+export const SCREEN_PX_PER_TILE = TILE_WIDTH / Math.SQRT2;
+
 /**
  * Moves a character for `seconds` at `speed` tiles/sec. `input` is a screen direction (x right, y down) from the
  * keyboard or joystick, with length up to 1; the character walks/runs the matching way on screen.
+ * The speed is the same on screen in every direction: a tile diamond is half as tall as it is wide, so moving up or
+ * down the screen crosses twice as many tiles as moving left or right in the same time.
  */
 export function step(position: Point, input: Point, seconds: number, speed = WALK_SPEED): Point {
   const length = Math.hypot(input.x, input.y);
   if (length < 0.05 || seconds <= 0) return position;
-  const garden = toGarden(input);
-  const norm = Math.hypot(garden.x, garden.y);
-  // Normalised so every screen direction moves at the same garden speed; a half-pushed joystick walks slower.
-  const tiles = speed * Math.min(seconds, 0.1) * Math.min(1, length);
-  return clampToGarden({ x: position.x + (garden.x / norm) * tiles, y: position.y + (garden.y / norm) * tiles });
+  // A half-pushed joystick walks slower.
+  const pixels = (speed * Math.min(seconds, 0.1) * SCREEN_PX_PER_TILE * Math.min(1, length)) / length;
+  const garden = toGarden({ x: input.x * pixels, y: input.y * pixels });
+  return clampToGarden({ x: position.x + garden.x, y: position.y + garden.y });
 }
 
 /** Combines pressed arrow or WASD keys into a screen direction. */

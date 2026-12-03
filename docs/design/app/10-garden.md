@@ -9,7 +9,7 @@
 - Input: pressed keys or a joystick offset, and the frame time.
 - Output: the next position in tiles, inside the garden.
 - Code: `src/domain/world.ts` → `step()`, `keysToInput()`, `joystickToInput()`, `toScreen()`, `toGarden()`; loop in `src/screens/Game.tsx`; joystick in `src/game/Scene.tsx`.
-- Steps: the input is a screen direction → `toGarden()` turns it into a garden direction → it is normalised so every screen direction walks at 3.2 tiles per second → the position is clamped 0.35 tiles inside the edge.
+- Steps: the input is a screen direction → it is scaled to the same on-screen distance in every direction (`SCREEN_PX_PER_TILE`, about 50.9 px per tile of speed, so walking at 3.2 tiles per second covers about 163 px per second) → `toGarden()` turns that screen distance into garden tiles → the position is clamped 0.35 tiles inside the edge. A tile is half as tall as it is wide, so moving straight up or down crosses twice as many tiles as moving sideways; walking, running and tackling all look equally fast in every direction.
 - The joystick has a 15% dead zone; a half-pushed stick walks slower.
 - Scenario: Up is held at (10, 10) for 0.1 s → the character moves straight up the screen, garden x and y both decrease.
 

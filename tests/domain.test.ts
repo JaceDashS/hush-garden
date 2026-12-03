@@ -12,7 +12,7 @@ import { NOISE_CHUNK_SECONDS, NOISE_CROSSFADE_SECONDS, createNoiseState, fillNoi
 import { BUILT_IN_PRESETS, addSpeaker, applyPreset, defaultSpeakerName, deletePreset, initialGarden, moveSpeaker, normalizeMyGarden, removeSpeaker, resetGarden, savePreset, updateSpeaker } from "../src/domain/garden.ts";
 import { DEFAULT_TEMPO, RECORDINGS, TEMPO, defaultRecording } from "../src/domain/recordings.ts";
 import { MAX_OSCILLATORS, MAX_SPEAKERS, NATURE_SOURCES, REACH, WAVES, audibleCount, baseLevel, defaultSound, gainAt, isMono, isSynth, lookOf, loudnessAt, loudnessOf, mixFor, normalizeSound, reachOf, waveShape, withMono, withSource, type Speaker, type SpeakerSound, type SynthSound } from "../src/domain/sound.ts";
-import { GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, joystickToInput, keysToInput, nextZoom, step, toGarden, toScreen } from "../src/domain/world.ts";
+import { GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, SCREEN_PX_PER_TILE, joystickToInput, keysToInput, nextZoom, step, toGarden, toScreen } from "../src/domain/world.ts";
 import { TACKLE_EFFECT_MS, TACKLE_MS, slidePose, tackleDust, tackleTarget } from "../src/domain/tackle.ts";
 
 /** A brown noise at the given volume with no oscillators, so its loudest part is the noise. */
@@ -68,6 +68,18 @@ test("moves up the screen when up is pressed", () => {
   const next = step(start, keysToInput(new Set(["ArrowUp"])), 0.1);
   assert.ok(toScreen(next).y < toScreen(start).y);
   assert.ok(Math.abs(toScreen(next).x - toScreen(start).x) < 1e-9);
+});
+
+test("moves as many screen pixels up as sideways in the same time", () => {
+  const start = { x: 10, y: 10 };
+  const screen = toScreen(start);
+  const up = toScreen(step(start, keysToInput(new Set(["ArrowUp"])), 0.1, 5));
+  const right = toScreen(step(start, keysToInput(new Set(["ArrowRight"])), 0.1, 5));
+  const diagonal = toScreen(step(start, keysToInput(new Set(["ArrowDown", "ArrowLeft"])), 0.1, 5));
+  const moved = (point: { x: number; y: number }) => Math.hypot(point.x - screen.x, point.y - screen.y);
+  assert.ok(Math.abs(moved(up) - moved(right)) < 1e-9);
+  assert.ok(Math.abs(moved(diagonal) - moved(right)) < 1e-9);
+  assert.ok(Math.abs(moved(right) - 5 * 0.1 * SCREEN_PX_PER_TILE) < 1e-9, "sideways speed is unchanged");
 });
 
 test("moves right on screen when D is pressed and stays inside the garden", () => {

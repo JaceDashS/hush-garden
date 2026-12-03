@@ -50,6 +50,12 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Result: screen y decreases, screen x unchanged.
 - Test: `domain.test.ts` → "moves up the screen when up is pressed". Browser check: arrow keys and WASD moved the character.
 
+## Same Screen Speed In Every Direction
+- Input: position (10, 10), speed 5 tiles per second, Up, Right or Down and Left held for 0.1 s.
+- Steps: `keysToInput()` → `step()` → `toScreen()` on the start and end.
+- Result: each direction moves the same 25.5 px on screen; sideways speed is unchanged and up or down crosses twice as many tiles as before.
+- Test: "moves as many screen pixels up as sideways in the same time".
+
 ## Stay Inside The Garden
 - Input: D held for 40 seconds from (10, 10).
 - Result: the position stays within the garden.
