@@ -58,6 +58,14 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Result: Both players see the messages in their chat logs without signing in. The recipient gets a browser notification even with garden sound paused or the receiving tab focused. No notification is sent to the sender or to a recipient who has turned notifications off.
 - With browser permission blocked, settings show the reason. Incoming chat still reaches the log, shows an in-game toast and marks the receiving tab's title with notifications enabled. The dot clears when the player interacts with the tab.
 
+## Room Messages Without A Direct Link
+
+- Design: [Room Message Delivery](../../design/app/10-garden.md#room-message-delivery)
+- Input: A room with a signed-in browser host and a second signed-in member whose WebRTC link never opens (no RTCPeerConnection, as on a blocked network).
+- Steps: The member joins. Each side sends `helloPos`, then the member moves and chats near the host. The host replies in chat. Then a guest relays chat, an unknown type and an oversized frame, and one member sends 50 relays in one second.
+- Result: Both see each other's position and chat through `relay` frames; the host's chat log shows the member's message and the member receives the host's. The guest chat, unknown type and oversized frame reach no one. Only 40 relays in that second are delivered.
+- Test: `tests/client.test.ts` → "room peers without a direct link exchange game messages through the server relay"; platform `services/api/scripts/test-hush-garden-rooms.ts` → "Game message relay". Checked with a local api and a scripted member on 2026-12-04.
+
 ## Walk Up
 - Input: position (10, 10), Up held for 0.1 s.
 - Steps: `keysToInput()` → `step()`.

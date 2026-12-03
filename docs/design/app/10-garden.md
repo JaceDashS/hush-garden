@@ -213,6 +213,26 @@ flowchart LR
 - The entry request also carries the chosen character and the typed name; the result has the name the server accepted. A name change while connected is a `rename` socket message; the server answers with `rename` to everyone or with an error.
 - Scenario: A guest agrees, the device refuses location → the server names the place from the internet address and the guest enters.
 
+## Room Message Delivery
+
+- Input: room members from `roomHello` and `peerJoined`, and every game message (`helloPos`, `move`, `chat`, `bonk`, `tackle`, `action`).
+- Output: the message reaches every other member, over a direct DataChannel when one is open and through the room server otherwise.
+- Code: `src/api/meshPeer.ts` → `MeshPeerManager.connectPeer()`, `broadcast()`, `sendTo()`, `receiveRelay()`, `readMeshMessage()`; `src/api/roomSocket.ts` → `RoomSocket.relay()`, `parseRoomServerMessage()` (`relay`); `src/screens/Game.tsx` → room socket handler (`relay` case).
+- Steps: `connectPeer()` records the member and sends my `helloPos` through the relay at once. It then starts WebRTC with public STUN servers only. When sending, members with an open DataChannel get the message directly. All other members are gathered into one `relay` frame, `{ t: "relay", to: [...], data }`. A relayed message is validated by the same `readMeshMessage()` as a DataChannel message and handled by the same `handleMeshMessage()`.
+- Without a TURN server, a direct link fails on mobile data, behind strict NAT or on routers without hairpin routing. Before the relay existed, those players stood still to each other and their chat never arrived. The relay also covers the first second or so while a link is still opening.
+- Server contract: the jace-s platform repository, `docs/api/75-hush-garden-room-socket.md`. The server drops unknown types, guest chat, frames over 2 KB and more than 40 relays a second from one member.
+- Scenario: The host is on a PC and a member joins on mobile data. Their link never opens. The member's moves arrive as `relay` frames and the host's character glides along. The host's chat goes out as `relay` to that member and over the DataChannel to anyone else.
+- All test cases: [Room Messages Without A Direct Link](../../testing/test-cases/app/10-garden.md#room-messages-without-a-direct-link)
+
+```mermaid
+flowchart LR
+    S[broadcast message] --> O{DataChannel to member open}
+    O -- Yes --> D[Send directly]
+    O -- No --> R[Add member to one relay frame]
+    R --> V[Room server checks type, account, size and rate]
+    V --> H[Member handles it like a DataChannel message]
+```
+
 ## Account Transport
 
 - Code: `src/api/transport.web.ts` (browser cookie and CSRF token from responses; in the desktop app requests go through the Tauri HTTP plugin), `src/api/transport.ts` (apps: session kept in encrypted storage and sent explicitly).

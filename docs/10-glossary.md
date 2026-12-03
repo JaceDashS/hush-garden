@@ -24,6 +24,11 @@
 - Code: `parachuteAt()`, `PARACHUTE_MS` in `src/domain/spawn.ts`; `spawn()` in `src/screens/Game.tsx`; `ParachuteArt` in `src/game/Scene.tsx`
 - Avoid: "respawn" (it happens on entry, not after being knocked down)
 
+## Room Relay
+- Definition: The room server forwarding a game message between two room members whose direct WebRTC link is not open.
+- Code: `MeshPeerManager.receiveRelay()`, `RoomSocket.relay()`, room socket message `relay`
+- Avoid: "TURN" (a TURN server is a different, network-level relay that this app does not use)
+
 ## Tackle
 - Definition: A feet-first slide, like a football slide tackle, started while sprinting. In a room with tackling enabled, a player hit by the slide falls and is stunned.
 - Code: `startTackle()` in `src/screens/Game.tsx`, `tackleTarget()`, `slidePose()` and `tackleDust()` in `src/domain/tackle.ts`

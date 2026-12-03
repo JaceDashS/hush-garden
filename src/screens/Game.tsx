@@ -856,6 +856,8 @@ export function Game({
             (to, payload) => roomSocket.current?.signal(to, payload),
             handleMeshMessage,
             () => meRef.current,
+            undefined,
+            (to, data) => roomSocket.current?.relay(to, data),
           );
           mesh.current = nextMesh;
           for (const member of message.members) {
@@ -919,6 +921,10 @@ export function Game({
         }
         case "signal": {
           void mesh.current?.handleSignal(message.from, { description: message.description, candidate: message.candidate });
+          break;
+        }
+        case "relay": {
+          mesh.current?.receiveRelay(message.from, message.data);
           break;
         }
         case "roomUpdated": {

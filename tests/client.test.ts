@@ -618,3 +618,58 @@ test("ROOM_NAME_PLACEHOLDERS and randomRoomNamePlaceholder provide multiple titl
     assert.ok(list.includes(randomRoomNamePlaceholder(lang, () => 0.5)));
   }
 });
+
+import { MeshPeerManager, type MeshDataMessage } from "../src/api/meshPeer.ts";
+
+test("room peers without a direct link exchange game messages through the server relay", () => {
+  // Node has no RTCPeerConnection, so every peer here behaves like one whose direct link never opened.
+  const relayed: { to: string[]; message: MeshDataMessage }[] = [];
+  const received: { from: string; message: MeshDataMessage }[] = [];
+  const mesh = new MeshPeerManager(
+    "me",
+    () => undefined,
+    (from, message) => received.push({ from, message }),
+    () => ({ x: 5, y: 6 }),
+    undefined,
+    (to, message) => relayed.push({ to, message }),
+  );
+
+  mesh.connectPeer("a");
+  mesh.connectPeer("b");
+  mesh.connectPeer("a");
+  mesh.connectPeer("me");
+  assert.deepEqual(relayed, [
+    { to: ["a"], message: { t: "helloPos", x: 5, y: 6 } },
+    { to: ["b"], message: { t: "helloPos", x: 5, y: 6 } },
+  ]);
+  assert.equal(mesh.isDirect("a"), false);
+
+  relayed.length = 0;
+  mesh.broadcast({ t: "chat", text: "hi", x: 5, y: 6 });
+  mesh.sendTo("b", { t: "move", x: 1, y: 2 });
+  mesh.sendTo("stranger", { t: "move", x: 1, y: 2 });
+  assert.deepEqual(relayed, [
+    { to: ["a", "b"], message: { t: "chat", text: "hi", x: 5, y: 6 } },
+    { to: ["b"], message: { t: "move", x: 1, y: 2 } },
+  ]);
+
+  mesh.receiveRelay("a", { t: "move", x: 3, y: 4 });
+  mesh.receiveRelay("stranger", { t: "move", x: 3, y: 4 });
+  mesh.receiveRelay("b", { t: "kick" });
+  assert.deepEqual(received, [{ from: "a", message: { t: "move", x: 3, y: 4 } }]);
+
+  relayed.length = 0;
+  mesh.removePeer("a");
+  mesh.broadcast({ t: "move", x: 1, y: 1 });
+  assert.deepEqual(relayed, [{ to: ["b"], message: { t: "move", x: 1, y: 1 } }]);
+  mesh.closeAll();
+  mesh.broadcast({ t: "move", x: 1, y: 1 });
+  assert.equal(relayed.length, 1);
+
+  assert.deepEqual(parseRoomServerMessage(JSON.stringify({ t: "relay", from: "a", data: { t: "move", x: 1, y: 1 } })), {
+    t: "relay",
+    from: "a",
+    data: { t: "move", x: 1, y: 1 },
+  });
+  assert.equal(parseRoomServerMessage(JSON.stringify({ t: "relay", from: "a", data: "move" })), null);
+});

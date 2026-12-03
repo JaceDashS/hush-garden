@@ -1,4 +1,8 @@
-/** WebRTC full-mesh peer connection manager for player movement, chat, and actions. */
+/**
+ * WebRTC full-mesh peer connection manager for player movement, chat, and actions.
+ * Messages go over a direct DataChannel when it is open; for any other room member they go through the room
+ * server's relay, so peers that cannot connect directly (no TURN server) still see each other.
+ */
 import { cleanMessage } from "../domain/chat";
 import type { SourceLook } from "../domain/sound";
 import { clampToGarden, type Point } from "../domain/world";
@@ -28,6 +32,11 @@ function readCoords(v: Record<string, unknown>): Point | null {
 export function parseMeshMessage(raw: string): MeshDataMessage | null {
   let value: unknown;
   try { value = JSON.parse(raw); } catch { return null; }
+  return readMeshMessage(value);
+}
+
+/** Validates an already decoded peer message, such as one forwarded by the room server's relay. */
+export function readMeshMessage(value: unknown): MeshDataMessage | null {
   if (!value || typeof value !== "object") return null;
   const m = value as Record<string, unknown>;
   switch (m.t) {
@@ -76,6 +85,8 @@ interface PeerSlot {
 
 export class MeshPeerManager {
   private peers = new Map<string, PeerSlot>();
+  /** Every room member, with or without a direct link. */
+  private members = new Set<string>();
   private lastMoveAt = 0;
   private pendingMove: Point | null = null;
   private moveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -87,11 +98,29 @@ export class MeshPeerManager {
     private readonly onMessage: (fromPeerId: string, message: MeshDataMessage) => void,
     private readonly getMyPosition: () => Point,
     private readonly onConnectionFailed?: (peerId: string) => void,
+    private readonly sendRelay?: (to: string[], message: MeshDataMessage) => void,
   ) {}
 
   connectPeer(remotePeerId: string): void {
-    if (this.closed || !isWebRtcSupported() || remotePeerId === this.myPeerId || this.peers.has(remotePeerId)) return;
+    if (this.closed || remotePeerId === this.myPeerId || this.members.has(remotePeerId)) return;
+    this.members.add(remotePeerId);
+    // Until (or unless) the direct link opens, the peer learns where I stand through the relay.
+    const pos = this.getMyPosition();
+    this.sendRelay?.([remotePeerId], { t: "helloPos", x: pos.x, y: pos.y });
+    if (!isWebRtcSupported() || this.peers.has(remotePeerId)) return;
     this.ensurePeer(remotePeerId, this.myPeerId < remotePeerId);
+  }
+
+  /** Delivers a message the room server relayed from a member. */
+  receiveRelay(fromPeerId: string, data: unknown): void {
+    if (this.closed || !this.members.has(fromPeerId)) return;
+    const msg = readMeshMessage(data);
+    if (msg) this.onMessage(fromPeerId, msg);
+  }
+
+  /** Whether the direct link to a peer is open (otherwise its messages use the relay). */
+  isDirect(peerId: string): boolean {
+    return this.peers.get(peerId)?.dc?.readyState === "open";
   }
 
   private ensurePeer(remotePeerId: string, shouldOffer: boolean): PeerSlot {
@@ -198,6 +227,7 @@ export class MeshPeerManager {
   }
 
   removePeer(remotePeerId: string): void {
+    this.members.delete(remotePeerId);
     const slot = this.peers.get(remotePeerId);
     if (!slot) return;
     this.peers.delete(remotePeerId);
@@ -222,16 +252,21 @@ export class MeshPeerManager {
 
   broadcast(message: MeshDataMessage): void {
     const encoded = JSON.stringify(message);
-    for (const slot of this.peers.values()) {
-      if (slot.dc?.readyState === "open") {
-        try { slot.dc.send(encoded); } catch { /* ignore */ }
+    const relayed: string[] = [];
+    for (const peerId of this.members) {
+      const dc = this.peers.get(peerId)?.dc;
+      if (dc?.readyState === "open") {
+        try { dc.send(encoded); continue; } catch { /* fall back to the relay */ }
       }
+      relayed.push(peerId);
     }
+    if (relayed.length > 0) this.sendRelay?.(relayed, message);
   }
 
   sendTo(peerId: string, message: MeshDataMessage): void {
-    const slot = this.peers.get(peerId);
-    if (slot?.dc) this.sendOnChannel(slot.dc, message);
+    const dc = this.peers.get(peerId)?.dc;
+    if (dc?.readyState === "open") this.sendOnChannel(dc, message);
+    else if (this.members.has(peerId)) this.sendRelay?.([peerId], message);
   }
 
   private sendOnChannel(dc: RTCDataChannel, message: MeshDataMessage): void {
@@ -247,5 +282,6 @@ export class MeshPeerManager {
     for (const peerId of [...this.peers.keys()]) {
       this.removePeer(peerId);
     }
+    this.members.clear();
   }
 }

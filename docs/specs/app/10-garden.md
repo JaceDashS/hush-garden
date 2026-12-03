@@ -164,6 +164,13 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - Guests can walk and listen. Chat needs a jace-s account login.
 - Speakers can be made, moved, tuned and discarded only by an administrator or an account or role granted the edit permission. Others do not see the speaker buttons.
 
+## Room Connections
+
+- In a room, every player sees the others move, chat, tackle and handle speakers, whatever network each one is on (home Wi‑Fi, mobile data, a company network).
+- Players connect directly to each other when their networks allow it. Otherwise the jace-s server passes their messages on. Players see no difference and no message about it.
+- Guests cannot chat on either path.
+- Design: [Room Message Delivery](../../design/app/10-garden.md#room-message-delivery)
+
 ## Nearby Chat
 
 - A message appears as a speech bubble above the sender for 6 seconds, to players within 10 tiles.

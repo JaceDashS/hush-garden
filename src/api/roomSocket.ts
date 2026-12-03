@@ -95,6 +95,9 @@ export function parseRoomServerMessage(text: string): RoomServerMessage | null {
         ...(m.description !== undefined ? { description: m.description } : {}),
         ...(m.candidate !== undefined ? { candidate: m.candidate } : {}),
       };
+    case "relay":
+      if (typeof m.from !== "string" || !m.data || typeof m.data !== "object") return null;
+      return { t: "relay", from: m.from, data: m.data };
     case "roomUpdated": {
       const room = toRoomDetail(m.room);
       return room ? { t: "roomUpdated", room } : null;
@@ -166,6 +169,11 @@ export class RoomSocket {
 
   signal(to: string, payload: { description?: unknown; candidate?: unknown }): void {
     this.sendJson({ t: "signal", to, ...payload });
+  }
+
+  /** Sends a game message through the server to peers whose direct link is not open. */
+  relay(to: string[], data: object): void {
+    this.sendJson({ t: "relay", to, data });
   }
 
   updateSettings(patch: { maxPlayers?: number; allowInteraction?: boolean; allowGuestEdit?: boolean }): void {

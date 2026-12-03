@@ -140,6 +140,8 @@ export type RoomServerMessage =
   | { t: "peerJoined"; member: RoomMember }
   | { t: "peerLeft"; peerId: string; reason: "left" | "kicked" | "replaced" }
   | { t: "signal"; from: string; description?: unknown; candidate?: unknown }
+  /** A peer game message the server forwarded because the direct link to that peer is not open. */
+  | { t: "relay"; from: string; data: unknown }
   | { t: "roomUpdated"; room: RoomDetail }
   | { t: "hostChanged"; hostPeerId: string; hostCountry: CountryInfo }
   | { t: "peerRenamed"; peerId: string; name: string }
