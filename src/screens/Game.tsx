@@ -7,7 +7,7 @@
  */
 import * as Haptics from "expo-haptics";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, View, useWindowDimensions, type GestureResponderEvent, type TextInput } from "react-native";
+import { Platform, View, useWindowDimensions, type TextInput } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { HushClient } from "../api/client";
 import { MeshPeerManager, type MeshDataMessage } from "../api/meshPeer";
@@ -63,7 +63,7 @@ import { useT } from "../i18n";
 import { requestCoordinates } from "../location";
 import { isBrowserNotificationSupported, sendNearbyChatNotification } from "../notifications";
 import type { Settings } from "../settings";
-import { Btn, GearIcon, IconBtn, Input, Modal, NO_TOUCH_SCROLL, T, colors } from "../ui";
+import { Btn, GearIcon, IconBtn, Input, Modal, T, colors } from "../ui";
 
 type Panel = null | "settings" | "presets" | "login" | "room";
 type Link = "consent" | "entering" | "online" | "lost" | "replaced" | "adminClosed";
@@ -215,9 +215,6 @@ export function Game({
   });
   const staminaUiRef = useRef(staminaUi);
   staminaUiRef.current = staminaUi;
-  const runTouch = useRef<number | null>(null);
-  const mouseSprint = useRef(false);
-  const [sprintDown, setSprintDown] = useState(false);
 
   const placed = online ? publicSpeakers : garden.speakers;
   const carriedAt = useMemo((): Point => {
@@ -259,6 +256,8 @@ export function Game({
   const meRef = useRef(me);
   meRef.current = me;
   const joystick = useRef<Point>({ x: 0, y: 0 });
+  /** True while the joystick knob is pulled into its outer run zone. */
+  const joystickRun = useRef(false);
   const keys = useRef(new Set<string>());
   const socket = useRef<GardenSocket | null>(null);
   const roomSocket = useRef<RoomSocket | null>(null);
@@ -400,18 +399,25 @@ export function Game({
     }, duration);
   }, []);
 
-  const startTackle = useCallback((direction: Point) => {
+  const canTackle = useCallback((now: number, flick: boolean) => {
+    const { exhausted, stamina, sprinting } = staminaRef.current;
+    const ready = flick ? !exhausted && stamina > 0 : sprinting;
+    return ready && !acting.current && !panelRef.current && !carryIdRef.current &&
+      linkRef.current === "online" && now >= stunUntilRef.current && now >= mySpawnAt.current + PARACHUTE_LAND_MS &&
+      !tackle.current && (!isRoom || !!roomDetailRef.current?.allowInteraction);
+  }, [isRoom]);
+
+  /** Starts a slide in `direction`. A joystick flick can precede the first sprint frame. */
+  const startTackle = useCallback((direction: Point, flick = false) => {
     const now = Date.now();
     const length = Math.hypot(direction.x, direction.y);
-    if (length <= 0.05 || !staminaRef.current.sprinting || acting.current ||
-      panelRef.current || carryIdRef.current || linkRef.current !== "online" ||
-      now < stunUntilRef.current || now < mySpawnAt.current + PARACHUTE_LAND_MS || tackle.current || (isRoom && !roomDetailRef.current?.allowInteraction)) return;
+    if (length <= 0.05 || !canTackle(now, flick)) return;
     staminaRef.current = spendTackleStamina(staminaRef.current, now);
     tackle.current = { direction: { x: direction.x / length, y: direction.y / length }, startedAt: now, until: now + TACKLE_MS, hit: false };
     triggerBonkEffect("me", "tackle");
     mesh.current?.broadcast({ t: "tackle", ...meRef.current });
     localTest.current?.broadcast({ t: "tackle", ...meRef.current });
-  }, [isRoom, triggerBonkEffect]);
+  }, [canTackle, triggerBonkEffect]);
 
   // --- movement + sprint stamina ---------------------------------------------------------------------------
   useEffect(() => {
@@ -435,7 +441,7 @@ export function Game({
       }
       if (typing(event)) return;
       if (event.code === "KeyZ" && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        if (keys.current.has("Shift") || mouseSprint.current) {
+        if (keys.current.has("Shift")) {
           const stick = joystick.current;
           startTackle(stick.x || stick.y ? stick : keysToInput(keys.current));
         }
@@ -454,9 +460,6 @@ export function Game({
     };
     const blur = () => {
       keys.current.clear();
-      runTouch.current = null;
-      mouseSprint.current = false;
-      setSprintDown(false);
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
@@ -491,7 +494,7 @@ export function Game({
         setWalking(active);
       }
 
-      const wantsSprint = keys.current.has("Shift") || runTouch.current !== null || mouseSprint.current;
+      const wantsSprint = keys.current.has("Shift") || joystickRun.current;
       const nextStamina = stepStamina(staminaRef.current, wantsSprint, active, seconds, now);
       staminaRef.current = nextStamina;
       const isFull = nextStamina.stamina >= MAX_STAMINA;
@@ -600,14 +603,6 @@ export function Game({
       });
     }, actionDuration(kind, name));
   }, []);
-
-  const finishRunTouch = (event: GestureResponderEvent, released: boolean) => {
-    const id = runTouch.current;
-    if (id === null || !Array.from(event.nativeEvent.changedTouches).some((touch) => touch.identifier === id)) return;
-    runTouch.current = null;
-    setSprintDown(false);
-    if (released && event.nativeEvent.touches.length > 0) startTackle(joystick.current);
-  };
 
   const stunPlayer = useCallback(() => {
     stunUntilRef.current = Math.max(stunUntilRef.current, Date.now() + STUN_MS);
@@ -1781,7 +1776,13 @@ export function Game({
     <View style={{ flex: 1, backgroundColor: colors.sky, flexDirection: "column" }}>
     <View style={{ flex: 1, flexDirection: wide ? "row" : "column" }}>
       <View style={{ flex: 1 }}>
-        <Scene me={me} actors={actors} speakers={speakers} carriedId={carryId} heldIds={heldIds} chatRipples={chatRipples} markers={markers} onInput={(input) => (joystick.current = input)} />
+        <Scene me={me} actors={actors} speakers={speakers} carriedId={carryId} heldIds={heldIds} chatRipples={chatRipples} markers={markers} onInput={(input, run) => {
+            joystick.current = input;
+            joystickRun.current = run;
+          }}
+          canFlick={(now) => canTackle(now, true)}
+          onFlick={(direction) => startTackle(direction, true)}
+        />
 
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: insets.top + 8, paddingHorizontal: 10, gap: 6 }}>
           <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
@@ -1821,59 +1822,6 @@ export function Game({
             </View>
           </View>
         </View>
-
-        {!showEditor && (
-          <View
-            pointerEvents="box-none"
-            style={{
-              position: "absolute",
-              right: 12,
-              bottom: insets.bottom + (!wide && showChat ? 70 : 14),
-              zIndex: 5,
-            }}
-          >
-            <View
-              accessibilityRole="button"
-              accessibilityLabel={t("sprint.button")}
-              testID="sprint-button"
-              onTouchStart={(event) => {
-                const touch = event.nativeEvent.changedTouches[0];
-                if (!touch || runTouch.current !== null) return;
-                runTouch.current = touch.identifier;
-                setSprintDown(true);
-              }}
-              onTouchEnd={(event) => finishRunTouch(event, true)}
-              onTouchCancel={(event) => finishRunTouch(event, false)}
-              {...(Platform.OS === "web" ? {
-                onMouseDown: () => {
-                  mouseSprint.current = true;
-                  setSprintDown(true);
-                },
-                onMouseUp: () => {
-                  mouseSprint.current = false;
-                  setSprintDown(runTouch.current !== null);
-                },
-                onMouseLeave: () => {
-                  mouseSprint.current = false;
-                  setSprintDown(runTouch.current !== null);
-                },
-              } : {})}
-              style={[NO_TOUCH_SCROLL, {
-                minHeight: 38,
-                paddingHorizontal: 14,
-                borderRadius: 999,
-                backgroundColor: sprintDown ? colors.mint : "rgba(255, 250, 242, 0.92)",
-                borderWidth: 2,
-                borderBottomWidth: sprintDown ? 2 : 4,
-                borderColor: sprintDown ? colors.mintDeep : colors.panelEdge,
-                alignItems: "center",
-                justifyContent: "center",
-              }]}
-            >
-              <T size={12.5} weight="800">{t("sprint.button")}</T>
-            </View>
-          </View>
-        )}
 
         {showChat && (
           <View pointerEvents="box-none" style={{ position: "absolute", left: 10, right: wide ? 100 : 10, bottom: insets.bottom + 10, maxWidth: 520, gap: 6 }}>

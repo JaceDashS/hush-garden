@@ -1,6 +1,6 @@
 /** The quarter-view garden: ground, sound shadows, trees, speakers and characters, with the camera following the player. */
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, PanResponder, Platform, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { Animated, Easing, Platform, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 import { CARRY, NEUTRAL, actionAt, actionDuration, actionKindOf, type ActionMoment, type ActionName, type GroundSpot } from "../domain/actions";
 import type { CharacterKind } from "../domain/characters";
@@ -9,7 +9,7 @@ import { defaultSpeakerName } from "../domain/garden";
 import { lookOf, type SourceLook, type Speaker } from "../domain/sound";
 import { PARACHUTE_HEIGHT, parachuteAt } from "../domain/spawn";
 import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, slidePose, tackleDust, type ImpactRole } from "../domain/tackle";
-import { TILE_HEIGHT, TILE_WIDTH, joystickToInput, nextZoom, toScreen, type Point } from "../domain/world";
+import { JOYSTICK_RUN_ZONE, TILE_HEIGHT, TILE_WIDTH, flickDirection, joystickToInput, nextZoom, stickStage, toScreen, trackStick, type Point, type StickTrack } from "../domain/world";
 import { useT } from "../i18n";
 import { NO_TOUCH_SCROLL, T, colors } from "../ui";
 import { CHARACTER_FEET, CHARACTER_SIZE, Character } from "./characters";
@@ -109,6 +109,8 @@ function ChatRippleView({ ripple }: { ripple: ChatRipple }) {
 }
 
 const JOYSTICK_RADIUS = 52;
+/** Radius of the ring between the walk zone and the run zone. */
+const RUN_RING = Math.round(JOYSTICK_RADIUS * JOYSTICK_RUN_ZONE);
 /** Room above a character for the speaker it holds. */
 const CARRY_HEIGHT = 72;
 /**
@@ -417,16 +419,18 @@ const ActorMemo = React.memo(ActorView, (a, b) =>
   a.actor.action === b.actor.action);
 
 /**
- * `onInput` receives the joystick direction while a finger or the mouse is held on the garden, and zero on release.
+ * `onInput` receives the joystick direction while a finger or the mouse is held on the garden, and zero on release;
+ * `run` is true while the knob is pulled into the outer run zone. `onFlick` receives the direction of a release
+ * after a quick outward push to the edge when `canFlick` allows tackling.
  * `carriedId` is the speaker a character holds: it is drawn in that character's hands, not on the ground, while
  * its sound shadow follows the position it has in `speakers`. `markers` are pressable things placed in the garden.
  */
-export function Scene({ me, actors, speakers, carriedId, heldIds, chatRipples, markers, onInput }: { me: Point; actors: readonly Actor[]; speakers: readonly Speaker[]; carriedId?: string | null; heldIds?: ReadonlySet<string>; chatRipples?: readonly ChatRipple[]; markers?: readonly Marker[]; onInput: (input: Point) => void }) {
+export function Scene({ me, actors, speakers, carriedId, heldIds, chatRipples, markers, onInput, canFlick, onFlick }: { me: Point; actors: readonly Actor[]; speakers: readonly Speaker[]; carriedId?: string | null; heldIds?: ReadonlySet<string>; chatRipples?: readonly ChatRipple[]; markers?: readonly Marker[]; onInput: (input: Point, run: boolean) => void; canFlick: (now: number) => boolean; onFlick: (direction: Point) => void }) {
   const t = useT();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const targetZoom = useRef(1);
   const zoomAnim = useRef(new Animated.Value(1)).current;
-  const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null);
+  const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number; run: boolean; tackleReady: boolean } | null>(null);
   const root = useRef<React.ComponentRef<typeof View>>(null);
   useEffect(() => {
     if (Platform.OS !== "web") return;
@@ -447,43 +451,109 @@ export function Scene({ me, actors, speakers, carriedId, heldIds, chatRipples, m
     return () => node.removeEventListener("wheel", onWheel);
   }, [zoomAnim]);
   const origin = useRef({ x: 0, y: 0 });
-  const latest = useRef({ onInput });
-  latest.current = { onInput };
+  const latest = useRef({ onInput, canFlick, onFlick });
+  latest.current = { onInput, canFlick, onFlick };
   const touch = useRef({ x: 0, y: 0 });
+  const track = useRef<StickTrack>([]);
   const joystickTouch = useRef<number | null>(null);
 
   const joystick = useMemo(() => {
+    const readyFlick = (now: number) => {
+      const direction = flickDirection(track.current, JOYSTICK_RADIUS, now);
+      return direction && latest.current.canFlick(now) ? direction : null;
+    };
     const start = (pageX: number, pageY: number) => {
       touch.current = { x: pageX, y: pageY };
-      setStick({ x: pageX - origin.current.x, y: pageY - origin.current.y, dx: 0, dy: 0 });
+      track.current = trackStick([], 0, 0, Date.now());
+      setStick({ x: pageX - origin.current.x, y: pageY - origin.current.y, dx: 0, dy: 0, run: false, tackleReady: false });
     };
     const move = (pageX: number, pageY: number) => {
       const dx = pageX - touch.current.x;
       const dy = pageY - touch.current.y;
       const length = Math.hypot(dx, dy) || 1;
       const clamp = Math.min(1, JOYSTICK_RADIUS / length);
-      setStick((current) => (current ? { ...current, dx: dx * clamp, dy: dy * clamp } : current));
-      latest.current.onInput(joystickToInput(dx, dy, JOYSTICK_RADIUS));
+      const run = stickStage(dx, dy, JOYSTICK_RADIUS) === "run";
+      const now = Date.now();
+      track.current = trackStick(track.current, dx, dy, now);
+      const tackleReady = !!readyFlick(now);
+      setStick((current) => (current ? { ...current, dx: dx * clamp, dy: dy * clamp, run, tackleReady } : current));
+      latest.current.onInput(joystickToInput(dx, dy, JOYSTICK_RADIUS), run);
     };
-    const finish = () => {
+    /** `released` is false for a cancelled touch, which never tackles. */
+    const finish = (released = true) => {
+      const flick = released ? readyFlick(Date.now()) : null;
+      track.current = [];
       setStick(null);
-      latest.current.onInput({ x: 0, y: 0 });
+      latest.current.onInput({ x: 0, y: 0 }, false);
+      if (flick) latest.current.onFlick(flick);
     };
-    return { start, move, finish };
+    return { start, move, finish, readyFlick };
   }, []);
 
-  const mouse = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: ({ nativeEvent }) => "type" in nativeEvent && nativeEvent.type === "mousedown" && joystickTouch.current === null,
-    onPanResponderGrant: ({ nativeEvent }) => joystick.start(nativeEvent.pageX, nativeEvent.pageY),
-    onPanResponderMove: ({ nativeEvent }) => joystick.move(nativeEvent.pageX, nativeEvent.pageY),
-    onPanResponderRelease: joystick.finish,
-    onPanResponderTerminate: joystick.finish,
-  }), [joystick]);
+  const stickRunning = stick?.run;
+  const stickTackleReady = stick?.tackleReady;
+  useEffect(() => {
+    if (!stickRunning) return;
+    let frame: number;
+    const refresh = () => {
+      const tackleReady = !!joystick.readyFlick(Date.now());
+      if (tackleReady !== stickTackleReady) {
+        setStick((current) => current?.run && current.tackleReady !== tackleReady ? { ...current, tackleReady } : current);
+      }
+      frame = requestAnimationFrame(refresh);
+    };
+    frame = requestAnimationFrame(refresh);
+    return () => cancelAnimationFrame(frame);
+  }, [joystick, stickRunning, stickTackleReady]);
 
-  const finishTouch = ({ nativeEvent }: GestureResponderEvent) => {
-    if (joystickTouch.current === null || !Array.from(nativeEvent.changedTouches).some((item) => item.identifier === joystickTouch.current)) return;
+  // Mouse on the web: the drag starts on the garden, but moves and the release are followed on the whole window,
+  // so letting go outside the garden (or outside the page) still ends the drag as a release and can flick. Touch
+  // keeps its own handlers below.
+  const joystickArea = useRef<React.ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const node = joystickArea.current as unknown as HTMLElement | null;
+    if (!node?.addEventListener) return;
+    let pointer: number | null = null;
+    const move = (event: PointerEvent) => {
+      if (event.pointerId === pointer) joystick.move(event.pageX, event.pageY);
+    };
+    const end = (released: boolean) => (event?: Event) => {
+      if (pointer === null || (event instanceof PointerEvent && event.pointerId !== pointer)) return;
+      if (released && event instanceof PointerEvent) joystick.move(event.pageX, event.pageY);
+      pointer = null;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("blur", cancel);
+      joystick.finish(released);
+    };
+    const release = end(true);
+    const cancel = end(false);
+    const down = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse" || event.button !== 0 || pointer !== null || joystickTouch.current !== null) return;
+      event.preventDefault();
+      pointer = event.pointerId;
+      joystick.start(event.pageX, event.pageY);
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", release);
+      window.addEventListener("pointercancel", cancel);
+      window.addEventListener("blur", cancel);
+    };
+    node.addEventListener("pointerdown", down);
+    return () => {
+      node.removeEventListener("pointerdown", down);
+      cancel();
+    };
+  }, [joystick]);
+
+  const finishTouch = ({ nativeEvent }: GestureResponderEvent, released: boolean) => {
+    const item = joystickTouch.current === null ? undefined : Array.from(nativeEvent.changedTouches).find((point) => point.identifier === joystickTouch.current);
+    if (!item) return;
     joystickTouch.current = null;
-    joystick.finish();
+    // A fast thumb can cross into the run zone between the last move and lifting, so the lift position counts.
+    if (released) joystick.move(item.pageX, item.pageY);
+    joystick.finish(released);
   };
   const camera = place(me);
   return (
@@ -499,9 +569,9 @@ export function Scene({ me, actors, speakers, carriedId, heldIds, chatRipples, m
       style={{ flex: 1, overflow: "hidden", backgroundColor: colors.sky }}
     >
       <View
+        ref={joystickArea}
         testID="garden-joystick"
         style={[StyleSheet.absoluteFill, NO_TOUCH_SCROLL]}
-        {...(Platform.OS === "web" ? mouse.panHandlers : {})}
         onTouchStart={({ nativeEvent }) => {
           const item = nativeEvent.changedTouches[0];
           if (!item || joystickTouch.current !== null) return;
@@ -512,8 +582,8 @@ export function Scene({ me, actors, speakers, carriedId, heldIds, chatRipples, m
           const item = Array.from(nativeEvent.changedTouches).find((point) => point.identifier === joystickTouch.current);
           if (item) joystick.move(item.pageX, item.pageY);
         }}
-        onTouchEnd={finishTouch}
-        onTouchCancel={finishTouch}
+        onTouchEnd={(event) => finishTouch(event, true)}
+        onTouchCancel={(event) => finishTouch(event, false)}
       />
       <Animated.View pointerEvents="box-none" style={{ position: "absolute", left: size.width / 2, top: size.height / 2, width: 0, height: 0, transform: [{ scale: zoomAnim }] }}>
       <View pointerEvents="box-none" style={{ position: "absolute", left: 0, top: 0, transform: [{ translateX: -camera.left }, { translateY: -camera.top }] }}>
@@ -562,8 +632,15 @@ export function Scene({ me, actors, speakers, carriedId, heldIds, chatRipples, m
       </View>
       </Animated.View>
       {stick && (
-        <View pointerEvents="none" style={{ position: "absolute", left: stick.x - JOYSTICK_RADIUS, top: stick.y - JOYSTICK_RADIUS, width: JOYSTICK_RADIUS * 2, height: JOYSTICK_RADIUS * 2, borderRadius: JOYSTICK_RADIUS, backgroundColor: "rgba(255,250,242,0.55)", borderWidth: 3, borderColor: "rgba(74,64,56,0.35)" }}>
-          <View style={{ position: "absolute", left: JOYSTICK_RADIUS - 3 - 22 + stick.dx, top: JOYSTICK_RADIUS - 3 - 22 + stick.dy, width: 44, height: 44, borderRadius: 22, backgroundColor: colors.accent, borderWidth: 3, borderColor: colors.accentDeep }} />
+        <View pointerEvents="none" style={{ position: "absolute", left: stick.x - JOYSTICK_RADIUS, top: stick.y - JOYSTICK_RADIUS, width: JOYSTICK_RADIUS * 2, height: JOYSTICK_RADIUS * 2, borderRadius: JOYSTICK_RADIUS, backgroundColor: "rgba(255,250,242,0.55)", borderWidth: 3, borderColor: "rgba(74,64,56,0.35)", alignItems: "center", justifyContent: "center" }}>
+          <View style={{ position: "absolute", left: JOYSTICK_RADIUS - 3 - RUN_RING, top: JOYSTICK_RADIUS - 3 - RUN_RING, width: RUN_RING * 2, height: RUN_RING * 2, borderRadius: RUN_RING, borderWidth: 2, borderStyle: "dashed", borderColor: stick.run ? colors.mintDeep : "rgba(74,64,56,0.3)" }} />
+          <View testID={stick.run ? "joystick-run" : "joystick-walk"} style={{ position: "absolute", left: JOYSTICK_RADIUS - 3 - 22 + stick.dx, top: JOYSTICK_RADIUS - 3 - 22 + stick.dy, width: 44, height: 44, borderRadius: 22, backgroundColor: stick.run ? colors.mint : colors.accent, borderWidth: 3, borderColor: stick.run ? colors.mintDeep : colors.accentDeep }} />
+          {stick.tackleReady && (
+            <Svg testID="joystick-tackle-ready" width={52} height={52} viewBox="0 0 24 24">
+              <Circle cx={7} cy={7} r={2} fill={colors.ink} />
+              <Path d="M8.5 11l4.5 4 3.5-3 3.5 1M13 15l6 3h3M2 14h4m-4 4h7" fill="none" stroke={colors.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+            </Svg>
+          )}
         </View>
       )}
     </View>

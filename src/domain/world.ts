@@ -60,12 +60,68 @@ export function keysToInput(keys: ReadonlySet<string>): Point {
   return { x: x / length, y: y / length };
 }
 
-/** Joystick knob offset in pixels to a screen direction; inside the dead zone the character stands still. */
+/** Below this share of the joystick radius the character stands still. */
+export const JOYSTICK_DEAD_ZONE = 0.15;
+/** From this share of the joystick radius outward the character runs; between the two it walks. */
+export const JOYSTICK_RUN_ZONE = 0.65;
+
+/** What the knob asks for: standing, walking (a little pull) or running (a long pull). */
+export type StickStage = "idle" | "walk" | "run";
+
+export function stickStage(dx: number, dy: number, radius: number): StickStage {
+  const share = Math.hypot(dx, dy) / radius;
+  return share < JOYSTICK_DEAD_ZONE ? "idle" : share < JOYSTICK_RUN_ZONE ? "walk" : "run";
+}
+
+/**
+ * Joystick knob offset in pixels to a screen direction; inside the dead zone the character stands still. In the
+ * walk zone the speed grows with the pull and reaches full walking speed at the run zone; beyond it stays full.
+ */
 export function joystickToInput(dx: number, dy: number, radius: number): Point {
   const length = Math.hypot(dx, dy);
-  if (length < radius * 0.15) return { x: 0, y: 0 };
-  const scale = Math.min(1, length / radius) / length;
+  if (length < radius * JOYSTICK_DEAD_ZONE) return { x: 0, y: 0 };
+  const scale = Math.min(1, length / (radius * JOYSTICK_RUN_ZONE)) / length;
   return { x: dx * scale, y: dy * scale };
+}
+
+/** How far back from release to look for a joystick flick. */
+export const FLICK_MS = 250;
+const FLICK_OUTWARD_PULL = 0.2;
+const FLICK_MIN_RADIUS_SHARE = 0.95;
+const FLICK_MIN_RADII_PER_SECOND = 4;
+const FLICK_INWARD_TOLERANCE = 0.08;
+
+/** Recent raw joystick offsets, including the last known position before the window. */
+export type StickTrack = readonly (Point & { arrivedAt: number; at: number })[];
+
+/** Records the start, move or release offset and keeps one baseline for a stick held still. */
+export function trackStick(track: StickTrack, dx: number, dy: number, now: number): StickTrack {
+  const last = track.at(-1);
+  // A stationary release is an observation, not another push. Preserve when motion ended.
+  if (last && last.x === dx && last.y === dy) {
+    return [...track.slice(0, -1), { ...last, at: now }];
+  }
+  const firstRecent = track.findIndex((point) => now - point.at <= FLICK_MS);
+  const baseline = firstRecent < 0 ? Math.max(0, track.length - 1) : Math.max(0, firstRecent - 1);
+  return [...track.slice(baseline), { x: dx, y: dy, arrivedAt: now, at: now }];
+}
+
+/** Returns the release direction after a fast outward push to the edge of the stick. */
+export function flickDirection(track: StickTrack, radius: number, now: number): Point | null {
+  const release = track.at(-1);
+  if (!release || now - release.arrivedAt > FLICK_MS) return null;
+  const length = Math.hypot(release.x, release.y);
+  if (length < radius * FLICK_MIN_RADIUS_SHARE) return null;
+  let flick = false;
+  for (const point of track.slice(0, -1)) {
+    const pull = Math.hypot(point.x, point.y);
+    if (pull - length > radius * FLICK_INWARD_TOLERANCE) return null;
+    const elapsed = Math.max(1, release.arrivedAt - point.at);
+    const gain = length - pull;
+    flick ||= elapsed <= FLICK_MS && gain >= radius * FLICK_OUTWARD_PULL
+      && gain * 1000 >= radius * FLICK_MIN_RADII_PER_SECOND * elapsed;
+  }
+  return flick ? { x: release.x / length, y: release.y / length } : null;
 }
 
 export function distance(a: Point, b: Point): number {

@@ -21,8 +21,8 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 ## Sprint Tackle Controls
 
 - Input: a player in the private garden with stamina available.
-- Steps: Press Z while standing or walking, then press Z while sprinting with Shift and a direction. On a touch screen, drag the joystick and hold Run with a second finger, then release Run while continuing to hold the joystick. Repeat by releasing the joystick first.
-- Result: The slide runs once for the sprinting Z press and the Run release with the joystick still held. Neither walking, standing nor releasing the joystick first triggers the slide.
+- Steps: Press Z while standing or walking, then press Z while sprinting with Shift and a direction.
+- Result: The slide runs once for the sprinting Z press. Neither walking nor standing triggers it. No Run button is shown.
 
 ## Slide Tackle Animation
 
@@ -86,7 +86,56 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 ## Joystick
 - Input: a drag of 2 px; a drag of 300 px with a 50 px stick.
 - Result: no movement inside the dead zone; full speed, never more, at the edge.
-- Test: "stands still without input and inside the joystick dead zone", "joystick input never exceeds full speed". Browser check: pressing on the garden showed the joystick and dragging walked.
+- Test: "stands still without input and inside the joystick dead zone", "joystick input never exceeds full speed".
+
+## Joystick Walk And Run Stages
+- Input: a 100 px stick pulled 5, 30, 32.5, 65 and 70 px.
+- Steps: `stickStage()` and `joystickToInput()`.
+- Result: idle, walk, walk at half speed, full walking speed at the ring, run beyond it; while running the knob and ring turn mint and stamina drains.
+- Test: "a short pull walks and a long pull runs".
+
+## Joystick Flick Tackle
+- Design: [Sprint Tackles](../../../design/app/10-garden.md#sprint-tackles)
+
+### Outward Push
+
+- Input — A joystick in the walk zone or held in the run zone for one second.
+- Steps — Push outward at least 20% of the stick radius at four radii per second or faster, reach at least 95% radius, and release within 250 ms. Repeat with the final movement represented only by the release coordinates.
+- Result — The character tackles in the release direction and spends 30 stamina if available.
+- Test — `tests/domain.test.ts`, "a recent outward push tackles from walking or after holding a run".
+
+### Steering And Slow Pushes
+
+- Input — A joystick held at full pull to the right for one second.
+- Steps — Turn sharply without pushing farther, then release. Separately, push slowly to the edge, make a small fast adjustment near it, or push quickly but stop just short of 95%.
+- Result — None of these releases tackles. At exactly 95% reach, 20% gain and four radii per second a release tackles.
+- Test — `tests/domain.test.ts`, "steering a held run without increasing the pull never tackles" and "tackle requires outer reach, radial gain and radial speed on the same push".
+
+### Release Timing
+
+- Input — A qualifying outward push in the run zone.
+- Steps — Release at the same position after 250 ms, and repeat after 251 ms.
+- Result — The release after 250 ms tackles. The later release only stops movement.
+- Test — `tests/domain.test.ts`, "only a push within the rolling flick window counts".
+
+### Ordinary Stops
+
+- Input — A held run with a steady stick or small jitter, a walk, or a run where the stick moves inward before release.
+- Steps — Release after holding steady or walking. Repeat while easing back toward the center, both inside and outside the run zone. Repeat while turning and moving inward, and after pushing outward and then backing off.
+- Result — Movement stops without a tackle.
+- Test — `tests/domain.test.ts`, "holding, returning toward the center, and releasing while walking do not tackle".
+
+### End Events
+
+- Input — A qualifying run-zone flick on touch or mouse.
+- Steps — Cancel the touch or blur the window during the mouse drag. In a separate mouse attempt, release outside the scene.
+- Result — The cancellations stop movement. The mouse release is handled by the window listener and can tackle.
+
+### Tackle Ready Indicator
+
+- Input — A player with stamina using a finger or a mouse in the garden, and an exhausted player for a repeat attempt.
+- Steps — Hold the stick in the run zone, then flick outward to the edge. In separate attempts, release immediately, hold still until the gesture expires, return to the walk zone, or cancel the drag. Repeat the flick with an exhausted player.
+- Result — A large slide icon (`joystick-tackle-ready`) appears centered in the base, clear of the knob. The neutral base, dashed mint run ring and mint knob keep their colors. The icon disappears on expiry or loss of qualifying reach, even while still running. Release removes the joystick and tackles only if the gesture still qualifies. Cancelling removes the joystick, and an exhausted player gets neither the icon nor a tackle.
 
 ## Louder When Closer
 - Input: a point with reach 8 heard from 0, 2, 6, 8 and 20 tiles.

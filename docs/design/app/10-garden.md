@@ -10,7 +10,7 @@
 - Output: the next position in tiles, inside the garden.
 - Code: `src/domain/world.ts` → `step()`, `keysToInput()`, `joystickToInput()`, `toScreen()`, `toGarden()`; loop in `src/screens/Game.tsx`; joystick in `src/game/Scene.tsx`.
 - Steps: the input is a screen direction → it is scaled to the same on-screen distance in every direction (`SCREEN_PX_PER_TILE`, about 50.9 px per tile of speed, so walking at 3.2 tiles per second covers about 163 px per second) → `toGarden()` turns that screen distance into garden tiles → the position is clamped 0.35 tiles inside the edge. A tile is half as tall as it is wide, so moving straight up or down crosses twice as many tiles as moving sideways; walking, running and tackling all look equally fast in every direction.
-- The joystick has a 15% dead zone; a half-pushed stick walks slower.
+- The joystick has a 15% dead zone (`JOYSTICK_DEAD_ZONE`). Between it and `JOYSTICK_RUN_ZONE` (65% of the 52 px radius) `joystickToInput()` grows the speed with the pull to full walking speed at the ring. `stickStage()` reports "run" at the ring and beyond. `Scene` passes `onInput(input, run)`, and `Game` combines `joystickRun` with Shift and applies the same stamina rules to both.
 - Scenario: Up is held at (10, 10) for 0.1 s → the character moves straight up the screen, garden x and y both decrease.
 
 ## Parachute Spawn
@@ -33,18 +33,26 @@ flowchart LR
 
 ## Sprint Tackles
 
-- Input: a sprinting character's movement direction and either a fresh Z keypress or the Run finger lifting while the joystick finger still directs movement.
+- Input: a sprinting character's movement direction and a fresh Z keypress (Shift held); or a joystick flick.
+- `trackStick()` records raw offsets over the last `FLICK_MS` (250 ms) and keeps the last offset before the window as a baseline for a held stick. Using raw offsets means a further outward push still registers when the drawn knob is at the edge.
+- `touchend` and `pointerup` record the release coordinates before `flickDirection()` evaluates the gesture. Equal offsets retain their arrival time so a stationary release cannot refresh an expired push. The endpoint must reach 95% of the radius. Compared with an observation within 250 ms before arrival, the same push must gain at least 20% of the radius at four radii per second or faster. Speed uses the change in distance from the center, so even fast steering at constant pull does not count. Moving more than 8% of the radius inward from any tracked position in the window or its baseline vetoes the flick.
+- On a matching flick, `Scene` calls `onFlick(direction)` with the normalized release direction, and `Game` calls `startTackle(direction, true)`. A fast flick can precede the first sprint frame and requires available, unexhausted stamina.
+- `Scene` uses `readyFlick()` for both the slide icon and release. It combines `flickDirection()` with the same `Game.canTackle()` guard that authorizes the slide. The 52 px slide SVG is centered in the base and drawn after the knob. While the knob is in the run zone, the scene also checks each animation frame so the icon clears on expiry or a change in tackle availability without a new pointer event.
 - Output: a 280 ms feet-first slide drawn for 700 ms with its dust, and, on contact in a room that allows tackling, a fallen player with a 1.2 second stun.
-- Code: `src/screens/Game.tsx` → `startTackle()`, movement loop, `stunPlayer()`; `src/game/Scene.tsx` → joystick touch tracking and `ActorBody`; `src/domain/tackle.ts` → `tackleTarget()`, `slidePose()`, `tackleDust()`; `src/api/meshPeer.ts` → tackle start and hit messages.
-- Run and the joystick track separate touch identifiers. The movement loop uses `step()` to move the runner and checks the segment moved in each frame for the nearest player in front. The first hit stops further hit checks for that slide.
+- Code: `src/screens/Game.tsx` → `startTackle()`, movement loop, `stunPlayer()`; `src/domain/world.ts` → `stickStage()`, `trackStick()`, `flickDirection()`, `FLICK_MS`; `src/game/Scene.tsx` → joystick touch tracking, `onFlick` and `ActorBody`; `src/domain/tackle.ts` → `tackleTarget()`, `slidePose()`, `tackleDust()`; `src/api/meshPeer.ts` → tackle start and hit messages.
+- Touch follows the joystick finger by its identifier. A mouse drag is followed with DOM pointer events: `pointerdown` on the garden starts it, `pointermove` and `pointerup` on `window` follow and end it, so a release outside the garden or the page is still a release that can flick; `pointercancel` and window blur end it without a flick. The movement loop uses `step()` to move the runner and checks the segment moved in each frame for the nearest player in front. The first hit stops further hit checks for that slide.
 - `startTackle()` calls `spendTackleStamina()` in `src/domain/stamina.ts` once after the input guard passes. Both tackle and sprint use the same drain rules, which clamp stamina at zero, set exhaustion, and restart the recovery delay.
 - The slide effect lasts `TACKLE_EFFECT_MS` (700 ms): `slidePose()` leans the body back up to 64 degrees around the feet over the first 18% of the 280 ms slide, shifts it 10 px forward and 6 px down, holds, and stands it up over the last 15%. `tackleDust()` returns dust puffs born at the feet every 40 ms of the slide, drifting behind at about 70% of the on-screen slide speed while swelling and fading over 420 ms, then three puffs in front of the feet when the slide stops. `ActorBody` draws each puff as three merged circles over the body, mirrored for a character facing left. Both functions depend only on the elapsed time, so every screen draws the same dust.
 - Room peers render the slide and the knockdown from the mesh messages. The recipient checks the hit position against its own position. The same stun and speaker-drop path serves both a tackle hit and a legacy hammer hit.
-- Scenario: A player holds Shift and Right and presses Z while sprinting toward a nearby player → the runner slides right feet first trailing dust, the other player falls on contact, and movement resumes after 1.2 seconds.
+- Example input — A 52 px joystick held in the run zone. Steps — Push right from 40 to 56 px in 40 ms and release within 250 ms. Result — `flickDirection()` returns `{ x: 1, y: 0 }` and the player slides right. [Joystick Flick Tackle cases](../../testing/test-cases/app/10-garden.md#joystick-flick-tackle)
 
 ```mermaid
 flowchart LR
-    Input[Z or Run release] --> Sprint{Sprinting with direction}
+    Release[Current joystick position] --> Flick{Fast outward push to the edge and tackle allowed}
+    Flick -- Ready while held --> Icon[Show slide icon in the base]
+    Flick -- Released and ready --> Dive
+    Flick -- Released and unavailable --> Stop[Stop moving]
+    Input[Z with Shift] --> Sprint{Sprinting with direction}
     Sprint -- Yes --> Dive[Feet first slide with dust]
     Dive --> Contact{First contact in a room with tackles enabled}
     Contact -- Yes --> Stun[Fall and stun for 1.2 seconds]

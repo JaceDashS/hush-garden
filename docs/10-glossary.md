@@ -187,3 +187,8 @@
 ## Feedback Composer
 
 An in app writing dialog that posts a public comment with the canonical product identity. Opening it keeps the current app screen in place.
+
+## Flick
+- Definition: Releasing the joystick near its outer edge within 250 ms of a fast outward push. It starts a slide tackle in the release direction.
+- Code: `trackStick()`, `flickDirection()`, `FLICK_MS` in `src/domain/world.ts`; `onFlick` in `src/game/Scene.tsx`
+- Avoid: "swipe" (a swipe does not need the joystick)

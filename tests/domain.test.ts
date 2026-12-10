@@ -12,7 +12,7 @@ import { NOISE_CHUNK_SECONDS, NOISE_CROSSFADE_SECONDS, createNoiseState, fillNoi
 import { BUILT_IN_PRESETS, addSpeaker, applyPreset, defaultSpeakerName, deletePreset, initialGarden, moveSpeaker, normalizeMyGarden, removeSpeaker, resetGarden, savePreset, updateSpeaker } from "../src/domain/garden.ts";
 import { DEFAULT_TEMPO, RECORDINGS, TEMPO, defaultRecording } from "../src/domain/recordings.ts";
 import { MAX_OSCILLATORS, MAX_PAN, MAX_SPEAKERS, NATURE_SOURCES, REACH, WAVES, audibleCount, baseLevel, defaultSound, gainAt, isMono, isSynth, lookOf, loudnessAt, loudnessOf, mixFor, normalizeSound, reachOf, waveShape, withMono, withSource, type Speaker, type SpeakerSound, type SynthSound } from "../src/domain/sound.ts";
-import { GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, SCREEN_PX_PER_TILE, joystickToInput, keysToInput, nextZoom, step, toGarden, toScreen } from "../src/domain/world.ts";
+import { FLICK_MS, GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, SCREEN_PX_PER_TILE, flickDirection, joystickToInput, keysToInput, nextZoom, step, stickStage, toGarden, toScreen, trackStick, type StickTrack } from "../src/domain/world.ts";
 import { TACKLE_EFFECT_MS, TACKLE_MS, slidePose, tackleDust, tackleTarget } from "../src/domain/tackle.ts";
 import { PARACHUTE_HEIGHT, PARACHUTE_LAND_MS, PARACHUTE_MS, parachuteAt } from "../src/domain/spawn.ts";
 
@@ -115,6 +115,69 @@ test("stands still without input and inside the joystick dead zone", () => {
 test("joystick input never exceeds full speed", () => {
   const input = joystickToInput(300, 0, 50);
   assert.ok(Math.abs(Math.hypot(input.x, input.y) - 1) < 1e-9);
+});
+
+test("a short pull walks and a long pull runs", () => {
+  assert.equal(stickStage(5, 0, 100), "idle");
+  assert.equal(stickStage(30, 0, 100), "walk");
+  assert.equal(stickStage(0, -70, 100), "run");
+  // Walking speed grows with the pull and is full at the edge of the walk zone.
+  assert.ok(Math.abs(Math.hypot(...Object.values(joystickToInput(32.5, 0, 100))) - 0.5) < 1e-9);
+  assert.ok(Math.abs(Math.hypot(...Object.values(joystickToInput(65, 0, 100))) - 1) < 1e-9);
+});
+
+const dragStick = (points: [number, number, number][]): StickTrack =>
+  points.reduce<StickTrack>((track, [at, x, y]) => trackStick(track, x, y, at), []);
+
+test("a recent outward push tackles from walking or after holding a run", () => {
+  const walk = dragStick([[0, 0, 0], [500, 40, 0], [520, 90, 0], [600, 95, 0]]);
+  assert.deepEqual(flickDirection(walk, 100, 600), { x: 1, y: 0 });
+
+  const run = dragStick([[0, 0, 0], [100, 100, 0], [1000, 105, 0], [1040, 125, 0], [1140, 125, 0]]);
+  assert.deepEqual(flickDirection(run, 100, 1140), { x: 1, y: 0 });
+
+  const pushOnRelease = dragStick([[0, 0, 0], [100, 85, 0], [1060, 85, 0], [1100, 105, 0]]);
+  assert.deepEqual(flickDirection(pushOnRelease, 100, 1100), { x: 1, y: 0 });
+});
+
+test("steering a held run without increasing the pull never tackles", () => {
+  const run = dragStick([[0, 0, 0], [100, 100, 0], [1000, 80, -60], [1120, 0, -100]]);
+  assert.equal(flickDirection(run, 100, 1120), null);
+
+  const smallTurn = dragStick([[0, 0, 0], [100, 100, 0], [1000, 96, -28]]);
+  assert.equal(flickDirection(smallTurn, 100, 1000), null);
+});
+
+test("tackle requires outer reach, radial gain and radial speed on the same push", () => {
+  const push = (start: number, end: number, ms: number) =>
+    flickDirection(dragStick([[0, start, 0], [ms, end, 0]]), 100, ms);
+  assert.deepEqual(push(75, 95, 50), { x: 1, y: 0 });
+  assert.equal(push(74, 94, 30), null);
+  assert.equal(push(76, 95, 30), null);
+  assert.equal(push(75, 95, 51), null);
+  assert.equal(push(75, 100, 1000), null);
+  const slow = dragStick([[0, 65, 0], [100, 75, 0], [200, 85, 0], [300, 95, 0]]);
+  assert.equal(flickDirection(slow, 100, 300), null);
+});
+
+test("only a push within the rolling flick window counts", () => {
+  const push = dragStick([[0, 0, 0], [950, 80, 0], [1000, 105, 0]]);
+  const boundary = trackStick(push, 105, 0, 1000 + FLICK_MS);
+  const later = trackStick(push, 105, 0, 1001 + FLICK_MS);
+  assert.deepEqual(flickDirection(boundary, 100, 1000 + FLICK_MS), { x: 1, y: 0 });
+  assert.equal(flickDirection(later, 100, 1001 + FLICK_MS), null);
+});
+
+test("holding, returning toward the center, and releasing while walking do not tackle", () => {
+  const held = dragStick([[0, 0, 0], [100, 95, 0], [1100, 98, 0]]);
+  const inward = dragStick([[100, 100, 0], [950, 90, 0], [1050, 85, 0], [1150, 75, 0]]);
+  const inwardTurn = dragStick([[100, 100, 0], [1000, 60, -60], [1100, 50, -50]]);
+  const backedOffAfterPush = dragStick([[100, 75, 0], [1000, 115, 0], [1100, 100, 0]]);
+  const walking = dragStick([[0, 0, 0], [100, 25, 0], [180, 60, 0]]);
+  const backToCenter = dragStick([[100, 90, 0], [950, 60, 0], [1050, 40, 0], [1150, 4, 0]]);
+  for (const track of [held, inward, inwardTurn, backedOffAfterPush, walking, backToCenter]) {
+    assert.equal(flickDirection(track, 100, track.at(-1)!.at), null);
+  }
 });
 
 test("a speaker is loudest next to it and silent at its radius", () => {

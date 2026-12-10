@@ -312,7 +312,6 @@ const ko = {
   "room.leave": "방 나가기",
   "room.hostNow": "방장이 되었습니다.",
   "near.bonk": "뿅망치!",
-  "sprint.button": "달리기",
 } as const;
 
 export type TextKey = keyof typeof ko;
@@ -620,7 +619,6 @@ const en: Record<TextKey, string> = {
   "room.leave": "Leave room",
   "room.hostNow": "You are now the host.",
   "near.bonk": "Bonk!",
-  "sprint.button": "Run",
 };
 
 const ja: Record<TextKey, string> = {
@@ -926,7 +924,6 @@ const ja: Record<TextKey, string> = {
   "room.leave": "ルームを出る",
   "room.hostNow": "ホストになりました。",
   "near.bonk": "ピコッ!",
-  "sprint.button": "走る",
 };
 
 const zh: Record<TextKey, string> = {
@@ -1232,7 +1229,6 @@ const zh: Record<TextKey, string> = {
   "room.leave": "离开房间",
   "room.hostNow": "你已成为新房主。",
   "near.bonk": "咚!",
-  "sprint.button": "奔跑",
 };
 
 export const TEXTS: Record<Language, Record<TextKey, string>> = { ko, en, ja, zh };

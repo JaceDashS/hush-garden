@@ -13,6 +13,7 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - The character moves up, down, left and right on screen, and diagonally when two directions are held.
 - Walking, running and tackling move the same distance on screen in every direction, so going up or down the screen is as fast as going sideways.
 - Keyboard: arrow keys or WASD. Touch or mouse: pressing anywhere on the garden shows a joystick at that point; dragging moves the character; releasing hides it.
+- The joystick has two stages. A short pull walks, faster the farther it is pulled; past a dashed ring at about two thirds of the stick the character runs, and the knob turns mint. Running uses stamina like Shift; without stamina a long pull walks.
 - The character cannot leave the garden. The camera follows the character.
 
 ## Parachute Spawn
@@ -23,8 +24,11 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 
 ## Sprint Tackles
 
-- While sprinting, press Z on the keyboard or release Run on touch while still holding the joystick in a direction. Walking, standing, exhaustion and cancelled touches do not trigger a tackle.
+- With touch or mouse, push outward quickly to the edge (at least 95% of the radius) and release within 250 ms to slide in the release direction. The push must gain at least 20% of the radius at four radii per second or faster. This works at the start of a drag and during a sustained run. Steering at the same distance, pushing slowly, holding steady and easing back only stop movement on release. A mouse release can occur outside the garden or the window. Exhausted stamina blocks the flick.
+- A slide icon appears in the center of the joystick base only while releasing would tackle. The knob keeps its walk or run look and the run ring stays dashed. The icon disappears when the gesture expires, the stick leaves a qualifying position or the character can no longer tackle. Ending or cancelling the drag hides the joystick.
+- Keyboard: hold Shift to run and press Z while running. Walking, standing, exhaustion and cancelled touches do not trigger a tackle. There is no Run button: a long joystick pull runs.
 - Starting a tackle spends 30 of the character's 100 stamina immediately, even on a miss. With less than 30 left, it spends the remainder and leaves the character exhausted.
+- Example input — Hold the joystick to the right in the run zone for a second. Steps — Push farther right from 40 to 56 px in 40 ms and release. Result — The character tackles right and spends 30 stamina if available.
 - The runner slides feet first in the current movement direction like a football slide tackle: the body leans back, the leading feet kick up a trail of dust, and a last cloud rises when the slide stops. Every player in the room sees the same slide and dust. In an online room that allows tackling, the first player hit falls and is stunned for 1.2 seconds. They cannot move during the stun and drop any speaker they are carrying.
 - The private garden allows the slide for practice. In the web test garden, a slide can also stun another tab's player. The toy hammer button is temporarily hidden.
 
