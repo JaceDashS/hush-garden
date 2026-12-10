@@ -53,7 +53,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  volume: 0.8,
+  volume: 1,
   mono: false,
   cue: "tone",
   chatNotifications: true,

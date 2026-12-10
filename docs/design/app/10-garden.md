@@ -56,7 +56,7 @@ flowchart LR
 - Input: listener position and the speaker list.
 - Output: a gain and a left/right balance per speaker.
 - Code: `src/domain/sound.ts` → `loudnessOf()`, `baseLevel()`, `reachOf()`, `gainAt()`, `loudnessAt()`, `panFor()`, `mixFor()`, `audibleCount()`, `isMono()`, `withMono()`, `REACH`.
-- Steps: the loudness of a speaker is the volume of its loudest part (`loudnessOf()`: the noise or recording, or an oscillator) → the reach is `2 + 9 × loudness` tiles → the distance gain is `(1 - d / reach)²`, zero at or beyond the reach → balance follows the on-screen x difference, limited to ±0.8 (or 0 when `mono` is true) → when the root of the summed squared `distance gain × loudness` exceeds 1, all distance gains are divided by it. The returned gain is the distance gain only; the engine applies each part's own volume on top.
+- Steps: the loudness of a speaker is the volume of its loudest part (`loudnessOf()`: the noise or recording, or an oscillator) → the reach is `2 + 9 × loudness` tiles → the distance gain is `(1 - d / reach)²`, zero at or beyond the reach → balance follows the on-screen x difference, limited to ±`MAX_PAN` 0.5 (or 0 when `mono` is true); with equal-power panning the far ear is then at most about 8 dB down, where ±0.8 left it 16 dB down and a speaker a few tiles to the side sounded as if it played in one ear → when the root of the summed squared `distance gain × loudness` exceeds 1, all distance gains are divided by it. The returned gain is the distance gain only; the engine applies each part's own volume on top.
 - Scenario: Three speakers with noise at full volume on the same tile as the listener → each gain becomes about 0.58, so the total power equals one speaker.
 
 ## Sound Model
@@ -78,7 +78,7 @@ flowchart LR
 
 - Input: speakers, listener position, master volume, chat cues.
 - Output: sound through Web Audio in the browser and react-native-audio-api in the apps, with the same code.
-- Code: `src/audio/engine.ts` → `GardenAudio` (`start()`, `pause()`, `setSpeakers()`, `setListener()`, `setVolume()`, `cue()`); `src/audio/noise.ts` → `fillNoise()`, `loopOffset()`; `src/audio/limiter.ts` → `softClip()`, `limiterCurve()`, `LIMIT_KNEE`, `LIMIT_RANGE`.
+- Code: `src/audio/engine.ts` → `GardenAudio` (`start()`, `pause()`, `setSpeakers()`, `setListener()`, `setVolume()`, `cue()`), `MASTER_MAKEUP`; `src/audio/noise.ts` → `fillNoise()`, `loopOffset()`; `src/audio/limiter.ts` → `softClip()`, `limiterCurve()`, `outputClampCurve()`, `LIMIT_KNEE`, `LIMIT_CEILING`, `LIMIT_RANGE`, `OUTPUT_PEAK`.
 
 ```mermaid
 flowchart LR
@@ -90,18 +90,20 @@ flowchart LR
     BUS -.-> MA["Analyser of the mix"]
     BUS --> DRY["Dry gain"] --> M["Master"]
     BUS --> DARK["Low-pass 420 Hz"] --> WET["Wet gain"] --> WP["Cue pan"] --> M
-    M --> LIM["Limiter"] --> OUT["Output"]
+    M --> MK["Makeup x4"] --> LIM["Limiter"] --> CL["Clamp -1 dBFS"] --> OUT["Output"]
 ```
 
 - Every voice has a base gain, the Sound tab volume: the synthesiser's noise loop or a nature source's recording feeds it, the oscillators feed the sum beside it. A nature voice's recording is played by a `NaturePlayer` ([Nature Recording Playback](#nature-recording-playback)).
 - Only speakers that make sound now take part (`playable()`): every synthesiser, and a nature source whose recording is on the device (`setSoundFiles()` gave the files and the manifest lists the recording). Before that a nature source gets no voice, oscillators included, and is not part of the mix normalisation. Whether the recording is there is part of the voice's shape, so the voice is rebuilt when the files arrive.
 - Each speaker in range is a voice: sources into a filter chain, then distance gain and pan, into a shared bus.
 - A voice exists only while the listener is within the speaker reach plus 1.5 tiles. It starts silent and glides in.
+- A synthesiser voice reaches its panner as exactly one channel (`level` with `channelCount = 1`, `"explicit"`), so the browser and react-native-audio-api both take the equal-power mono panning path and the noise and the oscillators are heard in both ears. Stereo nature voices keep two channels.
+- Loudness: every part is kept well below full scale so that several speakers, equalizer boosts and oscillators can add up, which left the default speaker two tiles away at about -24 LUFS (BS.1770, ungated) at the default master 0.8, and phone browsers follow the media volume and sound quieter still. A fixed `MASTER_MAKEUP` gain of 4 (+12 dB) after the master volume raises everything evenly, and the default master volume is 1 for new installs; distance fading and the mix normalisation are unchanged. Close speakers are now rounded off by the limiter, so loudness grows less than the gain there.
 - Changing a value retunes the existing nodes with a short glide, so dragging a slider does not click. Nodes are rebuilt only when the noise colour or the oscillator waves change. When `mono` is true, `sum` forces `channelCount = 1` with `channelCountMode = "explicit"` and `"speakers"` interpretation so stereo nature recordings downmix to mono before the equalizer, and `mixFor()` pins `pan` to `0` (for mono nature voices `level` upmixes the mono bus back to two identical channels before `StereoPannerNode` so centered levels do not drop by 3 dB).
 - Noise is a 6 second mono loop per colour, generated once. Pink uses Paul Kellet's filter. Brown is an integrator with its drift removed so the loop point matches.
 - Voices of one colour share that loop, so each voice starts it at a random point (`loopOffset()`). Without this, two voices built in the same moment play the same samples: they add up in amplitude rather than in power, so the mix normalisation no longer holds and the output clips; voices built a few milliseconds apart sound metallic (comb filtering). Oscillators still start at their phase zero.
 - Equalizer boosts are not compensated: a boosted band makes the speaker louder there and leaves the rest of the curve where it is. Peaks past full scale are left to the limiter.
-- The limiter after the master is the safety net for peaks the rest cannot prevent: equalizer boosts, oscillators of equal frequency in phase, chat cue overlap, two noise voices that happened to start close together. react-native-audio-api has no compressor, so it is a wave shaper with 4x oversampling: the output equals the input up to 0.7 and is bent smoothly toward 1 above it (`softClip()`). The shaper only takes -1 to 1, so a gain of 1/4 feeds it and the curve covers inputs up to 4.
+- The limiter after the master is the safety net for peaks the rest cannot prevent: equalizer boosts, oscillators of equal frequency in phase, chat cue overlap, two noise voices that happened to start close together. react-native-audio-api has no compressor, so it is a wave shaper with 4x oversampling: the output equals the input up to `LIMIT_KNEE` 0.6 (-4.4 dBFS) and is bent smoothly toward `LIMIT_CEILING` 0.85 (-1.4 dBFS) above it (`softClip()`). The shaper only takes -1 to 1, so a gain of 1/8 (`LIMIT_RANGE`) feeds it and the curve covers inputs up to 8. Its oversampling filter can ring past the ceiling on extreme sound (full white noise with a full square wave reached 1.02), so a second shaper without oversampling clamps every sample at `OUTPUT_PEAK` 0.891 (-1 dBFS, `outputClampCurve()`); ordinary sound never reaches it.
 - The chat cue in tone mode fades the dry gain down by the cue depth and the dark copy up, panned toward the talker; in dip mode it lowers the master gain. Both use 0.05 s fades and a 0.22 s hold.
 - Scenario: The listener walks from 10 to 7 tiles from a new speaker (loudest part the noise at 0.7, reach 8.3) → the voice is built at 9.8 tiles, silent until 8.3, then glides up.
 

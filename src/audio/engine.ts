@@ -13,7 +13,7 @@ import { CUE_TIMING, type Cue, type CueMode } from "../domain/chat";
 import { bandCoefficients, MAX_BANDS, type EqBand } from "../domain/equalizer";
 import { baseLevel, isMono, isSynth, loudnessOf, mixFor, reachOf, type NoiseColor, type Speaker, type SpeakerSound } from "../domain/sound";
 import { distance, type Point } from "../domain/world";
-import { LIMIT_RANGE, limiterCurve } from "./limiter";
+import { LIMIT_RANGE, limiterCurve, outputClampCurve } from "./limiter";
 import { SoundLibrary, type SoundFiles } from "./library";
 import { NaturePlayer } from "./naturePlayer";
 import { NOISE_CHUNK_SECONDS, NOISE_CROSSFADE_SECONDS, createNoiseState, fillNoiseChunk } from "./noise";
@@ -28,6 +28,14 @@ const CUE_CUTOFF = 420;
 const BAND_FADE = 0.006;
 /** Seconds between two filter swaps of one equalizer point; changes in between are applied together. */
 const BAND_SWAP = 0.03;
+/**
+ * Fixed gain after the master volume, before the limiter (+12 dB). The parts are kept well below full scale so
+ * that several speakers, equalizer boosts and oscillators can add up; without it the default speaker two tiles
+ * away played at about -24 LUFS, and phone browsers, which follow the media volume, made that quieter still.
+ * With it that spot is about -12 LUFS; the limiter rounds off what passes its knee and the output clamp keeps
+ * every sample at or below -1 dBFS.
+ */
+export const MASTER_MAKEUP = 4;
 
 /**
  * One equalizer point. Its filter coefficients cannot glide, so a change builds a new filter beside the old one
@@ -145,7 +153,7 @@ export class GardenAudio {
   private wet!: GainNode;
   private wetPan!: StereoPannerNode;
   private master!: GainNode;
-  private volume = 0.8;
+  private volume = 1;
   private mono = false;
   private mixAnalyser: AnalyserNode | null = null;
   private spectrumData: Float32Array | null = null;
@@ -195,9 +203,16 @@ export class GardenAudio {
       const limiter = context.createWaveShaper();
       limiter.curve = limiterCurve();
       limiter.oversample = "4x";
-      this.master.connect(intoLimiter);
+      const makeup = context.createGain();
+      makeup.gain.value = MASTER_MAKEUP;
+      this.master.connect(makeup);
+      makeup.connect(intoLimiter);
       intoLimiter.connect(limiter);
-      limiter.connect(context.destination);
+      const clamp = context.createWaveShaper();
+      clamp.curve = outputClampCurve();
+      clamp.oversample = "none";
+      limiter.connect(clamp);
+      clamp.connect(context.destination);
       this.applyMono();
     }
     if (this.context.state !== "running") await this.context.resume();
@@ -455,8 +470,12 @@ export class GardenAudio {
     voice.sum.channelCount = mono ? 1 : 2;
     voice.sum.channelCountMode = mono ? "explicit" : "max";
     voice.sum.channelInterpretation = "speakers";
-    voice.level.channelCount = 2;
-    voice.level.channelCountMode = mono && !isSynth(sound) ? "explicit" : "max";
+    // A synthesiser voice is mono by nature: it reaches the panner as exactly one channel, so every engine takes
+    // the same equal-power mono panning path and both ears hear it. A mono nature voice is widened back to two
+    // equal channels; a stereo nature voice keeps its two channels.
+    const synthVoice = isSynth(sound);
+    voice.level.channelCount = synthVoice ? 1 : 2;
+    voice.level.channelCountMode = synthVoice || mono ? "explicit" : "max";
     voice.level.channelInterpretation = "speakers";
     set(voice.baseGain.gain, baseLevel(sound));
     if (!isSynth(sound) && sound.tempo != null) voice.player?.setTempo(sound.tempo);

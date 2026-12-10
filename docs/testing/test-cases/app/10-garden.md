@@ -114,6 +114,12 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Result: positive balance in stereo; `pan === 0` with unchanged distance gain in mono, and `mono` is preserved across source switches.
 - Test: "a speaker to the right on screen pans right", "a mono speaker keeps distance gain, disables panning, and preserves its mode across sources".
 
+## Oscillator Heard In Both Ears
+- Input: a speaker with only a 55 Hz sine oscillator (level 0.6) three tiles up and to the right of the listener, and the same speaker on the listener's tile.
+- Steps: render the real `GardenAudio` graph in headless Chrome (`OfflineAudioContext`) and measure each channel.
+- Result: on the listener's tile left and right are equal; to the side the far ear is about 6 dB down (it was 16 dB down at the edge of reach with the old ±0.8 balance). At the edge of reach the balance stops at `MAX_PAN`, about 8 dB.
+- Test: "a speaker far to the side still reaches the far ear" (`tests/domain.test.ts`). Browser render check 2026-12-10 in headless Chrome; not yet checked on Android.
+
 ## Sound Values Are Clamped
 - Input: noise volume 2, a stored radius, an unknown noise colour, five oscillators, high cut below low cut; and `null`.
 - Result: values inside their ranges (noise volume 1), no radius and no overall volume, two oscillators, high cut at least the low cut; `null` gives the default sound.
@@ -205,9 +211,15 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 
 ## Peaks Are Rounded Off
 - Input: two speakers with the same 55 Hz sine oscillator in phase, plus a chat cue, so the mix reaches about 1.4 for a moment.
-- Steps: master → gain 1/4 → limiter curve → `softClip(1.4)`.
-- Result: output about 0.99, below 1, so nothing is cut; sound up to 0.7 passes unchanged.
+- Steps: master → makeup ×4 → gain 1/8 → limiter curve → `softClip()` → output clamp.
+- Result: output just under 0.85; sound up to 0.6 passes the limiter unchanged; no sample passes 0.891 (-1 dBFS).
 - Test: "the limiter leaves quiet sound alone and keeps peaks below one". Not yet checked by ear.
+
+## Louder Output Without Clipping
+- Input: master 100% and (a) the default speaker on the listener's tile, (b) the default speaker 2 tiles away, (c) 4 tiles away, (d) brown noise and OSC A at full volume, (e) white noise with a full sine and a full square oscillator, (f) three default speakers one tile away.
+- Steps: render the real `GardenAudio` graph in headless Chrome for 3 seconds and measure loudness (BS.1770 K-weighting, ungated) and sample peak.
+- Result: (a) -7.4 LUFS, peak -1.4 dBFS; (b) -12.2 LUFS (was -18.1 with makeup ×2 and -24 before any makeup); (c) -18.9 LUFS; (d) -4.6 LUFS; (e) peak exactly -1.0 dBFS at the clamp; (f) -4.5 LUFS. No sample passes -1 dBFS.
+- Browser render check 2026-12-10 in headless Chrome; not yet checked on Android.
 
 ## Enter The Public Garden As A Guest
 - Input: public garden chosen, consent agreed, device location unavailable.

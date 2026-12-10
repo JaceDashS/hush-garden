@@ -11,7 +11,7 @@ import { BAND_COUNT, BAND_TYPES, EQ_LIMITS, MAX_BANDS, MIN_BANDS, NEUTRAL_Q, add
 import { NOISE_CHUNK_SECONDS, NOISE_CROSSFADE_SECONDS, createNoiseState, fillNoiseChunk } from "../src/audio/noise.ts";
 import { BUILT_IN_PRESETS, addSpeaker, applyPreset, defaultSpeakerName, deletePreset, initialGarden, moveSpeaker, normalizeMyGarden, removeSpeaker, resetGarden, savePreset, updateSpeaker } from "../src/domain/garden.ts";
 import { DEFAULT_TEMPO, RECORDINGS, TEMPO, defaultRecording } from "../src/domain/recordings.ts";
-import { MAX_OSCILLATORS, MAX_SPEAKERS, NATURE_SOURCES, REACH, WAVES, audibleCount, baseLevel, defaultSound, gainAt, isMono, isSynth, lookOf, loudnessAt, loudnessOf, mixFor, normalizeSound, reachOf, waveShape, withMono, withSource, type Speaker, type SpeakerSound, type SynthSound } from "../src/domain/sound.ts";
+import { MAX_OSCILLATORS, MAX_PAN, MAX_SPEAKERS, NATURE_SOURCES, REACH, WAVES, audibleCount, baseLevel, defaultSound, gainAt, isMono, isSynth, lookOf, loudnessAt, loudnessOf, mixFor, normalizeSound, reachOf, waveShape, withMono, withSource, type Speaker, type SpeakerSound, type SynthSound } from "../src/domain/sound.ts";
 import { GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, SCREEN_PX_PER_TILE, joystickToInput, keysToInput, nextZoom, step, toGarden, toScreen } from "../src/domain/world.ts";
 import { TACKLE_EFFECT_MS, TACKLE_MS, slidePose, tackleDust, tackleTarget } from "../src/domain/tackle.ts";
 import { PARACHUTE_HEIGHT, PARACHUTE_LAND_MS, PARACHUTE_MS, parachuteAt } from "../src/domain/spawn.ts";
@@ -143,6 +143,15 @@ test("overlapping speakers never exceed one full speaker", () => {
 test("a speaker to the right on screen pans right", () => {
   const [level] = mixFor({ x: 10, y: 10 }, [speaker("a", 13, 7)]);
   assert.ok(level.pan > 0);
+});
+
+test("a speaker far to the side still reaches the far ear", () => {
+  // At the edge of its reach the balance stops at MAX_PAN; equal-power panning then leaves the far ear about 8 dB down.
+  const [level] = mixFor({ x: 10, y: 10 }, [speaker("a", 17, 3)]);
+  assert.equal(level.pan, MAX_PAN);
+  const x = ((MAX_PAN + 1) / 2) * (Math.PI / 2);
+  const farDb = 20 * Math.log10(Math.cos(x) / Math.sin(x));
+  assert.ok(farDb > -9 && farDb < -7, String(farDb));
 });
 
 test("a mono speaker keeps distance gain, disables panning, and preserves its mode across sources", () => {

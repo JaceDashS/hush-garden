@@ -48,9 +48,10 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - There is no overall speaker volume. The noise (or the recording) has its own volume, and each oscillator has its own volume, so each part is set on its own.
 - There is no hearing distance setting. A louder speaker is heard farther away: its reach follows its loudest part (the noise or recording, or an oscillator) and grows evenly from 2 tiles at volume 0 to 11 tiles at full volume.
 - A speaker is loudest next to it and fades smoothly to silence at its reach.
+- The master volume starts at 100%. There, the default speaker two tiles away plays at about -12 LUFS and right beside the player at about -7 LUFS; loud speakers close by are rounded off by the limiter. No sample passes -1 dBFS, so the output never clips.
 - Speakers in range are heard together. The mix is turned down as a whole only when it would be louder than one speaker at full volume.
 - Speakers with the same sound are heard as separate sources: standing between them never crackles or sounds metallic.
-- A speaker to the left on screen sounds from the left, and likewise for the right. A speaker may be switched between stereo (the default) and mono: in mono, left/right panning is turned off and the speaker's sound itself is downmixed to mono.
+- A speaker to the left on screen sounds from the left, and likewise for the right, but every sound (oscillators included) is still heard in both ears: the far ear is at most about 8 dB quieter. A speaker may be switched between stereo (the default) and mono: in mono, left/right panning is turned off and the speaker's sound itself is downmixed to mono.
 - Low sound helps masking, so the default sound carries a low tone: oscillator A starts as a 55 Hz sine. There is no separate bass control.
 - Sound never starts before the player presses a button.
 

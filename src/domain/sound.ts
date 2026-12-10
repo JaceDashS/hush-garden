@@ -223,11 +223,18 @@ export function loudnessAt(tiles: number, sound: SpeakerSound): number {
   return gainAt(tiles, reachOf(sound)) * loudnessOf(sound);
 }
 
-/** Left/right balance (-1 to 1) of a source seen from the listener, following the on-screen direction. */
+/**
+ * The widest balance a speaker gets. With equal-power panning the far ear is then about 8 dB quieter than the
+ * near one, so a speaker off to the side still reaches both ears; at 0.8 the far ear lost 16 dB and a speaker a
+ * few tiles to the side, a low oscillator tone above all, sounded as if it played in one ear only.
+ */
+export const MAX_PAN = 0.5;
+
+/** Left/right balance (-MAX_PAN to MAX_PAN) of a source seen from the listener, following the on-screen direction. */
 export function panFor(listener: Point, source: Point, radius: number): number {
   const dx = toScreen(source).x - toScreen(listener).x;
   const pan = dx / (Math.max(1, radius) * (TILE_WIDTH / 2));
-  return Math.max(-1, Math.min(1, pan)) * 0.8;
+  return Math.max(-1, Math.min(1, pan)) * MAX_PAN;
 }
 
 export interface SpeakerLevel {

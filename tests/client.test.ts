@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LIMIT_KNEE, LIMIT_RANGE, limiterCurve, softClip } from "../src/audio/limiter.ts";
+import { LIMIT_CEILING, LIMIT_KNEE, LIMIT_RANGE, OUTPUT_PEAK, limiterCurve, outputClampCurve, softClip } from "../src/audio/limiter.ts";
 import { fillNoise, loopOffset } from "../src/audio/noise.ts";
 import { fetchNotices, parseNotices, showNotices } from "../src/api/notices.ts";
 import { MESSAGE_SECONDS, NOTICE_SECONDS, currentToast, dismissToast, showMessage, showToast, toastQueue } from "../src/toasts.ts";
@@ -132,9 +132,14 @@ test("speakers send their sound waves at an uneven pace", () => {
 
 test("the limiter leaves quiet sound alone and keeps peaks below one", () => {
   for (const value of [0, 0.3, -0.5, LIMIT_KNEE]) assert.equal(softClip(value), value);
-  assert.ok(softClip(1) < 1 && softClip(1) > 0.9, "a full-scale peak is only slightly rounded");
-  assert.ok(softClip(1.41) < 1 && softClip(1.41) > softClip(1), "two equal noises summed stay below one and louder than one");
-  assert.ok(softClip(LIMIT_RANGE) < 1);
+  assert.ok(softClip(1) < LIMIT_CEILING && softClip(1) > 0.7, "a full-scale peak is rounded just under the ceiling");
+  assert.ok(softClip(1.41) < LIMIT_CEILING && softClip(1.41) > softClip(1), "two equal noises summed stay below the ceiling and louder than one");
+  assert.ok(softClip(LIMIT_RANGE) <= LIMIT_CEILING, "never above the ceiling");
+  assert.ok(LIMIT_CEILING < OUTPUT_PEAK, "the limiter bends below the output clamp");
+  const clamp = outputClampCurve(2001);
+  assert.ok(clamp.every((value) => Math.abs(value) <= OUTPUT_PEAK + 1e-6), "no sample passes -1 dBFS");
+  assert.equal(clamp[1000], 0);
+  assert.ok(Math.abs(clamp[1500] - 0.5) < 1e-6, "quiet sound passes the clamp unchanged");
   assert.equal(softClip(-1.41), -softClip(1.41));
   const curve = limiterCurve(1001);
   assert.equal(curve[500], 0);
@@ -468,7 +473,7 @@ import { ADMIN_KICKED_CODE as SOCKET_ADMIN_KICKED_CODE, REPLACED_CODE as SOCKET_
 import { LANGUAGES, ROOM_NAME_PLACEHOLDERS, randomRoomNamePlaceholder, translate } from "../src/domain/text.ts";
 import { EXHAUSTED_RECOVERY, MAX_STAMINA, STAMINA_DRAIN_PER_SEC, STAMINA_REGEN_DELAY_MS, initialStaminaState, spendTackleStamina, stepStamina } from "../src/domain/stamina.ts";
 import { MAX_SPEAKER_PRESETS, normalizeSpeakerPresets, presetNameTaken, removeSpeakerPreset, upsertSpeakerPreset } from "../src/domain/speakerPresets.ts";
-import { defaultSound } from "../src/domain/sound.ts";
+import { defaultSound, normalizeSound } from "../src/domain/sound.ts";
 
 test("a tackle spends 30 stamina at once and can exhaust the runner", () => {
   const now = 1_000;
@@ -552,7 +557,7 @@ test("a preset is renamed and overwritten by its id, and a rename cannot copy an
   const renamed = upsertSpeakerPreset(list, { id: "b", name: "Night", sound: list[1].sound });
   assert.deepEqual(renamed.map((p) => [p.id, p.name]), [["a", "Rain"], ["b", "Night"]]);
   // Save on "a" overwrites its sound and keeps its name and place.
-  const overwritten = upsertSpeakerPreset(renamed, { id: "a", name: "Rain", sound: { source: "campfire", level: 0.4 } });
+  const overwritten = upsertSpeakerPreset(renamed, { id: "a", name: "Rain", sound: normalizeSound({ source: "campfire", level: 0.4 }) });
   assert.equal(overwritten[0].sound.source, "campfire");
   assert.equal(overwritten[1].sound.source, "synth");
   assert.equal(presetNameTaken(overwritten, " Night ", "a"), true);
