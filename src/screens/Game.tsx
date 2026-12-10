@@ -23,6 +23,7 @@ import { connectTestGarden } from "../api/testGarden";
 import { getDeviceId } from "../deviceId";
 import {
   ApiError,
+  canEditRoomSpeakers,
   type Entry,
   type RemotePlayer,
   type RoomDetail,
@@ -249,7 +250,7 @@ export function Game({
   const acting = useRef(false);
   const myId = useRef(testId);
   const canEdit = isRoom
-    ? !!roomDetail && (roomDetail.hostPeerId === myId.current || roomDetail.allowGuestEdit)
+    ? !!roomDetail && canEditRoomSpeakers(roomDetail, myId.current, !!(entry?.user ?? client.currentUser))
     : online
       ? !!entry?.canEdit
       : true;

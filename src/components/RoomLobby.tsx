@@ -4,7 +4,7 @@ import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { HushClient } from "../api/client";
 import { isWebRtcSupported } from "../api/meshPeer";
-import { ApiError, type PublicRoomSummary, type RoomEntryResponse, type User } from "../api/types";
+import { ApiError, roomTitle, type PublicRoomSummary, type RoomEntryResponse, type User } from "../api/types";
 import { getDeviceId } from "../deviceId";
 import { randomRoomNamePlaceholder, type TextKey } from "../domain/text";
 import { useT } from "../i18n";
@@ -245,12 +245,14 @@ export function RoomLobby({
                     }}
                   >
                     <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                      <T size={15} weight="800" lines={1}>{room.name}</T>
+                      <T size={15} weight="800" lines={1}>{roomTitle(room, t)}</T>
                       <T size={12.5} tone="muted" lines={1}>
-                        {`${countryFlag(room.hostCountry.code)} ${room.hostCountry.code} · ${room.hostName} · ${t("lobby.players", { count: room.playerCount, max: room.maxPlayers })}`}
+                        {room.permanent
+                          ? `${t("lobby.alwaysOpen")} · ${t("lobby.players", { count: room.playerCount, max: room.maxPlayers })}`
+                          : `${countryFlag(room.hostCountry.code)} ${room.hostCountry.code} · ${room.hostName} · ${t("lobby.players", { count: room.playerCount, max: room.maxPlayers })}`}
                       </T>
                       <T size={11.5} tone="muted" lines={1}>
-                        {`${t(room.allowInteraction ? "lobby.interactionOn" : "lobby.interactionOff")} · ${t(room.allowGuestEdit ? "lobby.guestEditOn" : "lobby.guestEditOff")}`}
+                        {`${t(room.allowInteraction ? "lobby.interactionOn" : "lobby.interactionOff")} · ${t(room.permanent ? "lobby.signedInEdit" : room.allowGuestEdit ? "lobby.guestEditOn" : "lobby.guestEditOff")}`}
                       </T>
                     </View>
                     <Btn

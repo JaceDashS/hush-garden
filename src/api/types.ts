@@ -35,6 +35,22 @@ export interface PublicRoomSummary {
   allowInteraction: boolean;
   allowGuestEdit: boolean;
   createdAt: number;
+  /**
+   * The default room: it is always listed and kept when empty, has no host, and every signed-in member may edit
+   * speakers. Missing (older servers) means false.
+   */
+  permanent?: boolean;
+}
+
+/** Name shown for a room: the default room's own translated name, or the name its host gave it. */
+export function roomTitle(room: Pick<PublicRoomSummary, "name" | "permanent">, t: (key: "room.default") => string): string {
+  return room.permanent ? t("room.default") : room.name;
+}
+
+/** Whether this member may hold and edit speakers in the room. */
+export function canEditRoomSpeakers(room: Pick<RoomDetail, "permanent" | "hostPeerId" | "allowGuestEdit">, myPeerId: string, signedIn: boolean): boolean {
+  if (room.permanent) return signedIn;
+  return room.hostPeerId === myPeerId || room.allowGuestEdit;
 }
 
 export interface RoomDetail extends PublicRoomSummary {

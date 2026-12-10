@@ -38,6 +38,7 @@ function toRoomDetail(raw: unknown): RoomDetail | null {
     allowInteraction: v.allowInteraction !== false,
     allowGuestEdit: v.allowGuestEdit === true,
     createdAt: typeof v.createdAt === "number" ? v.createdAt : 0,
+    permanent: v.permanent === true,
   };
 }
 

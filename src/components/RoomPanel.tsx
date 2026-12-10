@@ -2,7 +2,7 @@
 import * as Clipboard from "expo-clipboard";
 import React from "react";
 import { ScrollView, View } from "react-native";
-import type { RoomDetail, RoomMember } from "../api/types";
+import { roomTitle, type RoomDetail, type RoomMember } from "../api/types";
 import { useT } from "../i18n";
 import { showMessage } from "../toasts";
 import { Btn, Card, Check, T, colors } from "../ui";
@@ -41,7 +41,7 @@ export function RoomPanel({
   };
 
   return (
-    <Card title={room.name || t("room.title")} style={{ maxHeight: "100%" }}>
+    <Card title={roomTitle(room, t) || t("room.title")} style={{ maxHeight: "100%" }}>
       <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 12 }}>
         <View style={{ backgroundColor: colors.white, borderRadius: 14, borderWidth: 1.5, borderColor: colors.panelEdge, padding: 10, gap: 8 }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>

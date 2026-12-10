@@ -468,6 +468,7 @@ test("character API calls", async () => {
 });
 
 import { parseMeshMessage } from "../src/api/meshPeer.ts";
+import { canEditRoomSpeakers, roomTitle } from "../src/api/types.ts";
 import { ADMIN_KICKED_CODE as ROOM_ADMIN_KICKED_CODE, KICKED_CODE, REPLACED_CODE as ROOM_REPLACED_CODE, parseRoomServerMessage, roomSocketUrl } from "../src/api/roomSocket.ts";
 import { ADMIN_KICKED_CODE as SOCKET_ADMIN_KICKED_CODE, REPLACED_CODE as SOCKET_REPLACED_CODE } from "../src/api/socket.ts";
 import { LANGUAGES, ROOM_NAME_PLACEHOLDERS, randomRoomNamePlaceholder, translate } from "../src/domain/text.ts";
@@ -562,6 +563,27 @@ test("a preset is renamed and overwritten by its id, and a rename cannot copy an
   assert.equal(overwritten[1].sound.source, "synth");
   assert.equal(presetNameTaken(overwritten, " Night ", "a"), true);
   assert.equal(presetNameTaken(overwritten, "Night", "b"), false);
+});
+
+test("the default room is parsed, named and edited by signed-in members only", () => {
+  const hello = parseRoomServerMessage(JSON.stringify({
+    t: "roomHello",
+    peerId: "p1",
+    room: { id: "default", code: "QWERTY", name: "Hush Garden", visibility: "public", hostPeerId: null, hostCountry: { code: "LOCAL", name: "Local" }, playerCount: 0, maxPlayers: 16, allowInteraction: true, allowGuestEdit: false, createdAt: 1, permanent: true },
+    members: [],
+    speakers: [],
+  }));
+  assert.ok(hello && hello.t === "roomHello");
+  const room = hello.room;
+  assert.equal(room.permanent, true);
+  assert.equal(roomTitle(room, (key) => translate("ko", key)), "기본 정원");
+  assert.equal(canEditRoomSpeakers(room, "p1", true), true);
+  assert.equal(canEditRoomSpeakers(room, "p1", false), false);
+  // A created room keeps the host rule.
+  const created = { ...room, permanent: false, hostPeerId: "p1" };
+  assert.equal(roomTitle(created, (key) => translate("ko", key)), "Hush Garden");
+  assert.equal(canEditRoomSpeakers(created, "p2", true), false);
+  assert.equal(canEditRoomSpeakers(created, "p1", false), true);
 });
 
 test("room signaling and mesh messages parse defensively", () => {

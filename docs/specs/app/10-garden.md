@@ -185,6 +185,14 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - Guests cannot chat on either path.
 - Design: [Room Message Delivery](../../design/app/10-garden.md#room-message-delivery)
 
+## Default Room
+
+- The room list always starts with one default room (Default Garden / 기본 정원), marked "Always open", even when nobody is in it. It is a room like the others: players connect to each other directly or through the server as in [Room Connections](#room-connections).
+- It stays when the last player leaves, with its speakers where they were. A server restart or update brings it back with the starting speakers.
+- It has no host: nobody changes its settings or removes players. Tackling is allowed. Every signed-in player may lift and edit its speakers; guests walk, listen and watch.
+- Design: [Default Room Design](../../design/app/10-garden.md#default-room)
+- Example: Input two players move a speaker in the default room and both leave. Steps: later a third player opens the room list and joins it. Result: the default room is listed first with 0 players, and the moved speaker is where they left it.
+
 ## Nearby Chat
 
 - A message appears as a speech bubble above the sender for 6 seconds, to players within 10 tiles.

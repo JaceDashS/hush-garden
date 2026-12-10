@@ -243,6 +243,16 @@ flowchart LR
     V --> H[Member handles it like a DataChannel message]
 ```
 
+## Default Room
+
+- Input: rooms from `GET /hush-garden/rooms` and `roomHello` / `roomUpdated`, with `permanent`.
+- Output: the default room shown under its translated name, and the speaker buttons for signed-in members.
+- Code: `src/api/types.ts` → `PublicRoomSummary.permanent`, `roomTitle()`, `canEditRoomSpeakers()`; `src/api/roomSocket.ts` → room parsing; `src/components/RoomLobby.tsx` (list row); `src/components/RoomPanel.tsx` (title); `src/screens/Game.tsx` → `canEdit`.
+- The server keeps the room (id `default`) in memory from start-up and never removes it; joining it is the ordinary `rooms/join` with that id, and the mesh, relay and messages are unchanged. `hostPeerId` is always null, so the host controls in `RoomPanel` never show.
+- Server contract: the jace-s platform repository, `docs/api/75-hush-garden-room-socket.md` → Default Room.
+- Scenario: A guest joins the default room → `canEditRoomSpeakers()` is false, so no speaker buttons; the guest signs in and re-enters → true.
+- All test cases: [Default Room Scenarios](../../testing/test-cases/app/10-garden.md#default-room-scenarios)
+
 ## Account Transport
 
 - Code: `src/api/transport.web.ts` (browser cookie and CSRF token from responses; in the desktop app requests go through the Tauri HTTP plugin), `src/api/transport.ts` (apps: session kept in encrypted storage and sent explicitly).

@@ -66,6 +66,22 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Result: Both see each other's position and chat through `relay` frames; the host's chat log shows the member's message and the member receives the host's. The guest chat, unknown type and oversized frame reach no one. Only 40 relays in that second are delivered.
 - Test: `tests/client.test.ts` → "room peers without a direct link exchange game messages through the server relay"; platform `services/api/scripts/test-hush-garden-rooms.ts` → "Game message relay". Checked with a local api and a scripted member on 2026-12-04.
 
+## Default Room Scenarios
+
+- Design: [Default Room](../../../design/app/10-garden.md#default-room)
+
+### Default Room Name And Edit Rule
+- Input: `roomHello` for room `default` with `permanent: true` and `hostPeerId: null`; a created room with a host.
+- Steps: parse, `roomTitle()` in Korean, `canEditRoomSpeakers()` signed in and as a guest.
+- Result: "기본 정원"; signed-in may edit, guest may not; the created room keeps its host rule.
+- Test: `tests/client.test.ts` → "the default room is parsed, named and edited by signed-in members only"
+
+### Default Room Survives An Empty Moment
+- Input: two members in the default room, one moves a speaker, both leave.
+- Steps: ten minutes pass; another player lists rooms and joins.
+- Result: the room is listed first with 0 players; the speaker is where it was left; no host is assigned.
+- Test: platform `services/api/scripts/test-hush-garden-rooms.ts` → "6b. The default room" block (server side). Not yet checked in two browsers.
+
 ## Walk Up
 - Input: position (10, 10), Up held for 0.1 s.
 - Steps: `keysToInput()` → `step()`.
