@@ -10,7 +10,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { NAME_MAX_LENGTH, cleanSpeakerName, defaultSpeakerName } from "../domain/garden";
 import { LIMITS, MAX_OSCILLATORS, NATURE_SOURCES, NOISE_COLORS, WAVES, baseLevel, defaultOscillator, isMono, isSynth, lookOf, normalizeSound, reachOf, withMono, withSource, type Oscillator, type NatureSound, type NatureSource, type SoundSource, type Speaker, type SpeakerSound, type SynthSound } from "../domain/sound";
-import { MAX_SPEAKER_PRESETS, cleanPresetName, type SpeakerPreset } from "../domain/speakerPresets";
+import { MAX_SPEAKER_PRESETS, cleanPresetName, presetNameTaken, type SpeakerPreset } from "../domain/speakerPresets";
 import type { TextKey } from "../domain/text";
 import { SHADOW_TINT, SourceArt, WavePicture } from "../game/sprites";
 import { useT } from "../i18n";
@@ -103,6 +103,64 @@ function SourcePicker({ value, onChange, locked }: { value: SoundSource; onChang
   );
 }
 
+/** The pencil of the rename button. */
+function PencilIcon({ size = 14 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 16 16" pointerEvents="none">
+      <Path d="M3 13l.7-3.2 7.6-7.6a1.4 1.4 0 0 1 2 0l.5.5a1.4 1.4 0 0 1 0 2l-7.6 7.6z" fill={colors.white} stroke={colors.ink} strokeWidth={1.6} strokeLinejoin="round" />
+      <Path d="M9.8 3.7l2.5 2.5" stroke={colors.ink} strokeWidth={1.6} />
+    </Svg>
+  );
+}
+
+/**
+ * One saved preset: its name with a pencil that renames it in place, and Load, Save (overwrite with the sound
+ * being edited) and Delete. `onRename` and `onOverwrite` reject with a message key when the change is refused.
+ */
+function PresetRow({ preset, busy, onApply, onOverwrite, onRename, onDelete }: { preset: SpeakerPreset; busy: boolean; onApply: () => void; onOverwrite?: () => void; onRename?: (name: string) => Promise<boolean>; onDelete?: () => void }) {
+  const t = useT();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(preset.name);
+  const cleaned = cleanPresetName(draft);
+  const submit = async () => {
+    if (!onRename || !cleaned || busy) return;
+    if (cleaned === preset.name || (await onRename(cleaned))) setEditing(false);
+  };
+  return (
+    <View
+      testID={"speaker-preset-" + preset.id}
+      style={{ gap: 6, padding: 8, borderRadius: 12, backgroundColor: colors.white, borderWidth: 1.5, borderColor: colors.panelEdge }}
+    >
+      {editing ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <View style={{ flex: 1 }}>
+            <Input label={t("speakerPreset.rename")} placeholder={t("speakerPreset.name")} value={draft} maxLength={NAME_MAX_LENGTH} onChangeText={setDraft} onSubmit={() => void submit()} autoFocus testID={"speaker-preset-rename-input-" + preset.id} />
+          </View>
+          <Btn small variant="mint" title={t("common.save")} disabled={busy || !cleaned} onPress={() => void submit()} testID={"speaker-preset-rename-save-" + preset.id} />
+          <Btn small title={t("common.cancel")} onPress={() => { setDraft(preset.name); setEditing(false); }} testID={"speaker-preset-rename-cancel-" + preset.id} />
+        </View>
+      ) : (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <T size={13.5} weight="700" lines={1}>{preset.name}</T>
+            <T size={11.5} tone="muted" lines={1}>{t(("source." + preset.sound.source) as TextKey)}</T>
+          </View>
+          {onRename && (
+            <IconBtn size={32} label={t("speakerPreset.rename")} onPress={() => { setDraft(preset.name); setEditing(true); }} testID={"speaker-preset-rename-" + preset.id}>
+              <PencilIcon />
+            </IconBtn>
+          )}
+        </View>
+      )}
+      <View style={{ flexDirection: "row", gap: 6 }}>
+        <Btn small variant="primary" title={t("speakerPreset.apply")} onPress={onApply} style={{ flex: 1 }} testID={"speaker-preset-apply-" + preset.id} />
+        {onOverwrite && <Btn small variant="mint" title={t("common.save")} disabled={busy} onPress={onOverwrite} style={{ flex: 1 }} testID={"speaker-preset-overwrite-" + preset.id} />}
+        {onDelete && <Btn small variant="danger" title={t("common.delete")} disabled={busy} onPress={onDelete} style={{ flex: 1 }} testID={"speaker-preset-delete-" + preset.id} />}
+      </View>
+    </View>
+  );
+}
+
 /** `onChange` receives the whole edited speaker. `readSpectrum` feeds the analyser behind the equalizer curve. */
 export function SpeakerEditor({
   speaker,
@@ -120,7 +178,7 @@ export function SpeakerEditor({
   readSpectrum: () => Spectrum | null;
   natureLock?: "loading" | "failed" | "declined" | null;
   presets?: readonly SpeakerPreset[];
-  onSavePreset?: (name: string, sound: SpeakerSound) => Promise<void> | void;
+  onSavePreset?: (name: string, sound: SpeakerSound, presetId?: string) => Promise<void> | void;
   onDeletePreset?: (id: string) => Promise<void> | void;
 }) {
   const natureReady = natureLock === null;
@@ -159,6 +217,29 @@ export function SpeakerEditor({
     } finally {
       setSavingPreset(false);
     }
+  };
+  /** Runs one change to a saved preset, shows `done` on success, and reports whether it went through. */
+  const runPresetChange = async (change: () => Promise<void> | void, done: TextKey): Promise<boolean> => {
+    if (savingPreset) return false;
+    setSavingPreset(true);
+    try {
+      await change();
+      showMessage(t(done));
+      return true;
+    } catch {
+      showMessage(t("notice.requestFailed"));
+      return false;
+    } finally {
+      setSavingPreset(false);
+    }
+  };
+  const renamePreset = async (preset: SpeakerPreset, name: string): Promise<boolean> => {
+    if (!onSavePreset) return false;
+    if (presetNameTaken(presets, name, preset.id)) {
+      showMessage(t("speakerPreset.nameTaken"));
+      return false;
+    }
+    return runPresetChange(() => onSavePreset(name, preset.sound, preset.id), "speakerPreset.renamed");
   };
   return (
     <DragLockContext.Provider value={setDragging}>
@@ -263,43 +344,15 @@ export function SpeakerEditor({
             ) : (
               <View style={{ gap: 8 }}>
                 {presets.map((preset) => (
-                  <View
+                  <PresetRow
                     key={preset.id}
-                    testID={"speaker-preset-" + preset.id}
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 6,
-                      padding: 8,
-                      borderRadius: 12,
-                      backgroundColor: colors.white,
-                      borderWidth: 1.5,
-                      borderColor: colors.panelEdge,
-                    }}
-                  >
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <T size={13.5} weight="700" lines={1}>{preset.name}</T>
-                      <T size={11.5} tone="muted" lines={1}>
-                        {t(("source." + preset.sound.source) as TextKey)}
-                      </T>
-                    </View>
-                    <Btn
-                      small
-                      variant="primary"
-                      title={t("speakerPreset.apply")}
-                      onPress={() => onChange({ ...speaker, sound: normalizeSound(preset.sound) })}
-                      testID={"speaker-preset-apply-" + preset.id}
-                    />
-                    {onDeletePreset && (
-                      <Btn
-                        small
-                        variant="danger"
-                        title={t("common.delete")}
-                        onPress={() => void onDeletePreset(preset.id)}
-                        testID={"speaker-preset-delete-" + preset.id}
-                      />
-                    )}
-                  </View>
+                    preset={preset}
+                    busy={savingPreset}
+                    onApply={() => onChange({ ...speaker, sound: normalizeSound(preset.sound) })}
+                    onOverwrite={onSavePreset ? () => void runPresetChange(() => onSavePreset(preset.name, sound, preset.id), "speakerPreset.overwritten") : undefined}
+                    onRename={onSavePreset ? (name) => renamePreset(preset, name) : undefined}
+                    onDelete={onDeletePreset ? () => void runPresetChange(() => onDeletePreset(preset.id), "speakerPreset.deleted") : undefined}
+                  />
                 ))}
               </View>
             )}

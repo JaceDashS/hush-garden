@@ -34,7 +34,8 @@ export function normalizeSpeakerPresets(value: unknown): SpeakerPreset[] {
 
 /**
  * Inserts or updates a personal speaker preset.
- * Replaces by matching `id` or exact `name`; returns the original list unchanged if at MAX_SPEAKER_PRESETS.
+ * Replaces the preset with the same `id` first; without one, the preset with the exact `name`.
+ * Returns the original list unchanged when the name is empty or MAX_SPEAKER_PRESETS is reached.
  */
 export function upsertSpeakerPreset(
   presets: readonly SpeakerPreset[],
@@ -43,12 +44,19 @@ export function upsertSpeakerPreset(
   const name = cleanPresetName(input.name);
   if (!name) return [...presets];
   const sound = normalizeSound(input.sound);
-  const existingIndex = presets.findIndex((item) => item.id === input.id || item.name === name);
+  let existingIndex = presets.findIndex((item) => item.id === input.id);
+  if (existingIndex < 0) existingIndex = presets.findIndex((item) => item.name === name);
   if (existingIndex >= 0) {
     return presets.map((item, idx) => (idx === existingIndex ? { ...item, name, sound } : item));
   }
   if (presets.length >= MAX_SPEAKER_PRESETS) return [...presets];
   return [...presets, { id: input.id, name, sound }];
+}
+
+/** True when another preset (not `exceptId`) already uses this name, so a rename would make two of it. */
+export function presetNameTaken(presets: readonly SpeakerPreset[], name: string, exceptId: string): boolean {
+  const cleaned = cleanPresetName(name);
+  return presets.some((item) => item.id !== exceptId && item.name === cleaned);
 }
 
 export function removeSpeakerPreset(presets: readonly SpeakerPreset[], id: string): SpeakerPreset[] {

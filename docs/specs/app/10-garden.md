@@ -108,6 +108,15 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - The character cannot walk or start another action while an animation plays.
 - In the public garden only players who may edit see these buttons. Other players see the result (a speaker appearing, moving or disappearing), not the holding or the animations.
 
+## Speaker Presets
+
+- The speaker controls have a fourth tab, Presets, that keeps up to five speaker sounds by name. Signed-in players keep them on their account and see them on every device; without a login they stay on the device.
+- A new name with Save in the tab's top row adds the sound being edited; an existing name there replaces that preset's sound.
+- Every saved preset shows its name with a pencil and three buttons: Load, Save and Delete. Load gives the held speaker that sound. Save overwrites that preset with the sound being edited, keeping its name. Delete removes it.
+- The pencil turns the name into a field; Save keeps the new name, Cancel keeps the old one. A name another preset already has is refused with a message.
+- Design: [Speaker Presets](../../design/app/10-garden.md#speaker-presets)
+- Example: Input "Rain" and "Fire" are saved and the player is editing a louder rain. Steps: press Save on "Rain", then the pencil on "Fire", type "Rain", press Save. Result: "Rain" now plays the louder rain; the rename is refused with "A preset with that name already exists" and "Fire" keeps its name.
+
 ## Speaker Controls On A Phone
 
 - Every speaker control works with a thumb on a phone as well as with a mouse.

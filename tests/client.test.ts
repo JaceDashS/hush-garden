@@ -467,7 +467,7 @@ import { ADMIN_KICKED_CODE as ROOM_ADMIN_KICKED_CODE, KICKED_CODE, REPLACED_CODE
 import { ADMIN_KICKED_CODE as SOCKET_ADMIN_KICKED_CODE, REPLACED_CODE as SOCKET_REPLACED_CODE } from "../src/api/socket.ts";
 import { LANGUAGES, ROOM_NAME_PLACEHOLDERS, randomRoomNamePlaceholder, translate } from "../src/domain/text.ts";
 import { EXHAUSTED_RECOVERY, MAX_STAMINA, STAMINA_DRAIN_PER_SEC, STAMINA_REGEN_DELAY_MS, initialStaminaState, spendTackleStamina, stepStamina } from "../src/domain/stamina.ts";
-import { MAX_SPEAKER_PRESETS, normalizeSpeakerPresets, removeSpeakerPreset, upsertSpeakerPreset } from "../src/domain/speakerPresets.ts";
+import { MAX_SPEAKER_PRESETS, normalizeSpeakerPresets, presetNameTaken, removeSpeakerPreset, upsertSpeakerPreset } from "../src/domain/speakerPresets.ts";
 import { defaultSound } from "../src/domain/sound.ts";
 
 test("a tackle spends 30 stamina at once and can exhaust the runner", () => {
@@ -541,6 +541,22 @@ test("personal speaker presets enforce max 5, overwrite by name/id, and delete",
 
   const deleted = removeSpeakerPreset(overwritten, "1");
   assert.equal(deleted.length, MAX_SPEAKER_PRESETS - 1);
+});
+
+test("a preset is renamed and overwritten by its id, and a rename cannot copy another preset's name", () => {
+  const list = [
+    { id: "a", name: "Rain", sound: defaultSound() },
+    { id: "b", name: "Fire", sound: defaultSound() },
+  ];
+  // Renaming "b" to "Night" changes only "b", even though the id is checked before the name.
+  const renamed = upsertSpeakerPreset(list, { id: "b", name: "Night", sound: list[1].sound });
+  assert.deepEqual(renamed.map((p) => [p.id, p.name]), [["a", "Rain"], ["b", "Night"]]);
+  // Save on "a" overwrites its sound and keeps its name and place.
+  const overwritten = upsertSpeakerPreset(renamed, { id: "a", name: "Rain", sound: { source: "campfire", level: 0.4 } });
+  assert.equal(overwritten[0].sound.source, "campfire");
+  assert.equal(overwritten[1].sound.source, "synth");
+  assert.equal(presetNameTaken(overwritten, " Night ", "a"), true);
+  assert.equal(presetNameTaken(overwritten, "Night", "b"), false);
 });
 
 test("room signaling and mesh messages parse defensively", () => {

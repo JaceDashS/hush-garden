@@ -110,6 +110,11 @@
 - Definition: A saved speaker layout with sounds. Built-in presets ship with the app; own presets are saved by the player.
 - Code: `Preset`, `BUILT_IN_PRESETS`, `savePreset()`
 
+## Speaker Preset
+- Definition: One speaker sound saved by name (at most five), loaded into, saved from and renamed in the Presets tab of the speaker controls. Kept on the account when signed in, on the device otherwise.
+- Code: `SpeakerPreset`, `upsertSpeakerPreset()`, `presetNameTaken()` in `src/domain/speakerPresets.ts`; `PresetRow` in `src/components/SpeakerEditor.tsx`
+- Avoid: "preset" alone when the layout preset could be meant.
+
 ## Place
 - Definition: The city-level name shown above a character in the public garden, such as `Seoul, South Korea`.
 - Code: `Entry.place`, `RemotePlayer.place`

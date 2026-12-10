@@ -140,16 +140,17 @@ export default function App() {
     void saveTestGarden(next);
   };
 
-  const handleSaveSpeakerPreset = async (name: string, sound: SpeakerSound) => {
+  /** `id` overwrites or renames that preset; without it a preset of the same name is replaced or a new one added. */
+  const handleSaveSpeakerPreset = async (name: string, sound: SpeakerSound, presetId?: string) => {
     if (client.currentUser) {
-      const res = await client.saveSpeakerPreset({ name, sound });
+      const res = await client.saveSpeakerPreset({ id: presetId, name, sound });
       const next = { ...settingsRef.current, speakerPresets: res.presets };
       settingsRef.current = next;
       setSettings(next);
       void saveSettings(next);
       return;
     }
-    const id = "sp-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const id = presetId ?? "sp-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     const nextPresets = upsertSpeakerPreset(settingsRef.current.speakerPresets, { id, name, sound });
     const next = { ...settingsRef.current, speakerPresets: nextPresets };
     settingsRef.current = next;

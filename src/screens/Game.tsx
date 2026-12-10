@@ -112,7 +112,7 @@ export function Game({
   onGarden: (garden: MyGarden) => void;
   initialRoom?: RoomEntryResponse | null;
   onSyncAccount?: () => Promise<void>;
-  onSaveSpeakerPreset?: (name: string, sound: SpeakerSound) => Promise<void>;
+  onSaveSpeakerPreset?: (name: string, sound: SpeakerSound, presetId?: string) => Promise<void>;
   onDeleteSpeakerPreset?: (id: string) => Promise<void>;
   onExit: () => void;
 }) {

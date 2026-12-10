@@ -140,6 +140,33 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Result: one "Night" preset; applying restores its layout; reset equals the first-run garden.
 - Test: "user presets are saved, applied, deleted and reset".
 
+## Speaker Preset Editing
+
+- Design: [Speaker Presets](../../../design/app/10-garden.md#speaker-presets)
+
+### Overwrite A Preset With The Current Sound
+- Input: presets "Rain" (synth) and "Fire"; the held speaker plays a campfire.
+- Steps: Press Save on "Rain".
+- Result: "Rain" keeps its name and place in the list and now has the campfire sound; "Fire" is unchanged.
+- Test: `tests/client.test.ts` → "a preset is renamed and overwritten by its id, and a rename cannot copy another preset's name"
+
+### Rename A Preset
+- Input: presets "Rain" and "Fire".
+- Steps: Press the pencil on "Fire", type "Night", press Save.
+- Result: The second preset is called "Night" and keeps its sound.
+- Test: `tests/client.test.ts` → "a preset is renamed and overwritten by its id, and a rename cannot copy another preset's name"
+
+### Rename To A Taken Name
+- Input: presets "Rain" and "Night".
+- Steps: Rename "Rain" to " Night ".
+- Result: The rename is refused with "A preset with that name already exists" and the field stays open.
+- Test: `tests/client.test.ts` → "a preset is renamed and overwritten by its id, and a rename cannot copy another preset's name"
+
+### Delete A Preset
+- Input: a signed-in player with three presets.
+- Steps: Press Delete on the second.
+- Result: Two presets remain on every device; a failed request leaves the list and shows the request failure toast.
+
 ## Broken Stored Data
 - Input: stored garden `"nonsense"`; speakers with an empty id; a preset without an id; settings with wrong types.
 - Result: the initial garden; only valid speakers kept; default settings.

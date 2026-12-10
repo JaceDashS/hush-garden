@@ -329,6 +329,17 @@ stateDiagram-v2
 - Adding a character needs a making and a discarding list in `CREATE` and `DISCARD`.
 - Scenario: The chick makes a speaker → at 0.6 s an egg sits behind it, at 0.9 s the chick has turned to watch the egg wobble, at 1.1 s the egg has become a small speaker, at 1.7 s the speaker is overhead.
 
+## Speaker Presets
+
+- Input: the presets in `Settings.speakerPresets` and the sound being edited.
+- Output: the new preset list, from the server for a signed-in account or stored in the device settings otherwise.
+- Code: `src/components/SpeakerEditor.tsx` → `PresetRow`, `renamePreset()`, `runPresetChange()`; `src/domain/speakerPresets.ts` → `upsertSpeakerPreset()`, `presetNameTaken()`, `removeSpeakerPreset()`, `MAX_SPEAKER_PRESETS`; `src/App.tsx` → `handleSaveSpeakerPreset(name, sound, presetId?)`, `handleDeleteSpeakerPreset()`; `src/api/client.ts` → `saveSpeakerPreset()`, `deleteSpeakerPreset()`.
+- Save and rename both send the preset's id with its name and sound. The server and `upsertSpeakerPreset()` replace the preset with that id first and fall back to the exact name only when no id is given or found, so renaming never touches another preset. The editor checks `presetNameTaken()` before a rename because the server does not keep names unique.
+- One change runs at a time (`savingPreset`); each shows a short toast, and a failed request shows the request failure toast.
+- Server contract: the jace-s platform repository, `services/api/src/routes/hushGarden.ts` → `POST /hush-garden/presets/save {id?, name, sound}` (no API reference document yet).
+- Scenario: The player edits a held speaker and presses Save on "Rain" → `onSavePreset("Rain", sound, "<rain id>")` → the server updates that row → the list returns with the new sound and the toast says the preset was overwritten.
+- All test cases: [Speaker Preset Editing](../../testing/test-cases/app/10-garden.md#speaker-preset-editing)
+
 ## Speaker Editor
 
 - Input: the held speaker and drags on its controls.
