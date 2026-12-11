@@ -2,14 +2,15 @@
  * A character drawn from its image map. Until the image has loaded the scene shows a drawn stand-in with a
  * loading mark; the image itself is cached by the browser or the native image cache.
  */
-import React, { useEffect, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import { ActivityIndicator, Image, View } from "react-native";
-import Svg, { Circle, Ellipse, Path } from "react-native-svg";
+import Svg, { Circle, Ellipse, Image as SvgImage, Path } from "react-native-svg";
 import { API_ORIGIN } from "../config";
 import type { ActionName } from "../domain/actions";
 import { WALK_FRAME_MS, nextWalkFrame } from "../domain/characters";
 import { SHEET, fallbackKind, sheetFrame, sheetUrl } from "../domain/imageCharacters";
 import { colors } from "../ui";
+import { GardenSvg, GrayscaleContext } from "./GardenSvg";
 import { CHARACTER_FEET, CHARACTER_SIZE, Character } from "./characters";
 
 /** Frames are drawn at half size: 64 px, a little larger than the 56 × 64 drawn characters. */
@@ -78,9 +79,17 @@ function Shadow() {
 
 /** One frame of the image map, facing right or (mirrored) left, with its feet on the drawn characters' feet. */
 export function SheetFrame({ id, row, column, facing = 1 }: { id: string; row: number; column: number; facing?: 1 | -1 }) {
+  const grayscale = useContext(GrayscaleContext);
+  const uri = sheetUrl(API_ORIGIN, id);
   return (
     <View pointerEvents="none" style={{ position: "absolute", left: WINDOW.left, top: WINDOW.top, width: FRAME, height: FRAME, overflow: "hidden", transform: [{ scaleX: facing }] }}>
-      <Image source={{ uri: sheetUrl(API_ORIGIN, id) }} style={{ position: "absolute", left: -column * FRAME, top: -row * FRAME, width: SHEET.width * SCALE, height: SHEET.height * SCALE }} />
+      {grayscale ? (
+        <GardenSvg width={FRAME} height={FRAME} viewBox={`${column * FRAME} ${row * FRAME} ${FRAME} ${FRAME}`}>
+          <SvgImage href={{ uri }} x={0} y={0} width={SHEET.width * SCALE} height={SHEET.height * SCALE} />
+        </GardenSvg>
+      ) : (
+        <Image source={{ uri }} style={{ position: "absolute", left: -column * FRAME, top: -row * FRAME, width: SHEET.width * SCALE, height: SHEET.height * SCALE }} />
+      )}
     </View>
   );
 }
@@ -104,14 +113,14 @@ function CustomEarmuffBadge() {
         justifyContent: "center",
       }}
     >
-      <Svg width={18} height={16} viewBox="0 0 18 16">
+      <GardenSvg width={18} height={16} viewBox="0 0 18 16">
         <Path d="M3.5 10 C3.5 4, 14.5 4, 14.5 10" stroke="#4a4038" strokeWidth={2.2} fill="none" strokeLinecap="round" />
         <Path d="M3.5 10 C3.5 4, 14.5 4, 14.5 10" stroke="#e9728f" strokeWidth={1.2} fill="none" strokeLinecap="round" />
         <Ellipse cx={3.5} cy={10.5} rx={2.2} ry={3} fill="#ff9eb5" stroke="#4a4038" strokeWidth={1.2} />
         <Ellipse cx={14.5} cy={10.5} rx={2.2} ry={3} fill="#ff9eb5" stroke="#4a4038" strokeWidth={1.2} />
         <Circle cx={3} cy={9.6} r={0.6} fill="#ffffff" />
         <Circle cx={14} cy={9.6} r={0.6} fill="#ffffff" />
-      </Svg>
+      </GardenSvg>
     </View>
   );
 }

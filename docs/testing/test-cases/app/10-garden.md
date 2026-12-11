@@ -71,16 +71,16 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Design: [Default Room](../../../design/app/10-garden.md#default-room)
 
 ### Default Room Name And Edit Rule
-- Input: `roomHello` for room `default` with `permanent: true` and `hostPeerId: null`; a created room with a host.
-- Steps: parse, `roomTitle()` in Korean, `canEditRoomSpeakers()` signed in and as a guest.
-- Result: "기본 정원"; signed-in may edit, guest may not; the created room keeps its host rule.
-- Test: `tests/client.test.ts` → "the default room is parsed, named and edited by signed-in members only"
+- Input — `roomHello` for the default room and various speaker access settings.
+- Steps — Parse the room, translate its title to Korean, and evaluate access for host, approved guest and signed-in participants.
+- Result — The default room is 기본 정원 and the access lookup follows the current room setting.
+- Test: `tests/client.test.ts` → Default room parsing and speaker access.
 
 ### Default Room Survives An Empty Moment
 - Input: two members in the default room, one moves a speaker, both leave.
 - Steps: ten minutes pass; another player lists rooms and joins.
-- Result: the room is listed first with 0 players; the speaker is where it was left; no host is assigned.
-- Test: platform `services/api/scripts/test-hush-garden-rooms.ts` → "6b. The default room" block (server side). Not yet checked in two browsers.
+- Result — The room is listed first with 0 players and the speaker is where it was left. When a signed-in account joins, it becomes host.
+- Test: platform `services/api/scripts/test-hush-garden-rooms.ts` → Default-room host election.
 
 ## Walk Up
 - Input: position (10, 10), Up held for 0.1 s.
@@ -515,3 +515,15 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Steps: enter the garden; hover without pressing; press sound once; inspect intermediate animation frames; drag the slider up and down; press the icon again; press outside; reopen while closing; resize to 820 px and hover.
 - Result: compact hover alone leaves the button closed. First press smoothly extends one 44 px wide capsule from 44 to 214 px tall and reveals a vertical slider, without changing playback. Volume rises toward the top and falls toward the bottom. Repressing toggles sound. Outside press folds the capsule and a quick reopen reverses smoothly. No shortcut hint appears. At 820 px the status returns and hover extends left with the horizontal slider.
 - Verification: Orca Chromium on 2026-11-15: compact container measured 44, 95, 142, 176 and 214 px during opening; vertical dragging changed 80 percent to 4 percent and back to 99 percent; repressing changed the sound icon and action; clicking settings folded the capsule to 44 px and hid the slider from accessibility. Wide hover measured 212 by 44 px with a 112 by 36 px horizontal slider and no shortcut hint. Native touch and rapid reversal remain manual checks.
+
+## Speaker Access And Player Block Scenarios
+
+- [Design](../../../design/app/10-garden.md#speaker-access-and-player-blocks).
+
+### Character Info And Mutual Block
+
+- Input — A signed-in visitor and another player with a speaker.
+- Steps — Click the other character and block them. From the other side, also set a block. Remove the first visitor's block.
+- Result — Character info shows name, region and participant type. The character and speaker turn grayscale, and the speaker's sound and waves are suppressed. Grayscale and silence remain after only one direction is released.
+- Test: `tests/client.test.ts` → Room socket ownership and personalized block state.
+- Verification — A local browser with a real room socket showed two grayscale filters and no speaker waves after blocking. The same effects remained after releasing only the browser player's block.

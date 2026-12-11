@@ -131,7 +131,7 @@ export function Chips<V extends string>({ label, value, options, onChange, testI
       {options.map((option) => {
         const selected = option.value === value;
         return (
-          <Pressable key={option.value} accessibilityRole="radio" accessibilityLabel={option.label} accessibilityState={{ selected }} testID={testID ? testID + "-" + option.value : undefined} onPress={() => onChange(option.value)} style={{ paddingHorizontal: 12, minHeight: 32, justifyContent: "center", borderRadius: 999, borderWidth: 2, borderColor: selected ? colors.mintDeep : colors.panelEdge, backgroundColor: selected ? colors.mint : colors.white }}>
+          <Pressable key={option.value} accessibilityRole="radio" accessibilityLabel={option.label} aria-checked={selected} testID={testID ? testID + "-" + option.value : undefined} onPress={() => onChange(option.value)} style={{ paddingHorizontal: 12, minHeight: 32, justifyContent: "center", borderRadius: 999, borderWidth: 2, borderColor: selected ? colors.mintDeep : colors.panelEdge, backgroundColor: selected ? colors.mint : colors.white }}>
             <T size={13} weight="700">{option.label}</T>
           </Pressable>
         );

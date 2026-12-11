@@ -2,11 +2,12 @@
 import * as Clipboard from "expo-clipboard";
 import React from "react";
 import { ScrollView, View } from "react-native";
-import { roomTitle, type RoomDetail, type RoomMember } from "../api/types";
+import { roomTitle, speakerEditAccess, type RoomDetail, type RoomMember, type SpeakerEditAccess } from "../api/types";
 import { useT } from "../i18n";
 import { showMessage } from "../toasts";
 import { Btn, Card, Check, T, colors } from "../ui";
 import { countryFlag } from "./RoomLobby";
+import { SpeakerEditSetting } from "./SpeakerEditSetting";
 
 export function RoomPanel({
   room,
@@ -14,6 +15,8 @@ export function RoomPanel({
   members,
   onUpdateSettings,
   onTransferHost,
+  onSetSpeakerEditor,
+  onInspectMember,
   onKick,
   onLeave,
   onClose,
@@ -21,14 +24,17 @@ export function RoomPanel({
   room: RoomDetail;
   myPeerId: string;
   members: readonly RoomMember[];
-  onUpdateSettings: (patch: { maxPlayers?: number; allowInteraction?: boolean; allowGuestEdit?: boolean }) => void;
+  onUpdateSettings: (patch: { maxPlayers?: number; allowInteraction?: boolean; speakerEditAccess?: SpeakerEditAccess }) => void;
   onTransferHost: (peerId: string) => void;
+  onSetSpeakerEditor: (peerId: string, allowed: boolean) => void;
+  onInspectMember: (peerId: string) => void;
   onKick: (peerId: string) => void;
   onLeave: () => void;
   onClose: () => void;
 }) {
   const t = useT();
   const isHost = room.hostPeerId === myPeerId;
+  const editAccess = speakerEditAccess(room);
   const sortedMembers = [...members].sort((a, b) => a.joinedAt - b.joinedAt || a.peerId.localeCompare(b.peerId));
 
   const copyCode = async () => {
@@ -49,31 +55,32 @@ export function RoomPanel({
             <Btn small variant="mint" title={t("room.copyCode")} onPress={() => void copyCode()} testID="room-copy-code" />
           </View>
           <T size={12.5} tone="muted">
-            {t("room.hostCountry", { country: `${countryFlag(room.hostCountry.code)} ${room.hostCountry.name} (${room.hostCountry.code})` })}
+            {room.hostPeerId
+              ? t("room.hostCountry", { country: `${countryFlag(room.hostCountry.code)} ${room.hostCountry.name} (${room.hostCountry.code})` })
+              : t("room.noHost")}
           </T>
         </View>
 
         {isHost && (
           <View style={{ backgroundColor: colors.white, borderRadius: 14, borderWidth: 1.5, borderColor: colors.panelEdge, padding: 10, gap: 8 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-              <T size={13} weight="700">{t("lobby.maxPlayers", { n: room.maxPlayers })}</T>
-              <View style={{ flexDirection: "row", gap: 6 }}>
-                <Btn small title="-" disabled={room.maxPlayers <= 2} onPress={() => onUpdateSettings({ maxPlayers: room.maxPlayers - 1 })} testID="room-max-dec" />
-                <Btn small title="+" disabled={room.maxPlayers >= 16} onPress={() => onUpdateSettings({ maxPlayers: room.maxPlayers + 1 })} testID="room-max-inc" />
-              </View>
-            </View>
-            <Check
-              label={t("lobby.allowInteraction")}
-              value={room.allowInteraction}
-              onChange={(allowInteraction) => onUpdateSettings({ allowInteraction })}
-              testID="room-toggle-interaction"
-            />
-            <Check
-              label={t("lobby.allowGuestEdit")}
-              value={room.allowGuestEdit}
-              onChange={(allowGuestEdit) => onUpdateSettings({ allowGuestEdit })}
-              testID="room-toggle-guest-edit"
-            />
+            {!room.permanent && (
+              <>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                  <T size={13} weight="700">{t("lobby.maxPlayers", { n: room.maxPlayers })}</T>
+                  <View style={{ flexDirection: "row", gap: 6 }}>
+                    <Btn small title="-" disabled={room.maxPlayers <= 2} onPress={() => onUpdateSettings({ maxPlayers: room.maxPlayers - 1 })} testID="room-max-dec" />
+                    <Btn small title="+" disabled={room.maxPlayers >= 16} onPress={() => onUpdateSettings({ maxPlayers: room.maxPlayers + 1 })} testID="room-max-inc" />
+                  </View>
+                </View>
+                <Check
+                  label={t("lobby.allowInteraction")}
+                  value={room.allowInteraction}
+                  onChange={(allowInteraction) => onUpdateSettings({ allowInteraction })}
+                  testID="room-toggle-interaction"
+                />
+              </>
+            )}
+            <SpeakerEditSetting value={editAccess} onChange={(speakerEditAccess) => onUpdateSettings({ speakerEditAccess })} />
           </View>
         )}
 
@@ -82,6 +89,7 @@ export function RoomPanel({
           {sortedMembers.map((member) => {
             const memberIsHost = member.peerId === room.hostPeerId;
             const isSelf = member.peerId === myPeerId;
+            const approved = room.speakerEditorPeerIds?.includes(member.peerId) ?? false;
             const tags = [
               memberIsHost ? t("room.hostBadge") : null,
               member.isGuest ? t("room.guestBadge") : null,
@@ -93,6 +101,7 @@ export function RoomPanel({
                 testID={"room-member-" + member.peerId}
                 style={{
                   flexDirection: "row",
+                  flexWrap: "wrap",
                   alignItems: "center",
                   gap: 8,
                   padding: 8,
@@ -110,10 +119,18 @@ export function RoomPanel({
                     {`${countryFlag(member.country.code)} ${member.country.code} · ${member.place}`}
                   </T>
                 </View>
-                {isHost && !isSelf && (
-                  <View style={{ flexDirection: "row", gap: 4 }}>
-                    <Btn small variant="mint" title={t("room.transferHost")} onPress={() => onTransferHost(member.peerId)} testID={"room-transfer-" + member.peerId} />
-                    <Btn small variant="danger" title={t("room.kick")} onPress={() => onKick(member.peerId)} testID={"room-kick-" + member.peerId} />
+                {!isSelf && (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+                    <Btn small title={t("room.playerInfo")} onPress={() => onInspectMember(member.peerId)} />
+                    {isHost && editAccess === "host-and-approved" && (
+                      <Btn small variant="mint" title={t(approved ? "room.revokeSpeakerEdit" : "room.grantSpeakerEdit")} onPress={() => onSetSpeakerEditor(member.peerId, !approved)} />
+                    )}
+                    {isHost && !room.permanent && !member.isGuest && (
+                      <Btn small variant="mint" title={t("room.transferHost")} onPress={() => onTransferHost(member.peerId)} testID={"room-transfer-" + member.peerId} />
+                    )}
+                    {isHost && !room.permanent && (
+                      <Btn small variant="danger" title={t("room.kick")} onPress={() => onKick(member.peerId)} testID={"room-kick-" + member.peerId} />
+                    )}
                   </View>
                 )}
               </View>

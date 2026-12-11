@@ -23,7 +23,10 @@ import { connectTestGarden } from "../api/testGarden";
 import { getDeviceId } from "../deviceId";
 import {
   ApiError,
+  EMPTY_ROOM_BLOCKS,
   canEditRoomSpeakers,
+  roomTitle,
+  type RoomBlocks,
   type Entry,
   type RemotePlayer,
   type RoomDetail,
@@ -42,6 +45,7 @@ import { ChatLog } from "../components/ChatLog";
 import { ConsentCard, LoginCard, NatureDownloadCard, PresetCard, SettingsCard } from "../components/Panels";
 import { countryFlag } from "../components/RoomLobby";
 import { RoomPanel } from "../components/RoomPanel";
+import { PlayerInfo } from "../components/PlayerInfo";
 import { dismissToast, showMessage, showToast } from "../toasts";
 import { loadNotices, showNotices } from "../api/notices";
 import { GardenStatus } from "../components/GardenStatus";
@@ -171,6 +175,15 @@ export function Game({
   const roomDetailRef = useRef<RoomDetail | null>(roomDetail);
   roomDetailRef.current = roomDetail;
   const [roomMembers, setRoomMembers] = useState<Record<string, RoomMember>>({});
+  const [selectedPeerId, setSelectedPeerId] = useState<string | null>(null);
+  const [roomBlocks, setRoomBlocks] = useState<RoomBlocks>(EMPTY_ROOM_BLOCKS);
+  const roomBlocksRef = useRef(EMPTY_ROOM_BLOCKS);
+  const [ownerKey, setOwnerKey] = useState<string | undefined>();
+  const selectedMember = selectedPeerId ? roomMembers[selectedPeerId] : undefined;
+  const inspectMember = useCallback((peerId: string) => {
+    setPanel(null);
+    setSelectedPeerId(peerId);
+  }, []);
   const myJoinedAt = useRef(Date.now());
   const pendingInitialRoom = useRef<RoomEntryResponse | null>(initialRoom);
 
@@ -249,11 +262,22 @@ export function Game({
   gardenRef.current = garden;
   const acting = useRef(false);
   const myId = useRef(testId);
-  const canEdit = isRoom
-    ? !!roomDetail && canEditRoomSpeakers(roomDetail, myId.current, !!(entry?.user ?? client.currentUser))
-    : online
-      ? !!entry?.canEdit
-      : true;
+  const signedIn = !!entry?.user;
+  const canEditOthers = isRoom
+    ? !!roomDetail && canEditRoomSpeakers(roomDetail, myId.current, signedIn)
+    : !online || !!entry?.canEdit;
+  const canCreate = canEditOthers || (isRoom && signedIn && !!ownerKey);
+  const canEditSpeaker = useCallback(
+    (speaker: Speaker) => canEditOthers || (isRoom && signedIn && !!ownerKey && speaker.ownerKey === ownerKey),
+    [canEditOthers, isRoom, signedIn, ownerKey],
+  );
+  const mutedSpeakerIds = useMemo(() => new Set(speakers
+    .filter((speaker) => !!speaker.ownerKey && roomBlocks.blockedOwnerKeys.includes(speaker.ownerKey))
+    .map((speaker) => speaker.id)), [speakers, roomBlocks]);
+  const audibleSpeakers = useMemo(
+    () => mutedSpeakerIds.size ? speakers.filter((speaker) => !mutedSpeakerIds.has(speaker.id)) : speakers,
+    [speakers, mutedSpeakerIds],
+  );
   const meRef = useRef(me);
   meRef.current = me;
   const joystick = useRef<Point>({ x: 0, y: 0 });
@@ -274,7 +298,7 @@ export function Game({
   const flash = useCallback((key: TextKey, values?: Record<string, string | number>) => showMessage(t(key, values)), [t]);
 
   // --- sound -------------------------------------------------------------------------------------------------
-  useEffect(() => audio.setSpeakers(speakers), [audio, speakers]);
+  useEffect(() => audio.setSpeakers(audibleSpeakers), [audio, audibleSpeakers]);
   const [askNature, setAskNature] = useState<{ bytes: number; answer: (yes: boolean) => void } | null>(null);
   const askDownload = useCallback((bytes: number) => {
     const choice = settingsRef.current.natureSounds;
@@ -524,7 +548,8 @@ export function Game({
           else socket.current?.move(next);
         }
         if (diving && !diving.hit && (isLocalTest || (isRoom && roomDetailRef.current?.allowInteraction))) {
-          const target = tackleTarget(current, next, Object.values(othersRef.current));
+          const candidates = Object.values(othersRef.current).filter((player) => !roomBlocksRef.current.blockedPeerIds.includes(player.id));
+          const target = tackleTarget(current, next, candidates);
           if (target) {
             diving.hit = true;
             triggerBonkEffect(target.id, "knockdown");
@@ -762,6 +787,7 @@ export function Game({
   // --- P2P Room Mode -----------------------------------------------------------------------------------------
   const handleMeshMessage = useCallback(
     (fromPeerId: string, message: MeshDataMessage) => {
+      if ((message.t === "chat" || message.t === "tackle" || message.t === "bonk") && roomBlocksRef.current.blockedPeerIds.includes(fromPeerId)) return;
       switch (message.t) {
         case "helloPos": {
           delete targets.current[fromPeerId];
@@ -813,6 +839,10 @@ export function Game({
       switch (message.t) {
         case "roomHello": {
           myId.current = message.peerId;
+          roomBlocksRef.current = message.blocks;
+          setRoomBlocks(message.blocks);
+          setOwnerKey(message.ownerKey);
+          setSelectedPeerId(null);
           myJoinedAt.current = Date.now();
           setRoomDetail(message.room);
           setPublicSpeakers(message.speakers);
@@ -921,6 +951,11 @@ export function Game({
         }
         case "relay": {
           mesh.current?.receiveRelay(message.from, message.data);
+          break;
+        }
+        case "blocksUpdated": {
+          roomBlocksRef.current = message.blocks;
+          setRoomBlocks(message.blocks);
           break;
         }
         case "roomUpdated": {
@@ -1036,6 +1071,7 @@ export function Game({
             setNameError(NAME_ERRORS[message.error]);
             break;
           }
+          if (message.error === "FORBIDDEN") pendingHold.current = null;
           flash(message.error === "LOGIN_REQUIRED" ? "notice.chatLogin" : message.error === "GARDEN_FULL" ? "notice.gardenFull" : "notice.requestFailed");
           break;
       }
@@ -1401,6 +1437,7 @@ export function Game({
   }, []);
 
   const lift = (speaker: Speaker) => {
+    if (!canEditSpeaker(speaker)) return;
     if (Date.now() < stunUntilRef.current) return;
     if (acting.current || carryId || pendingHold.current) return;
     if (online) {
@@ -1429,6 +1466,7 @@ export function Game({
   };
 
   const create = () => {
+    if (!canCreate) return;
     if (Date.now() < stunUntilRef.current) return;
     if (acting.current || carryId || pendingHold.current) return;
     if (placed.length >= MAX_SPEAKERS) return flash("notice.maxSpeakers", { n: MAX_SPEAKERS });
@@ -1437,7 +1475,15 @@ export function Game({
     play("create", lookOf(defaultSound()), () => {
       if (placedRef.current.length >= MAX_SPEAKERS) return;
       const id = newId();
-      changeSpeakers(addSpeaker(placedRef.current, meRef.current, id), id);
+      const next = addSpeaker(placedRef.current, meRef.current, id);
+      if (isRoom) {
+        const created = next.find((speaker) => speaker.id === id);
+        if (!created) return;
+        setPublicSpeakers(next);
+        roomSocket.current?.saveSpeaker(created);
+      } else {
+        changeSpeakers(next, id);
+      }
       if (Date.now() < stunUntilRef.current) return;
       carryIdRef.current = id;
       setCarryId(id);
@@ -1591,19 +1637,22 @@ export function Game({
     const list: Actor[] = Object.values(others).map((player) => {
       const remoteAction = remoteActions[player.id];
       const held = player.carrying ? placed.find((speaker) => speaker.id === player.carrying) : undefined;
+      const blocked = roomBlocks.blockedPeerIds.includes(player.id);
       return {
         id: player.id,
         x: player.x,
         y: player.y,
         name: player.name,
         label: player.place,
-        bubble: bubbles[player.id]?.text,
+        bubble: blocked ? undefined : bubbles[player.id]?.text,
         kind: player.character,
         custom: player.custom,
         facing: motion[player.id]?.facing,
         walking: motion[player.id]?.walking,
         muted: player.muted,
-        bonk: bonks[player.id],
+        grayscale: blocked,
+        grayscaleProp: blocked || (!!held && mutedSpeakerIds.has(held.id)),
+        bonk: blocked ? undefined : bonks[player.id],
         spawnedAt: spawns[player.id],
         carrying: remoteAction ? undefined : held ? lookOf(held.sound) : undefined,
         action: remoteAction,
@@ -1625,19 +1674,20 @@ export function Game({
       bonk: bonks.me,
       spawnedAt: spawns.me,
       carrying: action ? undefined : carried ? lookOf(carried.sound) : undefined,
+      grayscaleProp: !!carried && mutedSpeakerIds.has(carried.id),
       action,
     });
     return list;
-  }, [others, remoteActions, placed, motion, bubbles, bonks, spawns, me, myName, place, facing, walking, playing, staminaUi, settings.character, settings.customCharacter, carried, action, isLocalTest, testName, testPlace]);
+  }, [others, remoteActions, placed, motion, bubbles, bonks, spawns, me, myName, place, facing, walking, playing, staminaUi, settings.character, settings.customCharacter, carried, action, isLocalTest, testName, testPlace, roomBlocks, mutedSpeakerIds]);
 
   const liftable = useMemo(() => {
-    if (!canEdit || carryId || action) return null;
+    if (carryId || action) return null;
     return placed
-      .filter((speaker) => !heldIds.has(speaker.id))
+      .filter((speaker) => !heldIds.has(speaker.id) && canEditSpeaker(speaker))
       .map((speaker) => ({ speaker, gap: distance(speaker, me) }))
       .filter((item) => item.gap <= PICK_UP_TILES)
       .sort((a, b) => a.gap - b.gap)[0]?.speaker ?? null;
-  }, [canEdit, carryId, action, placed, heldIds, me]);
+  }, [canEditSpeaker, carryId, action, placed, heldIds, me]);
 
   /*
   const bonkable = useMemo(() => {
@@ -1688,7 +1738,13 @@ export function Game({
     });
   }
 
-  const heard = audibleCount(me, speakers);
+  const heard = audibleCount(me, audibleSpeakers);
+  const visibleChat = useMemo(
+    () => roomBlocks.blockedPeerIds.length
+      ? chatLog.filter((entry) => !roomBlocks.blockedPeerIds.includes(entry.senderId))
+      : chatLog,
+    [chatLog, roomBlocks],
+  );
   const showEditor = editing && !!carried && !action;
   const showChat = !showEditor && (isLocalTest || (online && link === "online"));
 
@@ -1769,7 +1825,7 @@ export function Game({
   }
 
   const statusTitle = isRoom && roomDetail
-    ? `${countryFlag(roomDetail.hostCountry.code)} ${roomDetail.name} · ${t("lobby.players", { count: Object.keys(others).length + 1, max: roomDetail.maxPlayers })}`
+    ? `${countryFlag(roomDetail.hostCountry.code)} ${roomTitle(roomDetail, t)} · ${t("lobby.players", { count: Object.keys(others).length + 1, max: roomDetail.maxPlayers })}`
     : t(online ? "status.public" : mode === "test" ? "status.test" : "status.mine") +
       ((online && link === "online") || isLocalTest ? " · " + t("status.people", { n: Object.keys(others).length + 1 }) : "");
 
@@ -1777,7 +1833,7 @@ export function Game({
     <View style={{ flex: 1, backgroundColor: colors.sky, flexDirection: "column" }}>
     <View style={{ flex: 1, flexDirection: wide ? "row" : "column" }}>
       <View style={{ flex: 1 }}>
-        <Scene me={me} actors={actors} speakers={speakers} carriedId={carryId} heldIds={heldIds} chatRipples={chatRipples} markers={markers} onInput={(input, run) => {
+        <Scene me={me} actors={actors} speakers={speakers} mutedSpeakerIds={mutedSpeakerIds} onInspectActor={isRoom ? inspectMember : undefined} carriedId={carryId} heldIds={heldIds} chatRipples={chatRipples} markers={markers} onInput={(input, run) => {
             joystick.current = input;
             joystickRun.current = run;
           }}
@@ -1788,7 +1844,7 @@ export function Game({
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: insets.top + 8, paddingHorizontal: 10, gap: 6 }}>
           <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
             <View pointerEvents="box-none" style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 6 }}>
-              {canEdit && link === "online" && (
+              {(canCreate || carried) && link === "online" && (
                 carried
                   ? <Btn small variant="danger" title={t("top.discard")} disabled={!!action} onPress={discard} testID="speaker-discard" />
                   : <Btn small variant="primary" title={t("top.create")} disabled={!!action || !!carryId} onPress={create} testID="speaker-create" />
@@ -1826,7 +1882,7 @@ export function Game({
 
         {showChat && (
           <View pointerEvents="box-none" style={{ position: "absolute", left: 10, right: wide ? 100 : 10, bottom: insets.bottom + 10, maxWidth: 520, gap: 6 }}>
-            <ChatLog entries={chatLog} />
+            <ChatLog entries={visibleChat} />
             <View style={{ flexDirection: "row", gap: 6 }}>
               {isLocalTest || entry?.canChat ? (
                 <>
@@ -1902,12 +1958,27 @@ export function Game({
             members={roomRoster}
             onUpdateSettings={(patch) => roomSocket.current?.updateSettings(patch)}
             onTransferHost={(peerId) => roomSocket.current?.transferHost(peerId)}
+            onSetSpeakerEditor={(peerId, allowed) => roomSocket.current?.setSpeakerEditor(peerId, allowed)}
+            onInspectMember={inspectMember}
             onKick={(peerId) => roomSocket.current?.kick(peerId)}
             onLeave={() => {
               setPanel(null);
               onExit();
             }}
             onClose={() => setPanel(null)}
+          />
+        </Modal>
+      )}
+      {selectedMember && (
+        <Modal onClose={() => setSelectedPeerId(null)}>
+          <PlayerInfo
+            member={selectedMember}
+            isHost={roomDetail?.hostPeerId === selectedMember.peerId}
+            signedIn={signedIn && !!ownerKey}
+            blocked={roomBlocks.blockedPeerIds.includes(selectedMember.peerId)}
+            blockedByMe={roomBlocks.blockedByMePeerIds.includes(selectedMember.peerId)}
+            onBlock={(blocked) => roomSocket.current?.setBlock(selectedMember.peerId, blocked)}
+            onClose={() => setSelectedPeerId(null)}
           />
         </Modal>
       )}

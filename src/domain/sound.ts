@@ -102,6 +102,8 @@ export function withSource(sound: SpeakerSound, source: SoundSource): SpeakerSou
 }
 
 export interface Speaker {
+  /** Room-scoped ownership provided by the server. */
+  ownerKey?: string;
   id: string;
   name: string;
   x: number;

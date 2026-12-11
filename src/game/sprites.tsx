@@ -1,6 +1,7 @@
 /** Vector artwork: ground tiles, characters, speakers and garden decorations. All drawn in code, no image files. */
 import React, { useEffect, useRef } from "react";
 import { Animated, Easing, Platform, View } from "react-native";
+import { GardenSvg } from "./GardenSvg";
 import Svg, { Circle, Defs, Ellipse, G, Path, Polygon, RadialGradient, Rect, Stop } from "react-native-svg";
 import { NOISE_COLORS, lookOf, loudnessOf, reachOf, waveShape, type NoiseColor, type SourceLook, type SpeakerSound, type Wave } from "../domain/sound";
 import { NATURE_TINT, NatureArt } from "./nature";
@@ -74,7 +75,7 @@ const SPEAKER_TINT = { brown: "#d9a877", pink: "#ffb3c6", white: "#f4f1ea" } as 
 export const SpeakerArt = React.memo(function SpeakerArt({ color, selected, shadow = true }: { color: keyof typeof SPEAKER_TINT; selected?: boolean; shadow?: boolean }) {
   const tint = SPEAKER_TINT[color];
   return (
-    <Svg width={SPEAKER_SIZE.width} height={SPEAKER_SIZE.height} viewBox="0 0 60 76" pointerEvents="none">
+    <GardenSvg width={SPEAKER_SIZE.width} height={SPEAKER_SIZE.height} viewBox="0 0 60 76" pointerEvents="none">
       {shadow && <Ellipse cx={30} cy={70} rx={20} ry={5} fill="rgba(74,64,56,0.18)" />}
       <Rect x={17} y={64} width={7} height={6} rx={3} fill="#4a4038" />
       <Rect x={36} y={64} width={7} height={6} rx={3} fill="#4a4038" />
@@ -87,7 +88,7 @@ export const SpeakerArt = React.memo(function SpeakerArt({ color, selected, shad
       <Path d="M27 50 q3 3 6 0" stroke="#4a4038" strokeWidth={1.6} fill="none" strokeLinecap="round" />
       <Ellipse cx={22.5} cy={49} rx={2.2} ry={1.4} fill="#ff9eb5" />
       <Ellipse cx={37.5} cy={49} rx={2.2} ry={1.4} fill="#ff9eb5" />
-    </Svg>
+    </GardenSvg>
   );
 });
 

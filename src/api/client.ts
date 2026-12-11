@@ -10,6 +10,7 @@ import {
   type PublicRoomSummary,
   type RoomEntryResponse,
   type SpeakerPresetList,
+  type SpeakerEditAccess,
   type Transport,
   type User,
 } from "./types";
@@ -195,7 +196,8 @@ export class HushClient {
     visibility: "public" | "private";
     maxPlayers: number;
     allowInteraction: boolean;
-    allowGuestEdit: boolean;
+    speakerEditAccess?: SpeakerEditAccess;
+    allowGuestEdit?: boolean;
     character: CharacterKind;
     customCharacter?: string;
     deviceId?: string;

@@ -193,6 +193,10 @@ An in app writing dialog that posts a public comment with the canonical product 
 - Code: `trackStick()`, `flickDirection()`, `FLICK_MS` in `src/domain/world.ts`; `onFlick` in `src/game/Scene.tsx`
 - Avoid: "swipe" (a swipe does not need the joystick)
 
+## Player Block
+- A signed-in participant's personal block. Either active direction applies grayscale, mute and tackle immunity in both views.
+- Code — `RoomBlocks`, `RoomSocket.setBlock()`, `PlayerInfo`.
+
 ## Default Room
 - Definition: The one room the server keeps open at all times, even empty. A normal mesh room without a host; signed-in members edit its speakers.
 - Code: `permanent` on `PublicRoomSummary`, `roomTitle()`, `canEditRoomSpeakers()` in `src/api/types.ts`; server `DEFAULT_ROOM_ID`

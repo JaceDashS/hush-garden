@@ -246,11 +246,13 @@ flowchart LR
 ## Default Room
 
 - Input: rooms from `GET /hush-garden/rooms` and `roomHello` / `roomUpdated`, with `permanent`.
-- Output: the default room shown under its translated name, and the speaker buttons for signed-in members.
+- Output — The default room appears under its translated name. Its first signed-in visitor is host and can change speaker access. Clients receive subsequent changes through `hostChanged` and `roomUpdated`.
 - Code: `src/api/types.ts` → `PublicRoomSummary.permanent`, `roomTitle()`, `canEditRoomSpeakers()`; `src/api/roomSocket.ts` → room parsing; `src/components/RoomLobby.tsx` (list row); `src/components/RoomPanel.tsx` (title); `src/screens/Game.tsx` → `canEdit`.
 - The server keeps the room (id `default`) in memory from start-up and never removes it; joining it is the ordinary `rooms/join` with that id, and the mesh, relay and messages are unchanged. `hostPeerId` is always null, so the host controls in `RoomPanel` never show.
 - Server contract: the jace-s platform repository, `docs/api/75-hush-garden-room-socket.md` → Default Room.
-- Scenario: A guest joins the default room → `canEditRoomSpeakers()` is false, so no speaker buttons; the guest signs in and re-enters → true.
+- Input — A guest enters the empty default room.
+- Steps — Another player joins with a signed-in account.
+- Result — The first arrival stays a guest and the signed-in arrival gets the host badge and speaker access settings.
 - All test cases: [Default Room Scenarios](../../testing/test-cases/app/10-garden.md#default-room-scenarios)
 
 ## Account Transport
@@ -448,3 +450,14 @@ flowchart LR
     D --> E["Vertical volume slider"]
     E --> F["Outside press folds capsule"]
 ```
+
+## Speaker Access And Player Blocks
+
+- Input — Room speaker access and approved peer IDs, a room-scoped speaker owner key, and per-viewer block state returned by the room socket.
+- Output — `SpeakerEditSetting` renders a three-option radio group. `Game` offers editing based on access or ownership, filters blocked owner keys from the audio engine's speaker list, and excludes blocked peers from chat and tackle processing. `Scene` opens `PlayerInfo` from a character and uses grayscale SVG rendering for blocked figures and speakers.
+- Code — `src/api/roomSocket.ts`, `src/api/types.ts`, `src/components/SpeakerEditSetting.tsx`, `src/components/RoomPanel.tsx`, `src/components/PlayerInfo.tsx`, `src/game/GardenSvg.tsx`, `src/game/Scene.tsx`, `src/screens/Game.tsx`.
+- Room settings use `setSpeakerEditor` to change individual grants. `setBlock` changes only the initiator's durable or room-scoped direction. The server sends both the effective block and a viewer's outgoing block so their release action stays accurate.
+- Input — A signed-in visitor taps a blocked character who also blocked them.
+- Steps — The visitor removes their own block from Character info.
+- Result — Grayscale, muted audio and tackle immunity continue. The visitor now sees the action to block the character again.
+- [Spec](../../specs/app/10-garden.md#speaker-editing-and-player-blocks) · [Architecture](../../architecture/10-overview.md#modules) · [Scenarios](../../testing/test-cases/app/10-garden.md#speaker-access-and-player-block-scenarios).

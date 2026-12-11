@@ -25,6 +25,23 @@ export interface SpeakerPresetList {
   limit: number;
 }
 
+export const SPEAKER_EDIT_ACCESS = ["host-and-approved", "signed-in", "everyone"] as const;
+export type SpeakerEditAccess = typeof SPEAKER_EDIT_ACCESS[number];
+export type SpeakerEditRoom = Pick<RoomDetail, "permanent" | "hostPeerId" | "allowGuestEdit" | "speakerEditAccess" | "speakerEditorPeerIds">;
+
+/** Reads the room setting, including summaries from older servers. */
+export function speakerEditAccess(room: Pick<PublicRoomSummary, "speakerEditAccess" | "permanent" | "allowGuestEdit">): SpeakerEditAccess {
+  return room.speakerEditAccess ?? (room.permanent ? "signed-in" : room.allowGuestEdit ? "everyone" : "host-and-approved");
+}
+
+export interface RoomBlocks {
+  blockedPeerIds: string[];
+  blockedByMePeerIds: string[];
+  blockedOwnerKeys: string[];
+}
+
+export const EMPTY_ROOM_BLOCKS: RoomBlocks = { blockedPeerIds: [], blockedByMePeerIds: [], blockedOwnerKeys: [] };
+
 export interface PublicRoomSummary {
   id: string;
   name: string;
@@ -34,10 +51,10 @@ export interface PublicRoomSummary {
   maxPlayers: number;
   allowInteraction: boolean;
   allowGuestEdit: boolean;
+  speakerEditAccess?: SpeakerEditAccess;
   createdAt: number;
   /**
-   * The default room: it is always listed and kept when empty, has no host, and every signed-in member may edit
-   * speakers. Missing (older servers) means false.
+   * The default room is always listed and kept when empty. Missing means false.
    */
   permanent?: boolean;
 }
@@ -47,16 +64,18 @@ export function roomTitle(room: Pick<PublicRoomSummary, "name" | "permanent">, t
   return room.permanent ? t("room.default") : room.name;
 }
 
-/** Whether this member may hold and edit speakers in the room. */
-export function canEditRoomSpeakers(room: Pick<RoomDetail, "permanent" | "hostPeerId" | "allowGuestEdit">, myPeerId: string, signedIn: boolean): boolean {
-  if (room.permanent) return signedIn;
-  return room.hostPeerId === myPeerId || room.allowGuestEdit;
+/** Whether this member may edit speakers owned by someone else. */
+export function canEditRoomSpeakers(room: SpeakerEditRoom, myPeerId: string, signedIn: boolean): boolean {
+  const access = speakerEditAccess(room);
+  return room.hostPeerId === myPeerId || access === "everyone" || (access === "signed-in" && signedIn)
+    || (access === "host-and-approved" && room.speakerEditorPeerIds?.includes(myPeerId) === true);
 }
 
 export interface RoomDetail extends PublicRoomSummary {
   code: string;
   visibility: "public" | "private";
   hostPeerId: string | null;
+  speakerEditorPeerIds?: string[];
 }
 
 export interface RoomMember {
@@ -152,14 +171,15 @@ export type ServerMessage =
 
 /** Messages exchanged over the P2P room signaling WebSocket. */
 export type RoomServerMessage =
-  | { t: "roomHello"; peerId: string; room: RoomDetail; members: RoomMember[]; speakers: Speaker[] }
+  | { t: "roomHello"; peerId: string; room: RoomDetail; members: RoomMember[]; speakers: Speaker[]; ownerKey?: string; blocks: RoomBlocks }
+  | { t: "blocksUpdated"; blocks: RoomBlocks }
   | { t: "peerJoined"; member: RoomMember }
   | { t: "peerLeft"; peerId: string; reason: "left" | "kicked" | "replaced" }
   | { t: "signal"; from: string; description?: unknown; candidate?: unknown }
   /** A peer game message the server forwarded because the direct link to that peer is not open. */
   | { t: "relay"; from: string; data: unknown }
   | { t: "roomUpdated"; room: RoomDetail }
-  | { t: "hostChanged"; hostPeerId: string; hostCountry: CountryInfo }
+  | { t: "hostChanged"; hostPeerId: string | null; hostCountry: CountryInfo }
   | { t: "peerRenamed"; peerId: string; name: string }
   | { t: "peerLook"; peerId: string; character: CharacterKind; custom?: string | null }
   | { t: "peerMuted"; peerId: string; muted: boolean }

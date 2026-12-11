@@ -189,7 +189,8 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 
 - The room list always starts with one default room (Default Garden / 기본 정원), marked "Always open", even when nobody is in it. It is a room like the others: players connect to each other directly or through the server as in [Room Connections](#room-connections).
 - It stays when the last player leaves, with its speakers where they were. A server restart or update brings it back with the starting speakers.
-- It has no host: nobody changes its settings or removes players. Tackling is allowed. Every signed-in player may lift and edit its speakers; guests walk, listen and watch.
+- The first signed-in participant becomes host. When they leave, the earliest remaining signed-in participant succeeds them. Guests can enter an unhosted room, and the next signed-in participant becomes its host.
+- The default room's host can configure speaker access. The default is All signed-in players. Capacity and tackling stay fixed, and the room retains its speakers when empty.
 - Design: [Default Room Design](../../design/app/10-garden.md#default-room)
 - Example: Input two players move a speaker in the default room and both leave. Steps: later a third player opens the room list and joins it. Result: the default room is listed first with 0 players, and the moved speaker is where they left it.
 
@@ -233,3 +234,14 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - Below 820 px, hide the centre garden status pill to leave room for speaker creation and the sound and settings buttons.
 - Scenario: Input: 390 px viewport with speaker creation available. Steps: enter the garden, press the sound button, adjust the vertical slider, then press outside. Result: the centre pill is absent; the same button container smoothly extends downward and folds back after the outside press.
 - Design: [Compact Top Bar Scenario](../../design/app/10-garden.md#compact-top-bar-scenario).
+
+## Speaker Editing And Player Blocks
+
+Under Editing other players' speakers, the host can choose Host and approved players, All signed-in players or Everyone. In the restricted mode the host grants or revokes permission from the participant list. Signed-in participants can create, move, tune and delete their own speakers in every mode. The host has edit permission for every speaker.
+
+Tapping another character opens Character info with that character's name, region and participant type. A signed-in player can block any other participant. Both views show the other character and their speakers in grayscale, silence those speakers and incoming chat, and stop tackles between them. Each player can remove only their own block. Account blocks carry across rooms and sign-ins, and guest blocks stay within the room.
+
+- Input — Two players have each blocked the other.
+- Steps — One player opens Character info and selects Remove my block.
+- Result — The other player's block keeps both views in grayscale and muted.
+- [Design](../../design/app/10-garden.md#speaker-access-and-player-blocks).

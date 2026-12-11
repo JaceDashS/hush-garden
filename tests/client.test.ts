@@ -565,7 +565,7 @@ test("a preset is renamed and overwritten by its id, and a rename cannot copy an
   assert.equal(presetNameTaken(overwritten, "Night", "b"), false);
 });
 
-test("the default room is parsed, named and edited by signed-in members only", () => {
+test("default room parsing and speaker access", () => {
   const hello = parseRoomServerMessage(JSON.stringify({
     t: "roomHello",
     peerId: "p1",
@@ -577,6 +577,13 @@ test("the default room is parsed, named and edited by signed-in members only", (
   const room = hello.room;
   assert.equal(room.permanent, true);
   assert.equal(roomTitle(room, (key) => translate("ko", key)), "기본 정원");
+  const restricted = { ...room, hostPeerId: "host", speakerEditAccess: "host-and-approved" as const, speakerEditorPeerIds: ["approved"] };
+  assert.equal(canEditRoomSpeakers(restricted, "host", true), true);
+  assert.equal(canEditRoomSpeakers(restricted, "approved", false), true);
+  assert.equal(canEditRoomSpeakers(restricted, "account", true), false);
+  assert.equal(canEditRoomSpeakers({ ...restricted, speakerEditAccess: "signed-in" }, "account", true), true);
+  assert.equal(canEditRoomSpeakers({ ...restricted, speakerEditAccess: "signed-in" }, "approved", false), false);
+  assert.equal(canEditRoomSpeakers({ ...restricted, speakerEditAccess: "everyone" }, "guest", false), true);
   assert.equal(canEditRoomSpeakers(room, "p1", true), true);
   assert.equal(canEditRoomSpeakers(room, "p1", false), false);
   // A created room keeps the host rule.
@@ -584,6 +591,18 @@ test("the default room is parsed, named and edited by signed-in members only", (
   assert.equal(roomTitle(created, (key) => translate("ko", key)), "Hush Garden");
   assert.equal(canEditRoomSpeakers(created, "p2", true), false);
   assert.equal(canEditRoomSpeakers(created, "p1", false), true);
+});
+
+test("room socket preserves speaker ownership and personalized block state", () => {
+  const blocks = { blockedPeerIds: ["p2"], blockedByMePeerIds: [], blockedOwnerKeys: ["owner-p2"] };
+  assert.deepEqual(parseRoomServerMessage(JSON.stringify({ t: "blocksUpdated", blocks })), { t: "blocksUpdated", blocks });
+  const speakers = parseRoomServerMessage(JSON.stringify({
+    t: "speakers",
+    speakers: [{ id: "s1", name: "Speaker", x: 10, y: 10, ownerKey: "owner-p2", sound: {} }],
+  }));
+  assert.ok(speakers?.t === "speakers");
+  assert.equal(speakers.speakers[0].ownerKey, "owner-p2");
+  assert.equal(parseRoomServerMessage(JSON.stringify({ t: "hostChanged", hostPeerId: null, hostCountry: {} }))?.t, "hostChanged");
 });
 
 test("room signaling and mesh messages parse defensively", () => {

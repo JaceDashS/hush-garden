@@ -3,7 +3,31 @@ import { normalizeSpeakers } from "../domain/garden";
 import { isCharacterId } from "../domain/imageCharacters";
 import type { Speaker } from "../domain/sound";
 import type { Point } from "../domain/world";
-import type { CountryInfo, RoomDetail, RoomMember, RoomServerMessage } from "./types";
+import { SPEAKER_EDIT_ACCESS, type CountryInfo, type RoomBlocks, type RoomDetail, type RoomMember, type RoomServerMessage, type SpeakerEditAccess } from "./types";
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+function toBlocks(value: unknown): RoomBlocks {
+  const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  return {
+    blockedPeerIds: stringList(v.blockedPeerIds),
+    blockedByMePeerIds: stringList(v.blockedByMePeerIds),
+    blockedOwnerKeys: stringList(v.blockedOwnerKeys),
+  };
+}
+
+function toRoomSpeakers(value: unknown): Speaker[] {
+  const owners = new Map<string, string>();
+  for (const item of Array.isArray(value) ? value : []) {
+    if (typeof item?.id === "string" && typeof item?.ownerKey === "string") owners.set(item.id, item.ownerKey);
+  }
+  return normalizeSpeakers(value).map((speaker) => {
+    const ownerKey = owners.get(speaker.id);
+    return ownerKey ? { ...speaker, ownerKey } : speaker;
+  });
+}
 
 export const REPLACED_CODE = 4001;
 export const KICKED_CODE = 4002;
@@ -37,6 +61,8 @@ function toRoomDetail(raw: unknown): RoomDetail | null {
     maxPlayers: typeof v.maxPlayers === "number" ? v.maxPlayers : 8,
     allowInteraction: v.allowInteraction !== false,
     allowGuestEdit: v.allowGuestEdit === true,
+    speakerEditAccess: SPEAKER_EDIT_ACCESS.find((mode) => mode === v.speakerEditAccess),
+    speakerEditorPeerIds: stringList(v.speakerEditorPeerIds),
     createdAt: typeof v.createdAt === "number" ? v.createdAt : 0,
     permanent: v.permanent === true,
   };
@@ -74,9 +100,13 @@ export function parseRoomServerMessage(text: string): RoomServerMessage | null {
         peerId: m.peerId,
         room,
         members: m.members.map(toRoomMember).filter((item): item is RoomMember => item !== null),
-        speakers: normalizeSpeakers(m.speakers),
+        speakers: toRoomSpeakers(m.speakers),
+        ownerKey: typeof m.ownerKey === "string" ? m.ownerKey : undefined,
+        blocks: toBlocks(m.blocks),
       };
     }
+    case "blocksUpdated":
+      return { t: "blocksUpdated", blocks: toBlocks(m.blocks) };
     case "peerJoined": {
       const member = toRoomMember(m.member);
       return member ? { t: "peerJoined", member } : null;
@@ -104,7 +134,7 @@ export function parseRoomServerMessage(text: string): RoomServerMessage | null {
       return room ? { t: "roomUpdated", room } : null;
     }
     case "hostChanged":
-      if (typeof m.hostPeerId !== "string") return null;
+      if (typeof m.hostPeerId !== "string" && m.hostPeerId !== null) return null;
       return { t: "hostChanged", hostPeerId: m.hostPeerId, hostCountry: toCountry(m.hostCountry) };
     case "peerRenamed":
       return typeof m.peerId === "string" && typeof m.name === "string" ? { t: "peerRenamed", peerId: m.peerId, name: m.name } : null;
@@ -129,7 +159,7 @@ export function parseRoomServerMessage(text: string): RoomServerMessage | null {
         ...(m.facing === 1 || m.facing === -1 ? { facing: m.facing } : {}),
       };
     case "speakers":
-      return { t: "speakers", speakers: normalizeSpeakers(m.speakers) };
+      return { t: "speakers", speakers: toRoomSpeakers(m.speakers) };
     case "error":
       return typeof m.error === "string" ? { t: "error", error: m.error } : null;
     default:
@@ -177,8 +207,16 @@ export class RoomSocket {
     this.sendJson({ t: "relay", to, data });
   }
 
-  updateSettings(patch: { maxPlayers?: number; allowInteraction?: boolean; allowGuestEdit?: boolean }): void {
+  updateSettings(patch: { maxPlayers?: number; allowInteraction?: boolean; speakerEditAccess?: SpeakerEditAccess }): void {
     this.sendJson({ t: "updateSettings", ...patch });
+  }
+
+  setSpeakerEditor(peerId: string, allowed: boolean): void {
+    this.sendJson({ t: "setSpeakerEditor", peerId, allowed });
+  }
+
+  setBlock(peerId: string, blocked: boolean): void {
+    this.sendJson({ t: "setBlock", peerId, blocked });
   }
 
   kick(peerId: string): void {

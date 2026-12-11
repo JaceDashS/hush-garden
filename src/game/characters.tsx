@@ -1,6 +1,7 @@
 /** The ten characters, drawn in code. Every character is built from the same parts so one pose moves them all. */
 import React, { useEffect, useState } from "react";
 import { View } from "react-native";
+import { GardenSvg } from "./GardenSvg";
 import Svg, { Circle, Ellipse, G, Path, Polygon } from "react-native-svg";
 import type { Stance } from "../domain/actions";
 import { CHARACTER_COLORS, WALK_FRAME_MS, nextWalkFrame, poseFor, type CharacterKind, type Pose } from "../domain/characters";
@@ -198,7 +199,7 @@ export const CharacterArt = React.memo(function CharacterArt({ kind, pose, facin
   const look = LOOKS[kind];
   const limb = kind === "panda" ? INK : look.body;
   return (
-    <Svg width={CHARACTER_SIZE.width} height={CHARACTER_SIZE.height} viewBox="0 0 56 64" pointerEvents="none" style={{ overflow: "visible" }}>
+    <GardenSvg width={CHARACTER_SIZE.width} height={CHARACTER_SIZE.height} viewBox="0 0 56 64" pointerEvents="none" style={{ overflow: "visible" }}>
       {shadow && <Ellipse cx={28} cy={59} rx={17 - Math.abs(pose.bob)} ry={4.5} fill="rgba(74,64,56,0.18)" />}
       <G transform={facing === -1 ? "translate(56 0) scale(-1 1)" : undefined}>
         <Ellipse cx={22 + pose.leftFoot.x} cy={56 + pose.leftFoot.y} rx={6} ry={4} fill={limb} stroke={INK} strokeWidth={2} />
@@ -224,7 +225,7 @@ export const CharacterArt = React.memo(function CharacterArt({ kind, pose, facin
           )}
         </G>
       </G>
-    </Svg>
+    </GardenSvg>
   );
 });
 

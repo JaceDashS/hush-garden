@@ -1,6 +1,6 @@
 /** The quarter-view garden: ground, sound shadows, trees, speakers and characters, with the camera following the player. */
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, Platform, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { Animated, Easing, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 import { CARRY, NEUTRAL, actionAt, actionDuration, actionKindOf, type ActionMoment, type ActionName, type GroundSpot } from "../domain/actions";
 import type { CharacterKind } from "../domain/characters";
@@ -15,6 +15,7 @@ import { NO_TOUCH_SCROLL, T, colors } from "../ui";
 import { CHARACTER_FEET, CHARACTER_SIZE, Character } from "./characters";
 import { ImageCharacter, SheetLoading, useSheet } from "./imageCharacter";
 import { FxView, PropView } from "./props";
+import { GrayscaleContext } from "./GardenSvg";
 import { GROUND_OFFSET_X, Ground, SPEAKER_SIZE, SoundShadow, SourceArt, TREES, TREE_SIZE, Tree, shadowSize } from "./sprites";
 
 export interface Actor {
@@ -37,6 +38,8 @@ export interface Actor {
   facing?: 1 | -1;
   walking?: boolean;
   muted?: boolean;
+  grayscale?: boolean;
+  grayscaleProp?: boolean;
   stamina?: { value: number; exhausted: boolean };
   bonk?: { role: ImpactRole; startedAt: number };
   /** When the character spawned; it drifts down under a parachute for a short while after. */
@@ -318,7 +321,11 @@ function ActorBody({ actor, moment, progress, sheet, bonkProgress, bonkStunProgr
     return (
       <View style={[{ width: CHARACTER_SIZE.width, height: CHARACTER_SIZE.height }, hitTransform]}>
         {actor.custom ? <ImageCharacter id={actor.custom} sheet={sheet} facing={facing} walking={actor.walking} carrying={!!actor.carrying} muted={actor.muted} /> : <Character kind={actor.kind} facing={facing} walking={actor.walking} carrying={!!actor.carrying} muted={actor.muted} />}
-        {!!actor.carrying && <PropView prop={CARRY} form="speaker" look={actor.carrying} facing={facing} origin={CHARACTER_FEET} />}
+        {!!actor.carrying && (
+          <GrayscaleContext.Provider value={!!actor.grayscaleProp}>
+            <PropView prop={CARRY} form="speaker" look={actor.carrying} facing={facing} origin={CHARACTER_FEET} />
+          </GrayscaleContext.Provider>
+        )}
         {actor.bonk?.role === "swing" && bonkProgress !== null && <ToyHammerArt progress={bonkProgress} facing={facing} />}
         {actor.bonk?.role === "hit" && bonkStunProgress !== null && <BonkHitStars progress={bonkStunProgress} />}
       </View>
@@ -331,7 +338,9 @@ function ActorBody({ actor, moment, progress, sheet, bonkProgress, bonkStunProgr
       ) : (
         <Character kind={actor.kind} facing={facing} turn={moment.turn} walking={moment.walk} carrying={moment.arms === "up"} muted={actor.muted} stance={moment.stance ?? NEUTRAL} />
       )}
-      <PropView prop={moment.prop} form={moment.form} look={action!.look} facing={facing} origin={CHARACTER_FEET} />
+      <GrayscaleContext.Provider value={!!actor.grayscaleProp}>
+        <PropView prop={moment.prop} form={moment.form} look={action!.look} facing={facing} origin={CHARACTER_FEET} />
+      </GrayscaleContext.Provider>
       {moment.effects.map((effect, index) => (
         <FxView key={effect.kind + index + effect.x} kind={effect.kind} x={effect.x} y={effect.y} progress={effect.progress} facing={facing} origin={CHARACTER_FEET} />
       ))}
@@ -351,7 +360,7 @@ function LandingShadow({ height }: { height: number }) {
 }
 
 /** While an action plays, a timer redraws the character frame by frame. */
-function ActorView({ actor }: { actor: Actor }) {
+function ActorView({ actor, onInspect }: { actor: Actor; onInspect?: (peerId: string) => void }) {
   const [now, setNow] = useState(() => Date.now());
   const action = actor.action;
   const bonk = actor.bonk;
@@ -377,8 +386,8 @@ function ActorView({ actor }: { actor: Actor }) {
   const lifting = action && (action.name === "lift" || action.name === "putDown") && moment;
   const headroom = lifting ? CARRY_HEIGHT * Math.max(0, Math.min(1, moment.prop.y / CARRY.y)) : actor.carrying || action ? CARRY_HEIGHT : 0;
   return (
-    <View pointerEvents="none" style={{ position: "absolute", left: at.left - 90, top: at.top - CHARACTER_SIZE.height - 44 - LABEL_HEIGHT - headroom, width: 180, alignItems: "center", zIndex: depth(actor) }}>
-      <View style={{ height: 40, justifyContent: "flex-end", alignItems: "center" }}>
+    <View pointerEvents={onInspect ? "box-none" : "none"} style={{ position: "absolute", left: at.left - 90, top: at.top - CHARACTER_SIZE.height - 44 - LABEL_HEIGHT - headroom, width: 180, alignItems: "center", zIndex: depth(actor) }}>
+      <View pointerEvents="none" style={{ height: 40, justifyContent: "flex-end", alignItems: "center" }}>
         {!!actor.custom && !sheet.ready && !actor.bubble && <SheetLoading />}
         {!!actor.bubble && (
           <View style={{ maxWidth: 180, backgroundColor: colors.white, borderRadius: 12, borderWidth: 2, borderColor: colors.ink, paddingHorizontal: 8, paddingVertical: 2 }}>
@@ -386,14 +395,25 @@ function ActorView({ actor }: { actor: Actor }) {
           </View>
         )}
       </View>
-      <View style={{ opacity: drop ? 1 - drop.opacity : 1, height: LABEL_HEIGHT, marginBottom: 2 + headroom, backgroundColor: "rgba(255,250,242,0.88)", borderRadius: 10, paddingHorizontal: 8, justifyContent: "center", alignItems: "center" }}>
+      <View pointerEvents="none" style={{ opacity: drop ? 1 - drop.opacity : 1, height: LABEL_HEIGHT, marginBottom: 2 + headroom, backgroundColor: actor.grayscale ? "#ebebeb" : "rgba(255,250,242,0.88)", borderRadius: 10, paddingHorizontal: 8, justifyContent: "center", alignItems: "center" }}>
         <T size={11.5} weight="800" lines={1}>{actor.name}</T>
         <T size={9.5} weight="600" tone="muted" lines={1}>{actor.label}</T>
       </View>
       {falling && <LandingShadow height={drop.height} />}
       <View style={drop ? { transformOrigin: `${CHARACTER_SIZE.width / 2}px ${CANOPY_BOX.top + 30}px`, transform: [{ translateY: -drop.height }, { rotate: `${drop.sway}deg` }] } : undefined}>
         {!!drop && <ParachuteArt canopy={drop.canopy} opacity={drop.opacity} />}
-        <ActorBody actor={actor} moment={moment} progress={progress} sheet={sheet} bonkProgress={bonkProgress} bonkStunProgress={bonkStunProgress} />
+        <GrayscaleContext.Provider value={!!actor.grayscale}>
+          <ActorBody actor={actor} moment={moment} progress={progress} sheet={sheet} bonkProgress={bonkProgress} bonkStunProgress={bonkStunProgress} />
+        </GrayscaleContext.Provider>
+        {onInspect && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={actor.name}
+            testID={`inspect-actor-${actor.id}`}
+            style={StyleSheet.absoluteFill}
+            onPress={() => onInspect(actor.id)}
+          />
+        )}
       </View>
       {!!actor.stamina && !falling && <StaminaBar value={actor.stamina.value} exhausted={actor.stamina.exhausted} />}
     </View>
@@ -408,6 +428,9 @@ const ActorMemo = React.memo(ActorView, (a, b) =>
   a.actor.facing === b.actor.facing &&
   a.actor.walking === b.actor.walking &&
   a.actor.muted === b.actor.muted &&
+  a.actor.grayscale === b.actor.grayscale &&
+  a.actor.grayscaleProp === b.actor.grayscaleProp &&
+  a.onInspect === b.onInspect &&
   a.actor.stamina?.value === b.actor.stamina?.value &&
   a.actor.stamina?.exhausted === b.actor.stamina?.exhausted &&
   a.actor.bonk === b.actor.bonk &&
@@ -425,7 +448,7 @@ const ActorMemo = React.memo(ActorView, (a, b) =>
  * `carriedId` is the speaker a character holds: it is drawn in that character's hands, not on the ground, while
  * its sound shadow follows the position it has in `speakers`. `markers` are pressable things placed in the garden.
  */
-export function Scene({ me, actors, speakers, carriedId, heldIds, chatRipples, markers, onInput, canFlick, onFlick }: { me: Point; actors: readonly Actor[]; speakers: readonly Speaker[]; carriedId?: string | null; heldIds?: ReadonlySet<string>; chatRipples?: readonly ChatRipple[]; markers?: readonly Marker[]; onInput: (input: Point, run: boolean) => void; canFlick: (now: number) => boolean; onFlick: (direction: Point) => void }) {
+export function Scene({ me, actors, speakers, mutedSpeakerIds, onInspectActor, carriedId, heldIds, chatRipples, markers, onInput, canFlick, onFlick }: { me: Point; actors: readonly Actor[]; speakers: readonly Speaker[]; mutedSpeakerIds?: ReadonlySet<string>; onInspectActor?: (peerId: string) => void; carriedId?: string | null; heldIds?: ReadonlySet<string>; chatRipples?: readonly ChatRipple[]; markers?: readonly Marker[]; onInput: (input: Point, run: boolean) => void; canFlick: (now: number) => boolean; onFlick: (direction: Point) => void }) {
   const t = useT();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const targetZoom = useRef(1);
@@ -589,6 +612,7 @@ export function Scene({ me, actors, speakers, carriedId, heldIds, chatRipples, m
       <View pointerEvents="box-none" style={{ position: "absolute", left: 0, top: 0, transform: [{ translateX: -camera.left }, { translateY: -camera.top }] }}>
         <Ground />
         {speakers.map((speaker) => {
+          if (mutedSpeakerIds?.has(speaker.id)) return null;
           const at = place(speaker);
           const shade = shadowSize(speaker.sound);
           return (
@@ -613,14 +637,16 @@ export function Scene({ me, actors, speakers, carriedId, heldIds, chatRipples, m
           const at = place(speaker);
           return (
             <View key={speaker.id} pointerEvents="none" style={{ position: "absolute", left: at.left - 70, top: at.top - SPEAKER_SIZE.height - 14, width: 140, alignItems: "center", zIndex: depth(speaker) }}>
-              <View style={{ height: 18, backgroundColor: "rgba(255,250,242,0.88)", borderRadius: 9, paddingHorizontal: 7, justifyContent: "center" }}>
+              <View style={{ height: 18, backgroundColor: mutedSpeakerIds?.has(speaker.id) ? "#ebebeb" : "rgba(255,250,242,0.88)", borderRadius: 9, paddingHorizontal: 7, justifyContent: "center" }}>
                 <T size={10.5} weight="700" tone="muted" lines={1}>{speaker.name || defaultSpeakerName(speaker.sound, t)}</T>
               </View>
-              <SourceArt look={lookOf(speaker.sound)} />
+              <GrayscaleContext.Provider value={mutedSpeakerIds?.has(speaker.id) ?? false}>
+                <SourceArt look={lookOf(speaker.sound)} />
+              </GrayscaleContext.Provider>
             </View>
           );
         })}
-        {actors.map((actor) => <ActorMemo key={actor.id} actor={actor} />)}
+        {actors.map((actor) => <ActorMemo key={actor.id} actor={actor} onInspect={actor.id === "me" ? undefined : onInspectActor} />)}
         {(markers ?? []).map((marker) => {
           const at = place(marker);
           return (

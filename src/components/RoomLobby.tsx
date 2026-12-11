@@ -4,7 +4,7 @@ import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { HushClient } from "../api/client";
 import { isWebRtcSupported } from "../api/meshPeer";
-import { ApiError, roomTitle, type PublicRoomSummary, type RoomEntryResponse, type User } from "../api/types";
+import { ApiError, roomTitle, speakerEditAccess, type PublicRoomSummary, type RoomEntryResponse, type SpeakerEditAccess, type User } from "../api/types";
 import { getDeviceId } from "../deviceId";
 import { randomRoomNamePlaceholder, type TextKey } from "../domain/text";
 import { useT } from "../i18n";
@@ -14,6 +14,7 @@ import type { Settings } from "../settings";
 import { showMessage } from "../toasts";
 import { Btn, Card, Check, Chips, Input, Modal, T, colors } from "../ui";
 import { ConsentCard, LoginCard } from "./Panels";
+import { SpeakerEditSetting } from "./SpeakerEditSetting";
 
 export function countryFlag(code: string): string {
   const upper = code.trim().toUpperCase();
@@ -66,7 +67,7 @@ export function RoomLobby({
   const [visibility, setVisibility] = useState<"public" | "private">("public");
   const [maxPlayers, setMaxPlayers] = useState(8);
   const [allowInteraction, setAllowInteraction] = useState(true);
-  const [allowGuestEdit, setAllowGuestEdit] = useState(false);
+  const [editAccess, setEditAccess] = useState<SpeakerEditAccess>("host-and-approved");
 
   const webrtcOk = isWebRtcSupported();
 
@@ -139,7 +140,7 @@ export function RoomLobby({
         visibility,
         maxPlayers,
         allowInteraction,
-        allowGuestEdit,
+        speakerEditAccess: editAccess,
         character: settings.character,
         customCharacter: settings.customCharacter || undefined,
         deviceId,
@@ -252,7 +253,7 @@ export function RoomLobby({
                           : `${countryFlag(room.hostCountry.code)} ${room.hostCountry.code} · ${room.hostName} · ${t("lobby.players", { count: room.playerCount, max: room.maxPlayers })}`}
                       </T>
                       <T size={11.5} tone="muted" lines={1}>
-                        {`${t(room.allowInteraction ? "lobby.interactionOn" : "lobby.interactionOff")} · ${t(room.permanent ? "lobby.signedInEdit" : room.allowGuestEdit ? "lobby.guestEditOn" : "lobby.guestEditOff")}`}
+                        {`${t(room.allowInteraction ? "lobby.interactionOn" : "lobby.interactionOff")} · ${t(`room.speakerEdit.${speakerEditAccess(room)}`)}`}
                       </T>
                     </View>
                     <Btn
@@ -311,12 +312,7 @@ export function RoomLobby({
                   onChange={setAllowInteraction}
                   testID="create-room-interaction"
                 />
-                <Check
-                  label={t("lobby.allowGuestEdit")}
-                  value={allowGuestEdit}
-                  onChange={setAllowGuestEdit}
-                  testID="create-room-guest-edit"
-                />
+                <SpeakerEditSetting value={editAccess} onChange={setEditAccess} />
                 <Btn
                   variant="primary"
                   title={busy ? t("lobby.creating") : t("lobby.create")}
