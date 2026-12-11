@@ -358,6 +358,7 @@ stateDiagram-v2
 - Input: the presets in `Settings.speakerPresets` and the sound being edited.
 - Output: the new preset list, from the server for a signed-in account or stored in the device settings otherwise.
 - Code: `src/components/SpeakerEditor.tsx` → `PresetRow`, `renamePreset()`, `runPresetChange()`; `src/domain/speakerPresets.ts` → `upsertSpeakerPreset()`, `presetNameTaken()`, `removeSpeakerPreset()`, `MAX_SPEAKER_PRESETS`; `src/App.tsx` → `handleSaveSpeakerPreset(name, sound, presetId?)`, `handleDeleteSpeakerPreset()`; `src/api/client.ts` → `saveSpeakerPreset()`, `deleteSpeakerPreset()`.
+- Load sends the preset name and normalized sound through the editor's existing `onChange` callback. The held speaker keeps its ID, position and ownership.
 - Save and rename both send the preset's id with its name and sound. The server and `upsertSpeakerPreset()` replace the preset with that id first and fall back to the exact name only when no id is given or found, so renaming never touches another preset. The editor checks `presetNameTaken()` before a rename because the server does not keep names unique.
 - One change runs at a time (`savingPreset`); each shows a short toast, and a failed request shows the request failure toast.
 - Server contract: the jace-s platform repository, `services/api/src/routes/hushGarden.ts` → `POST /hush-garden/presets/save {id?, name, sound}` (no API reference document yet).

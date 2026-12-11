@@ -348,7 +348,7 @@ export function SpeakerEditor({
                     key={preset.id}
                     preset={preset}
                     busy={savingPreset}
-                    onApply={() => onChange({ ...speaker, sound: normalizeSound(preset.sound) })}
+                    onApply={() => onChange({ ...speaker, name: preset.name, sound: normalizeSound(preset.sound) })}
                     onOverwrite={onSavePreset ? () => void runPresetChange(() => onSavePreset(preset.name, sound, preset.id), "speakerPreset.overwritten") : undefined}
                     onRename={onSavePreset ? (name) => renamePreset(preset, name) : undefined}
                     onDelete={onDeletePreset ? () => void runPresetChange(() => onDeletePreset(preset.id), "speakerPreset.deleted") : undefined}

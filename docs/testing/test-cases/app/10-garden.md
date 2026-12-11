@@ -223,6 +223,13 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 
 - Design: [Speaker Presets](../../../design/app/10-garden.md#speaker-presets)
 
+### Load A Named Preset
+
+- Input — A held speaker named Morning and a saved speaker preset named Rain with a different sound.
+- Steps — Open the Presets tab, load Rain, then put down the speaker.
+- Result — The speaker editor and the label above the placed speaker show Rain. Its sound matches the preset.
+- Browser verification — Load changed the editor name to the saved preset, restored the preset noise setting and showed the same name after Put down.
+
 ### Overwrite A Preset With The Current Sound
 - Input: presets "Rain" (synth) and "Fire"; the held speaker plays a campfire.
 - Steps: Press Save on "Rain".
