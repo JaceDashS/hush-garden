@@ -56,6 +56,7 @@ import { API_ORIGIN, TEST_GARDEN } from "../config";
 import { actionDuration, actionKindOf, liftTravel, type ActionName, type GroundSpot } from "../domain/actions";
 import { PICK_UP_TILES, resolveChatColor } from "../domain/characters";
 import { BUBBLE_MS, CHAT_MAX_LENGTH, CHAT_RANGE, appendChatEntry, cleanMessage, cueFor, inChatRange, type ChatEntry } from "../domain/chat";
+import { MAX_CHAIRS, type Chair } from "../domain/chairs";
 import { addSpeaker, applyPreset, deletePreset, moveSpeaker, removeSpeaker, resetGarden, savePreset, updateSpeaker, type MyGarden } from "../domain/garden";
 import { MAX_SPEAKERS, audibleCount, defaultSound, lookOf, type SourceLook, type Speaker, type SpeakerSound } from "../domain/sound";
 import { MAX_STAMINA, RUN_SPEED, initialStaminaState, spendTackleStamina, stepStamina, type StaminaState } from "../domain/stamina";
@@ -69,9 +70,10 @@ import { useT } from "../i18n";
 import { requestCoordinates } from "../location";
 import { isBrowserNotificationSupported, sendNearbyChatNotification } from "../notifications";
 import type { Settings } from "../settings";
-import { Btn, GearIcon, IconBtn, Input, Modal, T, colors } from "../ui";
+import { Btn, Card, GearIcon, IconBtn, Input, Modal, T, colors } from "../ui";
 
-type Panel = null | "settings" | "presets" | "login" | "room";
+type Panel = null | "settings" | "presets" | "login" | "room" | "build";
+const NO_CHAIRS: readonly Chair[] = [];
 type Link = "consent" | "entering" | "online" | "lost" | "replaced" | "adminClosed";
 
 const SAVE_DELAY_MS = 350;
@@ -189,6 +191,7 @@ export function Game({
   const pendingInitialRoom = useRef<RoomEntryResponse | null>(initialRoom);
 
   const [publicSpeakers, setPublicSpeakers] = useState<Speaker[]>([]);
+  const [roomChairs, setRoomChairs] = useState<Chair[] | undefined>();
   const [others, setOthers] = useState<Record<string, RemotePlayer>>({});
   const [motion, setMotion] = useState<Record<string, { facing: 1 | -1; walking: boolean }>>({});
   const [remoteActions, setRemoteActions] = useState<Record<string, Actor["action"]>>({});
@@ -256,6 +259,7 @@ export function Game({
   staminaUiRef.current = staminaUi;
 
   const placed = online ? publicSpeakers : garden.speakers;
+  const chairs = (isRoom ? roomChairs : garden.chairs) ?? NO_CHAIRS;
   const carriedAt = useMemo((): Point => {
     if (!action?.spot || (action.name !== "lift" && action.name !== "putDown")) return me;
     const travel = liftTravel(actionKindOf(settings.character, settings.customCharacter), action.name, clock - action.startedAt);
@@ -905,6 +909,7 @@ export function Game({
           myJoinedAt.current = Date.now();
           setRoomDetail(message.room);
           setPublicSpeakers(message.speakers);
+          setRoomChairs(message.chairs);
           const center = GARDEN_SIZE / 2;
           const nextMembers: Record<string, RoomMember> = {};
           const nextOthers: Record<string, RemotePlayer> = {};
@@ -1010,6 +1015,10 @@ export function Game({
         }
         case "relay": {
           mesh.current?.receiveRelay(message.from, message.data);
+          break;
+        }
+        case "chairs": {
+          setRoomChairs(message.chairs);
           break;
         }
         case "blocksUpdated": {
@@ -1131,6 +1140,10 @@ export function Game({
             break;
           }
           if (message.error === "FORBIDDEN") pendingHold.current = null;
+          if (message.error === "CHAIR_LIMIT") {
+            flash("build.chairLimit", { n: MAX_CHAIRS });
+            break;
+          }
           flash(message.error === "LOGIN_REQUIRED" ? "notice.chatLogin" : message.error === "GARDEN_FULL" ? "notice.gardenFull" : "notice.requestFailed");
           break;
       }
@@ -1524,6 +1537,26 @@ export function Game({
     }, groundSpotFor(meRef.current, spot, facing), spot);
   };
 
+  const placeChair = () => {
+    setPanel(null);
+    if (!canCreate || acting.current || carryIdRef.current || Date.now() < stunUntilRef.current) return;
+    const existing = isRoom ? roomChairs : gardenRef.current.chairs ?? NO_CHAIRS;
+    if (!existing) return;
+    if (existing.length >= MAX_CHAIRS) return flash("build.chairLimit", { n: MAX_CHAIRS });
+    const ahead = toGarden({ x: facingRef.current * 40, y: 14 });
+    const chair = {
+      id: newId(),
+      ...clampToGarden({ x: meRef.current.x + ahead.x, y: meRef.current.y + ahead.y }),
+    };
+    if (isRoom) roomSocket.current?.placeChair(chair);
+    else onGarden({ ...gardenRef.current, chairs: [...existing, chair] });
+  };
+
+  const removeChair = (id: string) => {
+    if (isRoom) roomSocket.current?.removeChair(id);
+    else onGarden({ ...gardenRef.current, chairs: gardenRef.current.chairs?.filter((chair) => chair.id !== id) });
+  };
+
   const create = () => {
     if (!canCreate) return;
     if (Date.now() < stunUntilRef.current) return;
@@ -1810,6 +1843,22 @@ export function Game({
     });
   }
 
+  const removableChair = !action && !carryId && chairs
+    .filter((chair) => canEditOthers || (isRoom && signedIn && chair.ownerKey === ownerKey && !!ownerKey))
+    .map((chair) => ({ chair, gap: distance(chair, me) }))
+    .filter(({ gap }) => gap <= PICK_UP_TILES)
+    .sort((a, b) => a.gap - b.gap)[0]?.chair;
+  if (removableChair) {
+    markers.push({
+      id: "remove-chair",
+      x: removableChair.x,
+      y: removableChair.y,
+      offsetX: -66,
+      offsetY: -30,
+      content: <Btn small title={t("build.removeChair")} onPress={() => removeChair(removableChair.id)} testID="remove-chair" />,
+    });
+  }
+
   const heard = audibleCount(me, audibleSpeakers);
   const visibleChat = useMemo(
     () => roomBlocks.blockedPeerIds.length
@@ -1905,7 +1954,7 @@ export function Game({
     <View style={{ flex: 1, backgroundColor: colors.sky, flexDirection: "column" }}>
     <View style={{ flex: 1, flexDirection: wide ? "row" : "column" }}>
       <View style={{ flex: 1 }}>
-        <Scene me={me} actors={actors} speakers={speakers} mutedSpeakerIds={mutedSpeakerIds} onInspectActor={isRoom ? inspectMember : undefined} carriedId={carryId} heldIds={heldIds} chatRipples={chatRipples} markers={markers} onInput={(input, run) => {
+        <Scene me={me} actors={actors} speakers={speakers} chairs={chairs} mutedSpeakerIds={mutedSpeakerIds} onInspectActor={isRoom ? inspectMember : undefined} carriedId={carryId} heldIds={heldIds} chatRipples={chatRipples} markers={markers} onInput={(input, run) => {
             joystick.current = input;
             joystickRun.current = run;
           }}
@@ -1919,7 +1968,7 @@ export function Game({
               {(canCreate || carried) && link === "online" && (
                 carried
                   ? <Btn small variant="danger" title={t("top.discard")} disabled={!!action} onPress={discard} testID="speaker-discard" />
-                  : <Btn small variant="primary" title={t("top.create")} disabled={!!action || !!carryId} onPress={create} testID="speaker-create" />
+                  : <Btn small variant="primary" title={t("top.create")} disabled={!!action || !!carryId} onPress={() => setPanel("build")} testID="structure-create" />
               )}
               {isRoom && link === "online" && roomDetail && (
                 <Btn small title={t("room.button")} onPress={() => setPanel("room")} testID="open-room-panel" />
@@ -2038,6 +2087,17 @@ export function Game({
       <Modal hidden={panel !== "settings"} onClose={() => setPanel(null)}>
         {settingsCard}
       </Modal>
+      {panel === "build" && (
+        <Modal onClose={() => setPanel(null)}>
+          <Card title={t("top.create")}>
+            {(!online || roomChairs !== undefined) && (
+              <Btn variant="mint" title={t("build.chair")} onPress={placeChair} testID="build-chair" />
+            )}
+            <Btn variant="mint" title={t("build.speaker")} onPress={() => { setPanel(null); create(); }} testID="speaker-create" />
+            <Btn title={t("common.close")} onPress={() => setPanel(null)} />
+          </Card>
+        </Modal>
+      )}
       {panel === "login" && (
         <Modal onClose={() => setPanel(null)}>
           <LoginCard client={client} onLoggedIn={afterLogin} onClose={() => setPanel(null)} />

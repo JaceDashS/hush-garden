@@ -1,3 +1,4 @@
+import { normalizeChairs, type Chair } from "../domain/chairs";
 import { normalizeCharacter, type CharacterKind } from "../domain/characters";
 import { normalizeSpeakers } from "../domain/garden";
 import { isCharacterId } from "../domain/imageCharacters";
@@ -101,10 +102,13 @@ export function parseRoomServerMessage(text: string): RoomServerMessage | null {
         room,
         members: m.members.map(toRoomMember).filter((item): item is RoomMember => item !== null),
         speakers: toRoomSpeakers(m.speakers),
+        ...(Array.isArray(m.chairs) ? { chairs: normalizeChairs(m.chairs) } : {}),
         ownerKey: typeof m.ownerKey === "string" ? m.ownerKey : undefined,
         blocks: toBlocks(m.blocks),
       };
     }
+    case "chairs":
+      return Array.isArray(m.chairs) ? { t: "chairs", chairs: normalizeChairs(m.chairs) } : null;
     case "blocksUpdated":
       return { t: "blocksUpdated", blocks: toBlocks(m.blocks) };
     case "peerJoined": {
@@ -249,6 +253,14 @@ export class RoomSocket {
 
   saveSpeaker(speaker: Speaker): void {
     this.sendJson({ t: "saveSpeaker", speaker });
+  }
+
+  placeChair(chair: Chair): void {
+    this.sendJson({ t: "placeChair", chair });
+  }
+
+  removeChair(id: string): void {
+    this.sendJson({ t: "removeChair", id });
   }
 
   deleteSpeaker(id: string): void {

@@ -1,3 +1,4 @@
+import type { Chair } from "../domain/chairs";
 import type { CharacterKind } from "../domain/characters";
 import type { SourceLook, Speaker } from "../domain/sound";
 import type { SpeakerPreset } from "../domain/speakerPresets";
@@ -171,8 +172,9 @@ export type ServerMessage =
 
 /** Messages exchanged over the P2P room signaling WebSocket. */
 export type RoomServerMessage =
-  | { t: "roomHello"; peerId: string; room: RoomDetail; members: RoomMember[]; speakers: Speaker[]; ownerKey?: string; blocks: RoomBlocks }
+  | { t: "roomHello"; peerId: string; room: RoomDetail; members: RoomMember[]; speakers: Speaker[]; chairs?: Chair[]; ownerKey?: string; blocks: RoomBlocks }
   | { t: "blocksUpdated"; blocks: RoomBlocks }
+  | { t: "chairs"; chairs: Chair[] }
   | { t: "peerJoined"; member: RoomMember }
   | { t: "peerLeft"; peerId: string; reason: "left" | "kicked" | "replaced" }
   | { t: "signal"; from: string; description?: unknown; candidate?: unknown }

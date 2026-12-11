@@ -2,6 +2,7 @@
 import { NEUTRAL_Q, flatEqualizer, type EqBand } from "./equalizer";
 import { MAX_SPEAKERS, defaultSound, normalizeSound, quietSound, type Speaker, type SpeakerSound, type SynthSound } from "./sound";
 import type { TextKey } from "./text";
+import { normalizeChairs, type Chair } from "./chairs";
 import { GARDEN_SIZE, clampToGarden, type Point } from "./world";
 
 export interface Preset {
@@ -13,6 +14,7 @@ export interface Preset {
 /** Everything the private garden keeps on the device. */
 export interface MyGarden {
   speakers: Speaker[];
+  chairs?: Chair[];
   /** Presets the user saved. Built-in presets are not stored. */
   presets: Preset[];
 }
@@ -98,7 +100,7 @@ export function normalizeMyGarden(value: unknown): MyGarden {
     if (!p || typeof p.id !== "string" || !p.id) return [];
     return [{ id: p.id, name: cleanName(p.name), speakers: normalizeSpeakers(p.speakers) }];
   });
-  return { speakers: normalizeSpeakers(v.speakers), presets: presets.slice(0, MAX_PRESETS) };
+  return { speakers: normalizeSpeakers(v.speakers), chairs: normalizeChairs(v.chairs), presets: presets.slice(0, MAX_PRESETS) };
 }
 
 export const MAX_PRESETS = 20;

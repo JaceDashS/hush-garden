@@ -208,3 +208,9 @@ An in app writing dialog that posts a public comment with the canonical product 
 - A fixed reaction icon that appears briefly above a character.
 - Code — `Emote`, `EMOTE_ICONS` and `Game.showEmote()`.
 - [Emote Overlays](design/app/10-garden.md#emote-overlays).
+
+## Placed Structure
+
+- An object placed in the garden through Build structure. Speakers affect audio and chairs are scenery.
+- Code — `Speaker`, `Chair`, `Game` and `Scene`.
+- [Building Structures](design/app/10-garden.md#building-structures).

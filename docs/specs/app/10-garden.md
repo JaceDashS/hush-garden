@@ -256,3 +256,12 @@ Open emotes using the plus button near chat or E on a keyboard. The keyboard sho
 - Steps — Watch the guest's character from another participant's view.
 - Result — Sweat appears above the character and disappears on its own.
 - [Design](../../design/app/10-garden.md#emote-overlays).
+
+## Building Structures
+
+Build structure offers Chair and Speaker. Chair puts a decorative wooden chair on the ground in front of the character. Approach a chair to remove it if you have edit permission. Speaker uses the existing lift, tune and put-down controls. Other players in the same room see the chair. A private garden keeps its chairs after reloading.
+
+- Input — A player has empty hands.
+- Steps — Open Build structure and choose Chair.
+- Result — A chair appears in front of the player without adding an audio source.
+- [Design](../../design/app/10-garden.md#building-structures).

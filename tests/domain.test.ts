@@ -368,6 +368,10 @@ test("user presets are saved, applied, deleted and reset", () => {
 
 test("broken stored gardens fall back to the initial garden", () => {
   assert.deepEqual(normalizeMyGarden("nonsense"), initialGarden());
+  const chairs = [{ id: "chair-1", x: 5, y: 6 }];
+  const restored = normalizeMyGarden({ ...initialGarden(), chairs });
+  assert.deepEqual(restored.chairs, chairs);
+  assert.deepEqual(applyPreset(restored, BUILT_IN_PRESETS[1].id).chairs, chairs);
   assert.deepEqual(normalizeMyGarden({ speakers: [{ id: "", x: 1, y: 1 }, { id: "ok", x: 1, y: 1 }], presets: [{ name: "no id" }] }).speakers.map((s) => s.id), ["ok"]);
 });
 

@@ -602,6 +602,10 @@ test("room socket preserves speaker ownership and personalized block state", () 
   }));
   assert.ok(speakers?.t === "speakers");
   assert.equal(speakers.speakers[0].ownerKey, "owner-p2");
+  assert.deepEqual(parseRoomServerMessage(JSON.stringify({
+    t: "chairs",
+    chairs: [{ id: "chair-1", x: 10, y: 10, ownerKey: "owner-p2", sound: {} }, { id: "invalid", x: null, y: 10 }],
+  })), { t: "chairs", chairs: [{ id: "chair-1", x: 10, y: 10, ownerKey: "owner-p2" }] });
   assert.equal(parseRoomServerMessage(JSON.stringify({ t: "hostChanged", hostPeerId: null, hostCountry: {} }))?.t, "hostChanged");
 });
 

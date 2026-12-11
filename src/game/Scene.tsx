@@ -15,6 +15,8 @@ import { NO_TOUCH_SCROLL, T, colors } from "../ui";
 import { CHARACTER_FEET, CHARACTER_SIZE, Character } from "./characters";
 import { ImageCharacter, SheetLoading, useSheet } from "./imageCharacter";
 import { FxView, PropView } from "./props";
+import type { Chair } from "../domain/chairs";
+import { CHAIR_SIZE, ChairArt } from "./ChairArt";
 import { EMOTE_ICONS, type Emote } from "../domain/emotes";
 import { GrayscaleContext } from "./GardenSvg";
 import { GROUND_OFFSET_X, Ground, SPEAKER_SIZE, SoundShadow, SourceArt, TREES, TREE_SIZE, Tree, shadowSize } from "./sprites";
@@ -462,7 +464,7 @@ const ActorMemo = React.memo(ActorView, (a, b) =>
  * `carriedId` is the speaker a character holds: it is drawn in that character's hands, not on the ground, while
  * its sound shadow follows the position it has in `speakers`. `markers` are pressable things placed in the garden.
  */
-export function Scene({ me, actors, speakers, mutedSpeakerIds, onInspectActor, carriedId, heldIds, chatRipples, markers, onInput, canFlick, onFlick }: { me: Point; actors: readonly Actor[]; speakers: readonly Speaker[]; mutedSpeakerIds?: ReadonlySet<string>; onInspectActor?: (peerId: string) => void; carriedId?: string | null; heldIds?: ReadonlySet<string>; chatRipples?: readonly ChatRipple[]; markers?: readonly Marker[]; onInput: (input: Point, run: boolean) => void; canFlick: (now: number) => boolean; onFlick: (direction: Point) => void }) {
+export function Scene({ me, actors, speakers, chairs, mutedSpeakerIds, onInspectActor, carriedId, heldIds, chatRipples, markers, onInput, canFlick, onFlick }: { me: Point; actors: readonly Actor[]; speakers: readonly Speaker[]; chairs: readonly Chair[]; mutedSpeakerIds?: ReadonlySet<string>; onInspectActor?: (peerId: string) => void; carriedId?: string | null; heldIds?: ReadonlySet<string>; chatRipples?: readonly ChatRipple[]; markers?: readonly Marker[]; onInput: (input: Point, run: boolean) => void; canFlick: (now: number) => boolean; onFlick: (direction: Point) => void }) {
   const t = useT();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const targetZoom = useRef(1);
@@ -657,6 +659,14 @@ export function Scene({ me, actors, speakers, mutedSpeakerIds, onInspectActor, c
               <GrayscaleContext.Provider value={mutedSpeakerIds?.has(speaker.id) ?? false}>
                 <SourceArt look={lookOf(speaker.sound)} />
               </GrayscaleContext.Provider>
+            </View>
+          );
+        })}
+        {chairs.map((chair) => {
+          const at = place(chair);
+          return (
+            <View key={chair.id} testID={`chair-${chair.id}`} pointerEvents="none" style={{ position: "absolute", left: at.left - CHAIR_SIZE.width / 2, top: at.top - CHAIR_SIZE.height + 5, zIndex: depth(chair) }}>
+              <ChairArt />
             </View>
           );
         })}

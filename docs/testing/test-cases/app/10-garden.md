@@ -564,3 +564,12 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Test: `tests/client.test.ts` → room signaling and mesh messages parse defensively. The platform room tests cover approved guest frames, unknown IDs and blocked relay.
 - Browser verification showed Sweat above the local character after using plus and Heart above a remote character after a room relay. The local overlay expired, E opened the picker outside chat, and blocking the remote participant removed their overlay.
 - [Design](../../../design/app/10-garden.md#emote-overlays).
+
+## Building Structures
+
+- Input — An empty-handed player in a private garden or a room.
+- Steps — Open Build structure, place a chair and create a speaker. In a room have another player join. In a private garden apply a speaker preset and reload.
+- Result — The chair is decorative and the speaker is carried. The shared chair appears to the other participant. An offline chair survives a preset change and reload.
+- Test: `tests/domain.test.ts` covers offline chair restoration. `tests/client.test.ts` covers room chair decoding.
+- Browser verification — The chair appeared on the ground and survived an offline reload. The speaker still offered Put down. In a room, the browser and a second room connection received both chair placement and removal.
+- [Design](../../../design/app/10-garden.md#building-structures).

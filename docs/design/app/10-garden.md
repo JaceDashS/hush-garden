@@ -493,3 +493,23 @@ flowchart LR
 - Steps — Send it and continue walking.
 - Result — The icon follows the character and expires without an entry in chat.
 - [Spec](../../specs/app/10-garden.md#emotes) · [Architecture](../../architecture/10-overview.md#modules) · [Tests](../../testing/test-cases/app/10-garden.md#emotes).
+
+## Building Structures
+
+- Input — A structure selection or a nearby chair removal.
+- Output — `Game` opens a two-item picker. Speaker uses the existing creation animation and carry controls. Chair goes directly to the same ground offset used by Put down. The room socket supplies shared chair positions, while an offline garden saves positions with its local layout.
+- Code — `src/screens/Game.tsx`, `src/domain/chairs.ts`, `src/domain/garden.ts`, `src/api/roomSocket.ts`, `src/game/ChairArt.tsx` and `src/game/Scene.tsx`.
+- Chairs remain separate from the audio sources. Speaker presets replace only speakers. The garden reset clears its placed objects. The room selector hides the Chair choice if the server's room snapshot has no chair support.
+
+```mermaid
+flowchart LR
+    A[Build structure] --> B[Chair]
+    A --> C[Speaker]
+    B --> D[Place on ground]
+    C --> E[Carry and put down]
+```
+
+- Input — An offline garden has a chair and a speaker.
+- Steps — Apply a speaker preset and reload the app.
+- Result — Speakers use the preset while the chair remains in its saved position.
+- [Spec](../../specs/app/10-garden.md#building-structures) · [Architecture](../../architecture/10-overview.md#modules) · [Tests](../../testing/test-cases/app/10-garden.md#building-structures).
