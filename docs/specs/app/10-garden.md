@@ -30,6 +30,7 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - Keyboard: hold Shift to run and press Z while running. Walking, standing, exhaustion and cancelled touches do not trigger a tackle. There is no Run button: a long joystick pull runs.
 - Starting a tackle spends 30 of the character's 100 stamina immediately, even on a miss. With less than 30 left, it spends the remainder and leaves the character exhausted.
 - Example input — Hold the joystick to the right in the run zone for a second. Steps — Push farther right from 40 to 56 px in 40 ms and release. Result — The character tackles right and spends 30 stamina if available.
+- A completed tackle input plays a short sliding sound even on a miss. A valid contact adds a soft impact sound. Nearby players hear each effect from its position. These sounds follow the game's master volume and mute and respect player blocks.
 - The runner slides feet first in the current movement direction like a football slide tackle: the body leans back, the leading feet kick up a trail of dust, and a last cloud rises when the slide stops. Every player in the room sees the same slide and dust. In an online room that allows tackling, the first player hit falls and is stunned for 1.2 seconds. They cannot move during the stun and drop any speaker they are carrying.
 - The private garden allows the slide for practice. In the web test garden, a slide can also stun another tab's player. The toy hammer button is temporarily hidden.
 

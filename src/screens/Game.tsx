@@ -440,9 +440,10 @@ export function Game({
     staminaRef.current = spendTackleStamina(staminaRef.current, now);
     tackle.current = { direction: { x: direction.x / length, y: direction.y / length }, startedAt: now, until: now + TACKLE_MS, hit: false };
     triggerBonkEffect("me", "tackle");
+    audio.playTackle("slide");
     mesh.current?.broadcast({ t: "tackle", ...meRef.current });
     localTest.current?.broadcast({ t: "tackle", ...meRef.current });
-  }, [canTackle, triggerBonkEffect]);
+  }, [audio, canTackle, triggerBonkEffect]);
 
   // --- movement + sprint stamina ---------------------------------------------------------------------------
   useEffect(() => {
@@ -569,6 +570,7 @@ export function Game({
           if (target) {
             diving.hit = true;
             triggerBonkEffect(target.id, "knockdown");
+            audio.playTackle("impact", target);
             mesh.current?.broadcast({ t: "tackle", targetId: target.id, ...next });
             localTest.current?.broadcast({ t: "tackle", targetId: target.id, ...next });
           }
@@ -629,7 +631,7 @@ export function Game({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [isLocalTest, isRoom, triggerBonkEffect]);
+  }, [audio, isLocalTest, isRoom, triggerBonkEffect]);
 
   const playRemote = useCallback((playerId: string, kind: ReturnType<typeof actionKindOf>, name: ActionName, look: SourceLook, ground?: GroundSpot) => {
     clearTimeout(remoteTimers.current[playerId]);
@@ -666,6 +668,7 @@ export function Game({
     if (!othersRef.current[fromPeerId]) return;
     if (!message.targetId) {
       triggerBonkEffect(fromPeerId, "tackle");
+      audio.playTackle("slide", message);
       return;
     }
     if (message.targetId === fromPeerId) return;
@@ -673,8 +676,11 @@ export function Game({
     const target = mine ? meRef.current : othersRef.current[message.targetId];
     if (!target || distance(target, message) > 1.5) return;
     triggerBonkEffect(mine ? "me" : message.targetId, "knockdown");
+    if (!roomBlocksRef.current.blockedPeerIds.includes(message.targetId)) {
+      audio.playTackle("impact", mine ? undefined : target);
+    }
     if (mine) stunPlayer();
-  }, [stunPlayer, triggerBonkEffect]);
+  }, [audio, stunPlayer, triggerBonkEffect]);
 
   const receiveChat = useCallback(
     (payload: { senderId: string; name: string; text: string; color?: string; x: number; y: number }) => {

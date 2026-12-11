@@ -38,6 +38,14 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Result: The player falls and drops the speaker, cannot move for 1.2 seconds, and can move after the stun. The slide hits only one player and the hammer button stays hidden.
 - Test: "a tackle hits the closest player in front of its path" covers target selection.
 
+## Tackle Audio
+
+- Input — An unmuted player with enough stamina, a nearby observer and a target.
+- Steps — Tackle once without contact and then tackle the target. Repeat with game audio paused, with the observer out of range and with the attacker blocked.
+- Result — A miss has only the slide sound. A hit adds one impact sound. Nearby observers hear the effects from the correct side. Paused audio, out-of-range events and events from blocked players stay silent.
+- Browser verification on 2026-12-11 recorded one 250 ms buffer on a solo slide, a slide buffer for a nearby peer, and one impact oscillator on a validated hit. Standing, out-of-range, paused and blocked cases started no effect nodes.
+- [Sprint Tackles Design](../../../design/app/10-garden.md#sprint-tackles).
+
 ## Sprint Tackle Stamina Cost
 
 - Input: a character with 80 stamina at tackle start, then another with 20.

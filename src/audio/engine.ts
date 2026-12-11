@@ -11,12 +11,12 @@
 import { AudioContext, type AnalyserNode, type AudioBuffer, type AudioBufferSourceNode, type AudioNode, type BiquadFilterNode, type GainNode, type OscillatorNode, type StereoPannerNode } from "react-native-audio-api";
 import { CUE_TIMING, type Cue, type CueMode } from "../domain/chat";
 import { bandCoefficients, MAX_BANDS, type EqBand } from "../domain/equalizer";
-import { baseLevel, isMono, isSynth, loudnessOf, mixFor, reachOf, type NoiseColor, type Speaker, type SpeakerSound } from "../domain/sound";
+import { baseLevel, gainAt, isMono, isSynth, loudnessOf, mixFor, panFor, reachOf, type NoiseColor, type Speaker, type SpeakerSound } from "../domain/sound";
 import { distance, type Point } from "../domain/world";
 import { LIMIT_RANGE, limiterCurve, outputClampCurve } from "./limiter";
 import { SoundLibrary, type SoundFiles } from "./library";
 import { NaturePlayer } from "./naturePlayer";
-import { NOISE_CHUNK_SECONDS, NOISE_CROSSFADE_SECONDS, createNoiseState, fillNoiseChunk } from "./noise";
+import { NOISE_CHUNK_SECONDS, NOISE_CROSSFADE_SECONDS, createNoiseState, fillNoise, fillNoiseChunk } from "./noise";
 import { AudioRunningTracker } from "./state";
 
 /** Gain changes glide with this time constant so walking never clicks. */
@@ -24,6 +24,8 @@ const GLIDE = 0.08;
 /** A voice is built slightly before its speaker becomes audible and kept slightly after. */
 const WAKE_MARGIN = 1.5;
 const CUE_CUTOFF = 420;
+const TACKLE_SOUND_RANGE = 8;
+const TACKLE_SLIDE_SECONDS = 0.25;
 /** An equalizer point fades from its old filter to its new one in this time constant, so dragging does not click. */
 const BAND_FADE = 0.006;
 /** Seconds between two filter swaps of one equalizer point; changes in between are applied together. */
@@ -155,6 +157,7 @@ export class GardenAudio {
   private master!: GainNode;
   private volume = 1;
   private mono = false;
+  private tackleSlideBuffer: AudioBuffer | null = null;
   private mixAnalyser: AnalyserNode | null = null;
   private spectrumData: Float32Array | null = null;
   private runningTracker = new AudioRunningTracker();
@@ -228,6 +231,7 @@ export class GardenAudio {
 
   /** Frees every node. The engine can be started again afterwards. */
   async dispose(): Promise<void> {
+    this.tackleSlideBuffer = null;
     for (const id of [...this.voices.keys()]) this.drop(id);
     const context = this.context;
     this.context = null;
@@ -321,31 +325,73 @@ export class GardenAudio {
     const context = this.context;
     if (!context || context.state !== "running" || gain <= 0.005) return;
     const now = context.currentTime;
-    const clampedGain = Math.max(0, Math.min(1, gain)) * 0.45;
     const osc = context.createOscillator();
     osc.type = "triangle";
     osc.frequency.setValueAtTime(520, now);
     osc.frequency.exponentialRampToValueAtTime(190, now + 0.055);
     osc.frequency.exponentialRampToValueAtTime(380, now + 0.14);
+    this.playEffect(context, osc, now, { pan, peak: Math.min(1, gain) * 0.45, attack: 0.012, duration: 0.19 });
+  }
 
+  /** Plays the slide or a confirmed impact; an omitted position centers the local effect. */
+  playTackle(kind: "slide" | "impact", at?: Point): void {
+    const context = this.context;
+    if (!context || context.state !== "running") return;
+    const gain = at ? gainAt(distance(this.listener, at), TACKLE_SOUND_RANGE) : 1;
+    if (gain <= 0.005) return;
+    const pan = at ? panFor(this.listener, at, TACKLE_SOUND_RANGE) : 0;
+    const now = context.currentTime;
+
+    if (kind === "impact") {
+      const thump = context.createOscillator();
+      thump.type = "triangle";
+      thump.frequency.setValueAtTime(145, now);
+      thump.frequency.exponentialRampToValueAtTime(54, now + 0.095);
+      this.playEffect(context, thump, now, { pan, peak: 0.14 * gain, attack: 0.008, duration: 0.14 });
+      return;
+    }
+
+    if (!this.tackleSlideBuffer) {
+      const frames = Math.ceil(context.sampleRate * TACKLE_SLIDE_SECONDS);
+      this.tackleSlideBuffer = context.createBuffer(1, frames, context.sampleRate);
+      fillNoise("pink", this.tackleSlideBuffer.getChannelData(0));
+    }
+    const slide = context.createBufferSource();
+    slide.buffer = this.tackleSlideBuffer;
+    const filter = context.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.Q.value = 0.75;
+    filter.frequency.setValueAtTime(1550, now);
+    filter.frequency.exponentialRampToValueAtTime(420, now + 0.20);
+    slide.connect(filter);
+    this.playEffect(context, slide, now, { pan, peak: 0.20 * gain, attack: 0.015, duration: TACKLE_SLIDE_SECONDS }, filter);
+  }
+
+  private playEffect(
+    context: AudioContext,
+    source: AudioBufferSourceNode | OscillatorNode,
+    now: number,
+    { pan, peak, attack, duration }: { pan: number; peak: number; attack: number; duration: number },
+    filter?: AudioNode,
+  ): void {
     const env = context.createGain();
-    env.gain.setValueAtTime(0.0001, now);
-    env.gain.linearRampToValueAtTime(clampedGain, now + 0.012);
-    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    env.gain.setValueAtTime(0, now);
+    env.gain.linearRampToValueAtTime(peak, now + attack);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + duration - 0.01);
 
     const panner = context.createStereoPanner();
     panner.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), now);
 
-    osc.connect(env);
+    (filter ?? source).connect(env);
     env.connect(panner);
     panner.connect(this.master);
-    osc.onended = () => {
-      try { osc.disconnect(); } catch { /* ignore */ }
-      try { env.disconnect(); } catch { /* ignore */ }
-      try { panner.disconnect(); } catch { /* ignore */ }
+    source.onended = () => {
+      for (const node of [source, filter, env, panner]) {
+        try { node?.disconnect(); } catch { /* already disconnected */ }
+      }
     };
-    osc.start(now);
-    osc.stop(now + 0.19);
+    source.start(now);
+    source.stop(now + duration);
   }
 
   /**
