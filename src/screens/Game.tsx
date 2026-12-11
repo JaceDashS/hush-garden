@@ -62,7 +62,7 @@ import { MAX_STAMINA, RUN_SPEED, initialStaminaState, spendTackleStamina, stepSt
 import { LATE_JOIN_MS, PARACHUTE_LAND_MS, PARACHUTE_MS } from "../domain/spawn";
 import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, TACKLE_MS, TACKLE_SPEED, tackleTarget, type ImpactRole } from "../domain/tackle";
 import type { TextKey } from "../domain/text";
-import { GARDEN_SIZE, TILE_WIDTH, WALK_SPEED, clampToGarden, distance, keysToInput, step, toGarden, toScreen, type Point } from "../domain/world";
+import { GARDEN_SIZE, TILE_WIDTH, WALK_SPEED, clampToGarden, distance, keysToInput, step, toGarden, toScreen, updateMovementKey, type Point } from "../domain/world";
 import { Scene, groundSpotFor, type Actor, type ChatRipple, type Marker } from "../game/Scene";
 import { useT } from "../i18n";
 import { requestCoordinates } from "../location";
@@ -447,24 +447,39 @@ export function Game({
   // --- movement + sprint stamina ---------------------------------------------------------------------------
   useEffect(() => {
     if (Platform.OS !== "web") return;
-    const typing = (event: KeyboardEvent) => ["INPUT", "TEXTAREA"].includes((event.target as HTMLElement | null)?.tagName ?? "");
+    const pressed = new Map<string, string>();
+    const isTypingTarget = (target: EventTarget | null) => target instanceof HTMLElement
+      && (target.isContentEditable || !!target.closest('input, textarea, select, [role="textbox"]'));
+    const update = (event: KeyboardEvent, down: boolean) => {
+      if (updateMovementKey(pressed, event, down)) keys.current = new Set(pressed.values());
+    };
+    const clear = () => {
+      pressed.clear();
+      keys.current.clear();
+    };
+    const focusIn = (event: FocusEvent) => {
+      if (isTypingTarget(event.target)) clear();
+    };
     const down = (event: KeyboardEvent) => {
       if (linkRef.current === "replaced" || linkRef.current === "adminClosed") return;
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      const typing = isTypingTarget(event.target);
       if (event.key === "Escape" && !event.repeat) {
         event.preventDefault();
-        setPanel((open) => (open ? null : typing(event) ? open : "settings"));
+        clear();
+        setPanel((open) => (open ? null : typing ? open : "settings"));
         return;
       }
       if (event.key === "Enter" && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        if (typing(event)) return;
+        if (typing) return;
         if (!panelRef.current && chatInput.current) {
           event.preventDefault();
-          keys.current.clear();
+          clear();
           chatInput.current.focus();
         }
         return;
       }
-      if (typing(event)) return;
+      if (typing) return;
       if (event.code === "KeyZ" && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
         if (keys.current.has("Shift")) {
           const stick = joystick.current;
@@ -478,21 +493,22 @@ export function Game({
         return;
       }
       if (event.key.startsWith("Arrow")) event.preventDefault();
-      keys.current.add(event.key);
+      update(event, true);
     };
-    const up = (event: KeyboardEvent) => {
-      keys.current.delete(event.key);
-    };
-    const blur = () => {
-      keys.current.clear();
-    };
+    // Capture releases before a text input or another control can stop them from bubbling.
+    const up = (event: KeyboardEvent) => update(event, false);
     window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    window.addEventListener("blur", blur);
+    window.addEventListener("keyup", up, true);
+    window.addEventListener("focusin", focusIn);
+    window.addEventListener("blur", clear);
+    document.addEventListener("visibilitychange", clear);
     return () => {
       window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
-      window.removeEventListener("blur", blur);
+      window.removeEventListener("keyup", up, true);
+      window.removeEventListener("focusin", focusIn);
+      window.removeEventListener("blur", clear);
+      document.removeEventListener("visibilitychange", clear);
+      clear();
     };
   }, [startTackle]);
 

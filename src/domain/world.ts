@@ -51,6 +51,22 @@ export function step(position: Point, input: Point, seconds: number, speed = WAL
   return clampToGarden({ x: position.x + garden.x, y: position.y + garden.y });
 }
 
+const MOVEMENT_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d", "Shift"]);
+
+/** Tracks a movement press by its physical key, preserving the direction chosen on keydown. */
+export function updateMovementKey(
+  pressed: Map<string, string>,
+  event: Pick<KeyboardEvent, "code" | "key" | "repeat">,
+  down: boolean,
+): boolean {
+  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  const physicalKey = event.code && event.code !== "Unidentified" ? event.code : key;
+  if (!down) return pressed.delete(physicalKey);
+  if (event.repeat || !MOVEMENT_KEYS.has(key) || pressed.has(physicalKey)) return false;
+  pressed.set(physicalKey, key);
+  return true;
+}
+
 /** Combines pressed arrow or WASD keys into a screen direction. */
 export function keysToInput(keys: ReadonlySet<string>): Point {
   const has = (...names: string[]) => names.some((name) => keys.has(name));

@@ -12,7 +12,7 @@ import { NOISE_CHUNK_SECONDS, NOISE_CROSSFADE_SECONDS, createNoiseState, fillNoi
 import { BUILT_IN_PRESETS, addSpeaker, applyPreset, defaultSpeakerName, deletePreset, initialGarden, moveSpeaker, normalizeMyGarden, removeSpeaker, resetGarden, savePreset, updateSpeaker } from "../src/domain/garden.ts";
 import { DEFAULT_TEMPO, RECORDINGS, TEMPO, defaultRecording } from "../src/domain/recordings.ts";
 import { MAX_OSCILLATORS, MAX_PAN, MAX_SPEAKERS, NATURE_SOURCES, REACH, WAVES, audibleCount, baseLevel, defaultSound, gainAt, isMono, isSynth, lookOf, loudnessAt, loudnessOf, mixFor, normalizeSound, reachOf, waveShape, withMono, withSource, type Speaker, type SpeakerSound, type SynthSound } from "../src/domain/sound.ts";
-import { FLICK_MS, GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, SCREEN_PX_PER_TILE, flickDirection, joystickToInput, keysToInput, nextZoom, step, stickStage, toGarden, toScreen, trackStick, type StickTrack } from "../src/domain/world.ts";
+import { FLICK_MS, GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, SCREEN_PX_PER_TILE, flickDirection, joystickToInput, keysToInput, nextZoom, step, stickStage, toGarden, toScreen, trackStick, updateMovementKey, type StickTrack } from "../src/domain/world.ts";
 import { TACKLE_EFFECT_MS, TACKLE_MS, slidePose, tackleDust, tackleTarget } from "../src/domain/tackle.ts";
 import { PARACHUTE_HEIGHT, PARACHUTE_LAND_MS, PARACHUTE_MS, parachuteAt } from "../src/domain/spawn.ts";
 
@@ -78,6 +78,31 @@ test("a spawning character drifts down under a parachute, lands and folds it", (
   assert.ok(folding.canopy < 1 && folding.opacity < 1 && folding.opacity > 0);
   assert.equal(parachuteAt(PARACHUTE_MS), null);
   assert.deepEqual(parachuteAt(400), parachuteAt(400));
+});
+
+test("movement releases the same physical key after Shift changes the reported letter", () => {
+  const pressed = new Map<string, string>();
+  updateMovementKey(pressed, { code: "ShiftLeft", key: "Shift", repeat: false }, true);
+  updateMovementKey(pressed, { code: "ShiftRight", key: "Shift", repeat: false }, true);
+  updateMovementKey(pressed, { code: "KeyD", key: "D", repeat: false }, true);
+  assert.deepEqual(keysToInput(new Set(pressed.values())), { x: 1, y: 0 });
+  updateMovementKey(pressed, { code: "ShiftLeft", key: "Shift", repeat: false }, false);
+  assert.ok(new Set(pressed.values()).has("Shift"));
+  updateMovementKey(pressed, { code: "ShiftRight", key: "Shift", repeat: false }, false);
+  updateMovementKey(pressed, { code: "KeyD", key: "d", repeat: false }, false);
+  assert.equal(pressed.size, 0);
+});
+
+test("a held-key repeat cannot restart movement after focus resets the keys", () => {
+  const pressed = new Map<string, string>();
+  const left = { code: "ArrowLeft", key: "ArrowLeft", repeat: false };
+  updateMovementKey(pressed, left, true);
+  pressed.clear();
+  updateMovementKey(pressed, { ...left, repeat: true }, true);
+  assert.equal(pressed.size, 0);
+  updateMovementKey(pressed, left, false);
+  updateMovementKey(pressed, left, true);
+  assert.deepEqual(keysToInput(new Set(pressed.values())), { x: -1, y: 0 });
 });
 
 test("moves up the screen when up is pressed", () => {

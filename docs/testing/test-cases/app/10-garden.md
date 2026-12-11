@@ -527,3 +527,23 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Result — Character info shows name, region and participant type. The character and speaker turn grayscale, and the speaker's sound and waves are suppressed. Grayscale and silence remain after only one direction is released.
 - Test: `tests/client.test.ts` → Room socket ownership and personalized block state.
 - Verification — A local browser with a real room socket showed two grayscale filters and no speaker waves after blocking. The same effects remained after releasing only the browser player's block.
+
+## Keyboard Movement And Focus
+
+- Design — [Keyboard Movement And Focus](../../../design/app/10-garden.md#keyboard-movement-and-focus).
+
+### Shift Released Before Direction
+
+- Input — A desktop player presses Shift and D.
+- Steps — Release Shift first and then D.
+- Result — The player stops when D is released.
+- Test: `tests/domain.test.ts` → Movement releases the same physical key after Shift changes the reported letter.
+- Browser verification — The same simulated press sequence moved the camera after release in the previous build and left it stationary after release in the fixed build.
+
+### Chat Focus While A Direction Is Held
+
+- Input — A desktop player is moving with the keyboard.
+- Steps — Click the chat field, type a message, release the movement key and send the message. Hold a direction across the focus transition so the browser emits a repeat.
+- Result — Keyboard movement stops as soon as chat takes focus and stays stopped on repeat. Typing and sending work. A fresh movement key press moves the player again.
+- Test: `tests/domain.test.ts` → A held-key repeat cannot restart movement after focus resets the keys.
+- Browser verification — Focusing chat stopped movement. After sending a message, auto-repeat left the character stationary. A fresh direction press resumed movement and release stopped it.

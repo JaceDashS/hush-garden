@@ -8,7 +8,7 @@
 
 - Input: pressed keys or a joystick offset, and the frame time.
 - Output: the next position in tiles, inside the garden.
-- Code: `src/domain/world.ts` → `step()`, `keysToInput()`, `joystickToInput()`, `toScreen()`, `toGarden()`; loop in `src/screens/Game.tsx`; joystick in `src/game/Scene.tsx`.
+- Code: `src/domain/world.ts` → `step()`, `keysToInput()`, `joystickToInput()`, `toScreen()`, `toGarden()`; loop in `src/screens/Game.tsx`; joystick in `src/game/Scene.tsx`. See [Keyboard Movement And Focus](#keyboard-movement-and-focus).
 - Steps: the input is a screen direction → it is scaled to the same on-screen distance in every direction (`SCREEN_PX_PER_TILE`, about 50.9 px per tile of speed, so walking at 3.2 tiles per second covers about 163 px per second) → `toGarden()` turns that screen distance into garden tiles → the position is clamped 0.35 tiles inside the edge. A tile is half as tall as it is wide, so moving straight up or down crosses twice as many tiles as moving sideways; walking, running and tackling all look equally fast in every direction.
 - The joystick has a 15% dead zone (`JOYSTICK_DEAD_ZONE`). Between it and `JOYSTICK_RUN_ZONE` (65% of the 52 px radius) `joystickToInput()` grows the speed with the pull to full walking speed at the ring. `stickStage()` reports "run" at the ring and beyond. `Scene` passes `onInput(input, run)`, and `Game` combines `joystickRun` with Shift and applies the same stamina rules to both.
 - Scenario: Up is held at (10, 10) for 0.1 s → the character moves straight up the screen, garden x and y both decrease.
@@ -461,3 +461,13 @@ flowchart LR
 - Steps — The visitor removes their own block from Character info.
 - Result — Grayscale, muted audio and tackle immunity continue. The visitor now sees the action to block the character again.
 - [Spec](../../specs/app/10-garden.md#speaker-editing-and-player-blocks) · [Architecture](../../architecture/10-overview.md#modules) · [Scenarios](../../testing/test-cases/app/10-garden.md#speaker-access-and-player-block-scenarios).
+
+## Keyboard Movement And Focus
+
+- Input — Web keyboard press and release events, text-field focus and document visibility.
+- Output — `updateMovementKey()` pairs each press with its release by keyboard code. `Game` captures key releases before the focused control can stop propagation. Text focus, window blur and visibility changes clear the movement keys. Auto-repeat cannot restore a cleared press.
+- Code — `src/domain/world.ts` and `src/screens/Game.tsx`.
+- Input — A player holds Shift and D, releases Shift, then releases D.
+- Steps — The browser reports D on press and d on release.
+- Result — Both events match the same physical key, so the player stops.
+- [Spec](../../specs/app/10-garden.md#walking) · [Architecture](../../architecture/10-overview.md#modules) · [Scenarios](../../testing/test-cases/app/10-garden.md#keyboard-movement-and-focus).
