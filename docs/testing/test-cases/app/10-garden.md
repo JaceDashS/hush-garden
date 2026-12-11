@@ -555,3 +555,12 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Result — Keyboard movement stops as soon as chat takes focus and stays stopped on repeat. Typing and sending work. A fresh movement key press moves the player again.
 - Test: `tests/domain.test.ts` → A held-key repeat cannot restart movement after focus resets the keys.
 - Browser verification — Focusing chat stopped movement. After sending a message, auto-repeat left the character stationary. A fresh direction press resumed movement and release stopped it.
+
+## Emotes
+
+- Input — A guest and a signed-in participant in the same room, with a chat field available to the signed-in participant.
+- Steps — Use plus and E to open the picker, choose a fixed icon, type E in chat, wait for the overlay to expire, and try a frame with an unknown icon. Repeat after either participant blocks the other.
+- Result — Both entry points open the same picker. A valid icon appears above the sender on both screens and expires. E in chat remains text. Unknown IDs and blocked emotes are discarded.
+- Test: `tests/client.test.ts` → room signaling and mesh messages parse defensively. The platform room tests cover approved guest frames, unknown IDs and blocked relay.
+- Browser verification showed Sweat above the local character after using plus and Heart above a remote character after a room relay. The local overlay expired, E opened the picker outside chat, and blocking the remote participant removed their overlay.
+- [Design](../../../design/app/10-garden.md#emote-overlays).

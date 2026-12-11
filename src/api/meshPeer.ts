@@ -4,6 +4,7 @@
  * server's relay, so peers that cannot connect directly (no TURN server) still see each other.
  */
 import { cleanMessage } from "../domain/chat";
+import { readEmote, type Emote } from "../domain/emotes";
 import type { SourceLook } from "../domain/sound";
 import { clampToGarden, type Point } from "../domain/world";
 
@@ -16,6 +17,7 @@ export type MeshDataMessage =
   | { t: "helloPos"; x: number; y: number }
   | { t: "move"; x: number; y: number }
   | { t: "chat"; text: string; color?: string; x: number; y: number }
+  | { t: "emote"; emote: Emote }
   | { t: "bonk"; targetId: string; x: number; y: number }
   | { t: "tackle"; x: number; y: number; targetId?: string }
   | { t: "action"; name: "create" | "discard"; look: SourceLook; facing?: 1 | -1 };
@@ -44,6 +46,10 @@ export function readMeshMessage(value: unknown): MeshDataMessage | null {
     case "move": {
       const point = readCoords(m);
       return point ? { t: m.t, x: point.x, y: point.y } : null;
+    }
+    case "emote": {
+      const emote = readEmote(m.emote);
+      return emote ? { t: "emote", emote } : null;
     }
     case "chat": {
       const text = cleanMessage(m.text);

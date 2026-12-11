@@ -15,6 +15,7 @@ import { NO_TOUCH_SCROLL, T, colors } from "../ui";
 import { CHARACTER_FEET, CHARACTER_SIZE, Character } from "./characters";
 import { ImageCharacter, SheetLoading, useSheet } from "./imageCharacter";
 import { FxView, PropView } from "./props";
+import { EMOTE_ICONS, type Emote } from "../domain/emotes";
 import { GrayscaleContext } from "./GardenSvg";
 import { GROUND_OFFSET_X, Ground, SPEAKER_SIZE, SoundShadow, SourceArt, TREES, TREE_SIZE, Tree, shadowSize } from "./sprites";
 
@@ -31,6 +32,7 @@ export interface Actor {
   /** The action the character is playing: making, discarding or lifting a speaker of the given colour. */
   action?: { name: ActionName; startedAt: number; look: SourceLook; ground?: GroundSpot };
   bubble?: string;
+  emote?: Emote;
   /** Which of the ten characters to draw. */
   kind: CharacterKind;
   /** An approved character image drawn instead of `kind`, by its id. */
@@ -362,6 +364,7 @@ function LandingShadow({ height }: { height: number }) {
 /** While an action plays, a timer redraws the character frame by frame. */
 function ActorView({ actor, onInspect }: { actor: Actor; onInspect?: (peerId: string) => void }) {
   const [now, setNow] = useState(() => Date.now());
+  const t = useT();
   const action = actor.action;
   const bonk = actor.bonk;
   const spawnedAt = actor.spawnedAt;
@@ -395,6 +398,16 @@ function ActorView({ actor, onInspect }: { actor: Actor; onInspect?: (peerId: st
           </View>
         )}
       </View>
+      {actor.emote && !falling && (
+        <View
+          pointerEvents="none"
+          accessibilityLabel={t(`emote.${actor.emote}`)}
+          testID={`actor-emote-${actor.id}`}
+          style={{ position: "absolute", top: actor.bubble ? -23 : 2, alignSelf: "center", zIndex: 1, width: 34, height: 34, borderRadius: 17, backgroundColor: colors.white, borderWidth: 1.5, borderColor: colors.panelEdge, alignItems: "center", justifyContent: "center" }}
+        >
+          <T size={22}>{EMOTE_ICONS[actor.emote]}</T>
+        </View>
+      )}
       <View pointerEvents="none" style={{ opacity: drop ? 1 - drop.opacity : 1, height: LABEL_HEIGHT, marginBottom: 2 + headroom, backgroundColor: actor.grayscale ? "#ebebeb" : "rgba(255,250,242,0.88)", borderRadius: 10, paddingHorizontal: 8, justifyContent: "center", alignItems: "center" }}>
         <T size={11.5} weight="800" lines={1}>{actor.name}</T>
         <T size={9.5} weight="600" tone="muted" lines={1}>{actor.label}</T>
@@ -424,6 +437,7 @@ const ActorMemo = React.memo(ActorView, (a, b) =>
   a.actor.x === b.actor.x &&
   a.actor.y === b.actor.y &&
   a.actor.bubble === b.actor.bubble &&
+  a.actor.emote === b.actor.emote &&
   a.actor.label === b.actor.label &&
   a.actor.facing === b.actor.facing &&
   a.actor.walking === b.actor.walking &&

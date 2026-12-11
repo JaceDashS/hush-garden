@@ -61,6 +61,7 @@ import { MAX_SPEAKERS, audibleCount, defaultSound, lookOf, type SourceLook, type
 import { MAX_STAMINA, RUN_SPEED, initialStaminaState, spendTackleStamina, stepStamina, type StaminaState } from "../domain/stamina";
 import { LATE_JOIN_MS, PARACHUTE_LAND_MS, PARACHUTE_MS } from "../domain/spawn";
 import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, TACKLE_MS, TACKLE_SPEED, tackleTarget, type ImpactRole } from "../domain/tackle";
+import { EMOTE_CHOICES, EMOTE_COOLDOWN_MS, EMOTE_DURATION_MS, EMOTE_ICONS, type Emote } from "../domain/emotes";
 import type { TextKey } from "../domain/text";
 import { GARDEN_SIZE, TILE_WIDTH, WALK_SPEED, clampToGarden, distance, keysToInput, step, toGarden, toScreen, updateMovementKey, type Point } from "../domain/world";
 import { Scene, groundSpotFor, type Actor, type ChatRipple, type Marker } from "../game/Scene";
@@ -219,6 +220,30 @@ export function Game({
   const stunUntilRef = useRef(0);
   const tackle = useRef<{ direction: Point; startedAt: number; until: number; hit: boolean } | null>(null);
   const changeSpeakersRef = useRef<(next: Speaker[], changedId?: string) => void>(() => undefined);
+  const [emoteOpen, setEmoteOpen] = useState(false);
+  const emoteOpenRef = useRef(false);
+  emoteOpenRef.current = emoteOpen;
+  const [emotes, setEmotes] = useState<Record<string, { icon: Emote; shownAt: number }>>({});
+  const lastEmoteSentAt = useRef(0);
+  const showEmote = useCallback((id: string, icon: Emote) => {
+    const now = Date.now();
+    setEmotes((current) => {
+      if (current[id] && now - current[id].shownAt < EMOTE_COOLDOWN_MS) return current;
+      return { ...current, [id]: { icon, shownAt: now } };
+    });
+  }, []);
+  useEffect(() => {
+    const entries = Object.values(emotes);
+    if (!entries.length) return;
+    const expiresAt = Math.min(...entries.map((entry) => entry.shownAt)) + EMOTE_DURATION_MS;
+    const timer = setTimeout(() => {
+      const now = Date.now();
+      setEmotes((current) => Object.fromEntries(
+        Object.entries(current).filter(([, entry]) => now - entry.shownAt < EMOTE_DURATION_MS),
+      ));
+    }, Math.max(0, expiresAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [emotes]);
   const [draft, setDraft] = useState("");
   const chatInput = useRef<React.ComponentRef<typeof TextInput>>(null);
 
@@ -468,7 +493,8 @@ export function Game({
       if (event.key === "Escape" && !event.repeat) {
         event.preventDefault();
         clear();
-        setPanel((open) => (open ? null : typing ? open : "settings"));
+        if (emoteOpenRef.current) setEmoteOpen(false);
+        else setPanel((open) => (open ? null : typing ? open : "settings"));
         return;
       }
       if (event.key === "Enter" && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -481,6 +507,12 @@ export function Game({
         return;
       }
       if (typing) return;
+      if (event.code === "KeyE" && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !panelRef.current) {
+        event.preventDefault();
+        clear();
+        setEmoteOpen((open) => !open);
+        return;
+      }
       if (event.code === "KeyZ" && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
         if (keys.current.has("Shift")) {
           const stick = joystick.current;
@@ -779,6 +811,7 @@ export function Game({
       onAction: (id, message) => {
         if (message.t === "move") targets.current[id] = { x: message.x, y: message.y };
         else if (message.t === "chat") receivePeerChat(id, message);
+        else if (message.t === "emote") showEmote(id, message.emote);
         else receiveTackle(id, message);
       },
       onLeave: (id) => {
@@ -800,7 +833,7 @@ export function Game({
       localTest.current = null;
       session.close();
     };
-  }, [isLocalTest, testId, receivePeerChat, receiveTackle]);
+  }, [isLocalTest, testId, receivePeerChat, receiveTackle, showEmote]);
 
   useEffect(() => {
     localTest.current?.refresh();
@@ -809,7 +842,7 @@ export function Game({
   // --- P2P Room Mode -----------------------------------------------------------------------------------------
   const handleMeshMessage = useCallback(
     (fromPeerId: string, message: MeshDataMessage) => {
-      if ((message.t === "chat" || message.t === "tackle" || message.t === "bonk") && roomBlocksRef.current.blockedPeerIds.includes(fromPeerId)) return;
+      if ((message.t === "chat" || message.t === "tackle" || message.t === "bonk" || message.t === "emote") && roomBlocksRef.current.blockedPeerIds.includes(fromPeerId)) return;
       switch (message.t) {
         case "helloPos": {
           delete targets.current[fromPeerId];
@@ -829,6 +862,10 @@ export function Game({
         }
         case "chat": {
           receivePeerChat(fromPeerId, message);
+          break;
+        }
+        case "emote": {
+          if (othersRef.current[fromPeerId]) showEmote(fromPeerId, message.emote);
           break;
         }
         case "tackle": {
@@ -853,7 +890,7 @@ export function Game({
         }
       }
     },
-    [audio, playRemote, receivePeerChat, receiveTackle, stunPlayer, triggerBonkEffect],
+    [audio, playRemote, receivePeerChat, receiveTackle, showEmote, stunPlayer, triggerBonkEffect],
   );
 
   const receiveRoom = useCallback(
@@ -1562,6 +1599,17 @@ export function Game({
   */
 
   // --- chat and account --------------------------------------------------------------------------------------
+  const sendEmote = (emote: Emote) => {
+    setEmoteOpen(false);
+    const now = Date.now();
+    if (now - lastEmoteSentAt.current < EMOTE_COOLDOWN_MS) return;
+    lastEmoteSentAt.current = now;
+    showEmote("me", emote);
+    const message = { t: "emote", emote } as const;
+    if (isRoom) mesh.current?.broadcast(message);
+    else if (isLocalTest) localTest.current?.broadcast(message);
+  };
+
   const sendChat = () => {
     const text = cleanMessage(draft);
     if (text) {
@@ -1667,6 +1715,7 @@ export function Game({
         name: player.name,
         label: player.place,
         bubble: blocked ? undefined : bubbles[player.id]?.text,
+        emote: blocked ? undefined : emotes[player.id]?.icon,
         kind: player.character,
         custom: player.custom,
         facing: motion[player.id]?.facing,
@@ -1687,6 +1736,7 @@ export function Game({
       name: isLocalTest ? testName : myName,
       label: isLocalTest ? testPlace : place || "…",
       bubble: bubbles.me?.text,
+      emote: emotes.me?.icon,
       kind: settings.character,
       custom: settings.customCharacter || undefined,
       facing,
@@ -1700,7 +1750,7 @@ export function Game({
       action,
     });
     return list;
-  }, [others, remoteActions, placed, motion, bubbles, bonks, spawns, me, myName, place, facing, walking, playing, staminaUi, settings.character, settings.customCharacter, carried, action, isLocalTest, testName, testPlace, roomBlocks, mutedSpeakerIds]);
+  }, [others, remoteActions, placed, motion, bubbles, bonks, spawns, me, myName, place, facing, walking, playing, staminaUi, settings.character, settings.customCharacter, carried, action, isLocalTest, testName, testPlace, roomBlocks, mutedSpeakerIds, emotes]);
 
   const liftable = useMemo(() => {
     if (carryId || action) return null;
@@ -1902,11 +1952,32 @@ export function Game({
           </View>
         </View>
 
-        {showChat && (
+        {(showChat || !online) && (
           <View pointerEvents="box-none" style={{ position: "absolute", left: 10, right: wide ? 100 : 10, bottom: insets.bottom + 10, maxWidth: 520, gap: 6 }}>
-            <ChatLog entries={visibleChat} />
-            <View style={{ flexDirection: "row", gap: 6 }}>
-              {isLocalTest || entry?.canChat ? (
+            {showChat && <ChatLog entries={visibleChat} />}
+            {emoteOpen && (
+              <View
+                accessibilityLabel={t("emote.open")}
+                testID="emote-picker"
+                style={{ alignSelf: "flex-start", flexDirection: "row", flexWrap: "wrap", gap: 5, padding: 6, borderRadius: 14, borderWidth: 1.5, borderColor: colors.panelEdge, backgroundColor: colors.panel }}
+              >
+                {EMOTE_CHOICES.map((emote) => (
+                  <IconBtn key={emote} label={t(`emote.${emote}`)} onPress={() => sendEmote(emote)} testID={`send-emote-${emote}`}>
+                    <T size={22}>{EMOTE_ICONS[emote]}</T>
+                  </IconBtn>
+                ))}
+              </View>
+            )}
+            <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "flex-end", gap: 6 }}>
+              <IconBtn
+                label={t("emote.open") + (Platform.OS === "web" ? " (E)" : "")}
+                onPress={() => { chatInput.current?.blur(); setEmoteOpen((open) => !open); }}
+                variant={emoteOpen ? "mint" : "plain"}
+                testID="emote-toggle"
+              >
+                <T size={24} weight="800">+</T>
+              </IconBtn>
+              {showChat && (isLocalTest || entry?.canChat ? (
                 <>
                   <View style={{ flex: 1 }}>
                     <Input inputRef={chatInput} label={t("chat.label")} placeholder={t("chat.placeholder")} value={draft} maxLength={CHAT_MAX_LENGTH} onChangeText={setDraft} onSubmit={sendChat} testID="chat-input" />
@@ -1915,7 +1986,7 @@ export function Game({
                 </>
               ) : (
                 <Btn small variant="mint" title={t("chat.login")} onPress={() => setPanel("login")} testID="chat-login" />
-              )}
+              ))}
             </View>
           </View>
         )}

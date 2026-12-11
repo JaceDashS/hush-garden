@@ -624,6 +624,10 @@ test("room signaling and mesh messages parse defensively", () => {
   assert.deepEqual(parseMeshMessage(JSON.stringify({ t: "tackle", targetId: "p2", x: 5, y: 6 })), { t: "tackle", targetId: "p2", x: 5, y: 6 });
   assert.equal(parseMeshMessage(JSON.stringify({ t: "tackle", targetId: "", x: 5, y: 6 })), null);
   assert.equal(parseMeshMessage(JSON.stringify({ t: "chat", text: "   ", x: 5, y: 5 })), null);
+  assert.deepEqual(parseMeshMessage(JSON.stringify({ t: "emote", emote: "sweat", sender: "spoofed" })), { t: "emote", emote: "sweat" });
+  for (const emote of ["unknown", "constructor", ["joy"]]) {
+    assert.equal(parseMeshMessage(JSON.stringify({ t: "emote", emote })), null);
+  }
 });
 
 import { AudioRunningTracker } from "../src/audio/state.ts";

@@ -247,3 +247,12 @@ Tapping another character opens Character info with that character's name, regio
 - Steps — One player opens Character info and selects Remove my block.
 - Result — The other player's block keeps both views in grayscale and muted.
 - [Design](../../design/app/10-garden.md#speaker-access-and-player-blocks).
+
+## Emotes
+
+Open emotes using the plus button near chat or E on a keyboard. The keyboard shortcut applies while playing outside text fields. The picker includes joy, sweat, surprise, sadness and heart. Choose one to show it briefly above the character. Room participants, including guests, can share the fixed icons. Player blocks hide the other participant's emotes and the chat log stays free of emote entries. The offline garden shows the player's own emote.
+
+- Input — A guest in a room opens the plus button and chooses Sweat.
+- Steps — Watch the guest's character from another participant's view.
+- Result — Sweat appears above the character and disappears on its own.
+- [Design](../../design/app/10-garden.md#emote-overlays).

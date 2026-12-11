@@ -473,3 +473,23 @@ flowchart LR
 - Steps — The browser reports D on press and d on release.
 - Result — Both events match the same physical key, so the player stops.
 - [Spec](../../specs/app/10-garden.md#walking) · [Architecture](../../architecture/10-overview.md#modules) · [Scenarios](../../testing/test-cases/app/10-garden.md#keyboard-movement-and-focus).
+
+## Emote Overlays
+
+- Input — A picker selection or a known peer's `emote` frame with a fixed icon ID.
+- Output — A 2.4-second overlay follows the sender's character. The picker closes on selection, on Escape or when toggled. A 650 ms per-sender delay limits repeats.
+- Code — `src/domain/emotes.ts` defines the catalog and timings. `Game.tsx` tracks current emotes and uses the existing WebRTC and Test Garden paths. `Scene.tsx` draws the icon above the name or the active chat bubble.
+- The room relay and peer parser accept only the catalog IDs. Clients infer the sender from the existing peer connection. The relay and recipient both skip blocked senders.
+
+```mermaid
+flowchart LR
+    A[Plus or E] --> B[Choose an icon]
+    B --> C[Local overlay]
+    B --> D[Room emote message]
+    D --> E[Remote actor overlay]
+```
+
+- Input — A room member selects Joy while their character is walking.
+- Steps — Send it and continue walking.
+- Result — The icon follows the character and expires without an entry in chat.
+- [Spec](../../specs/app/10-garden.md#emotes) · [Architecture](../../architecture/10-overview.md#modules) · [Tests](../../testing/test-cases/app/10-garden.md#emotes).

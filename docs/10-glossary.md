@@ -202,3 +202,9 @@ An in app writing dialog that posts a public comment with the canonical product 
 - Code: `permanent` on `PublicRoomSummary`, `roomTitle()`, `canEditRoomSpeakers()` in `src/api/types.ts`; server `DEFAULT_ROOM_ID`
 - UI text: 기본 정원 / Default Garden
 - Avoid: "public garden" (that is the separate server-owned garden)
+
+## Emote
+
+- A fixed reaction icon that appears briefly above a character.
+- Code — `Emote`, `EMOTE_ICONS` and `Game.showEmote()`.
+- [Emote Overlays](design/app/10-garden.md#emote-overlays).

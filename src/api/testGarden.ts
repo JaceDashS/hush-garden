@@ -1,11 +1,11 @@
-import type { MeshDataMessage } from "./meshPeer";
+import { readMeshMessage, type MeshDataMessage } from "./meshPeer";
 import type { RemotePlayer } from "./types";
 
 const CHANNEL = "hush-garden.test-garden.v1";
 const HEARTBEAT_MS = 5_000;
 const PEER_TIMEOUT_MS = 120_000;
 
-type TestGardenAction = Extract<MeshDataMessage, { t: "move" | "tackle" | "chat" }>;
+type TestGardenAction = Extract<MeshDataMessage, { t: "move" | "tackle" | "chat" | "emote" }>;
 type TestGardenMessage =
   | { t: "join" | "presence"; player: RemotePlayer }
   | { t: "action"; id: string; action: TestGardenAction }
@@ -38,7 +38,10 @@ export function connectTestGarden({
       if (data.t === "join") refresh();
     } else if (data?.t === "action" && seen.has(data.id)) {
       seen.set(data.id, Date.now());
-      onAction(data.id, data.action);
+      const action = readMeshMessage(data.action);
+      if (action && (action.t === "move" || action.t === "tackle" || action.t === "chat" || action.t === "emote")) {
+        onAction(data.id, action);
+      }
     } else if (data?.t === "leave") {
       forget(data.id);
     }
