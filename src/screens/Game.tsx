@@ -56,7 +56,7 @@ import { clearPatch, startPatch, usePatchState } from "../audio/patchSession";
 import { API_ORIGIN, TEST_GARDEN } from "../config";
 import { actionDuration, actionKindOf, liftTravel, type ActionName, type GroundSpot } from "../domain/actions";
 import { PICK_UP_TILES, resolveChatColor } from "../domain/characters";
-import { BUBBLE_MS, CHAT_MAX_LENGTH, CHAT_RANGE, appendChatEntry, cleanMessage, cueFor, inChatRange, type ChatEntry } from "../domain/chat";
+import { BUBBLE_MS, CHAT_MAX_LENGTH, CHAT_RANGE, appendChatEntry, cleanMessage, cueFor, inChatRange, shouldNotifyNearbyChat, type ChatEntry } from "../domain/chat";
 import {
   EMPTY_LOCAL_SEAT,
   MAX_CHAIRS,
@@ -83,7 +83,7 @@ import { Scene, groundSpotFor, type Actor, type ChatRipple, type Marker } from "
 import { useReducedEmoteMotion } from "../game/EmoteOverlay";
 import { useT } from "../i18n";
 import { requestCoordinates } from "../location";
-import { isBrowserNotificationSupported, sendNearbyChatNotification } from "../notifications";
+import { isNotificationWindowBackground, sendNearbyChatNotification } from "../notifications";
 import type { Settings } from "../settings";
 import { Btn, GearIcon, IconBtn, Input, Modal, T, colors } from "../ui";
 
@@ -968,11 +968,16 @@ export function Game({
           }
         }
       }
-      if (!mine && settingsRef.current.chatNotifications && (isLocalTest || playingRef.current || isBrowserNotificationSupported())) {
-        void sendNearbyChatNotification(payload.name, payload.text, isLocalTest).then((shown) => {
-          if (!isLocalTest || shown || !alive.current) return;
+      if (Platform.OS === "web" && shouldNotifyNearbyChat({
+        mine,
+        enabled: settingsRef.current.chatNotifications,
+        background: isNotificationWindowBackground(),
+        testGarden: isLocalTest,
+      })) {
+        void sendNearbyChatNotification(payload.name, payload.text).then((accepted) => {
+          if (accepted || !alive.current || !settingsRef.current.chatNotifications) return;
           showMessage(`${payload.name}: ${payload.text}`);
-          if (unreadChatTitle.current === null) {
+          if (unreadChatTitle.current === null && (isLocalTest || isNotificationWindowBackground())) {
             unreadChatTitle.current = document.title;
             document.title = `● ${document.title}`;
           }
@@ -983,7 +988,7 @@ export function Game({
   );
 
   useEffect(() => {
-    if (!isLocalTest) return;
+    if (Platform.OS !== "web") return;
     const clearUnread = () => {
       const title = unreadChatTitle.current;
       if (title === null) return;
@@ -999,7 +1004,7 @@ export function Game({
       window.removeEventListener("keydown", clearUnread);
       clearUnread();
     };
-  }, [isLocalTest]);
+  }, []);
 
   const receivePeerChat = useCallback((senderId: string, message: Extract<MeshDataMessage, { t: "chat" }>) => {
     const sender = othersRef.current[senderId];

@@ -5,8 +5,8 @@ function isDesktopApp(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
-function isWindowBackground(): boolean {
-  if (typeof document === "undefined") return false;
+export function isNotificationWindowBackground(): boolean {
+  if (Platform.OS !== "web" || typeof document === "undefined") return false;
   return document.hidden || !document.hasFocus();
 }
 
@@ -15,72 +15,82 @@ export function isOsNotificationSupported(): boolean {
   return isDesktopApp() || "Notification" in globalThis;
 }
 
-/** Whether this page can use browser notifications independently of garden audio. */
-export function isBrowserNotificationSupported(): boolean {
-  return !isDesktopApp() && isOsNotificationSupported();
-}
-
 /** Current browser permission, when this page uses the browser notification API. */
 export function browserNotificationPermission(): NotificationPermission | undefined {
-  return isBrowserNotificationSupported() ? Notification.permission : undefined;
+  return !isDesktopApp() && isOsNotificationSupported() ? Notification.permission : undefined;
 }
 
 let browserPermissionRequested = false;
 
 /** Requests the default browser permission once from the user's garden entry click. */
 export function requestDefaultBrowserChatNotifications(enabled: boolean): void {
-  if (!enabled || browserPermissionRequested || browserNotificationPermission() !== "default") return;
+  if (!enabled) return;
+  const permission = browserNotificationPermission();
+  if (permission === "granted") {
+    void browserNotificationWorker();
+    return;
+  }
+  if (permission !== "default" || browserPermissionRequested) return;
   browserPermissionRequested = true;
-  void requestOsNotificationPermission();
+  void requestBrowserChatNotificationPermission();
 }
 
-export async function requestOsNotificationPermission(): Promise<boolean> {
-  if (!isOsNotificationSupported()) return false;
-  if (isDesktopApp()) {
-    try {
-      const mod = await import("@tauri-apps/plugin-notification");
-      let granted = await mod.isPermissionGranted();
-      if (!granted) {
-        const result = await mod.requestPermission();
-        granted = result === "granted";
-      }
-      return granted;
-    } catch {
-      // Fall back to standard Web Notification API if plugin call is unavailable.
-    }
-  }
-  const NotificationApi = (globalThis as { Notification?: typeof Notification }).Notification;
-  if (!NotificationApi) return false;
-  if (NotificationApi.permission === "granted") return true;
-  if (NotificationApi.permission === "denied") return false;
+/** Run from a click so browsers can present the site permission prompt. */
+export async function requestBrowserChatNotificationPermission(): Promise<NotificationPermission | undefined> {
+  const permission = browserNotificationPermission();
   try {
-    return (await NotificationApi.requestPermission()) === "granted";
-  } catch {
-    return false;
-  }
+    if (permission === "default") await Notification.requestPermission();
+  } catch { /* Read the actual permission again even if the prompt failed. */ }
+  const current = browserNotificationPermission();
+  if (current === "granted") void browserNotificationWorker();
+  return current;
 }
 
-/** Attempts to show a chat notification. Test Garden can exercise delivery with the tab focused. */
-export async function sendNearbyChatNotification(senderName: string, text: string, allowFocused = false): Promise<boolean> {
-  if (!isOsNotificationSupported() || (!allowFocused && !isWindowBackground())) return false;
+let workerRegistration: Promise<ServiceWorkerRegistration | undefined> | undefined;
+
+function browserNotificationWorker(): Promise<ServiceWorkerRegistration | undefined> {
+  if (!("serviceWorker" in navigator)) return Promise.resolve(undefined);
+  // The worker has its own directory scope and never controls the game page.
+  return workerRegistration ??= navigator.serviceWorker.register("/chat-notifications/worker.js")
+    .catch(() => {
+      workerRegistration = undefined;
+      return undefined;
+    });
+}
+
+/** Returns whether the browser or desktop bridge accepted the request. */
+export async function sendNearbyChatNotification(senderName: string, text: string): Promise<boolean> {
+  if (!isOsNotificationSupported()) return false;
   const title = senderName ? `${senderName} — Hush Garden` : "Hush Garden";
   if (isDesktopApp()) {
     try {
-      const mod = await import("@tauri-apps/plugin-notification");
-      if (await mod.isPermissionGranted()) {
-        mod.sendNotification({ title, body: text });
-        return true;
-      }
+      // The JS plugin uses a fire-and-forget constructor. Await its IPC command instead.
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("plugin:notification|notify", { options: { title, body: text } });
+      return true;
     } catch {
-      // Fall back to Web Notification API below.
+      return false;
     }
   }
-  const NotificationApi = (globalThis as { Notification?: typeof Notification }).Notification;
-  if (NotificationApi && NotificationApi.permission === "granted") {
-    try {
-      new NotificationApi(title, { body: text, silent: true });
+  if (browserNotificationPermission() !== "granted") return false;
+  const options = { body: text, silent: true };
+  try {
+    const registration = await browserNotificationWorker();
+    if (registration?.active?.state === "activated") {
+      await registration.showNotification(title, options);
       return true;
-    } catch { /* ignore browsers requiring service-worker notifications */ }
+    }
+    const notification = new Notification(title, options);
+    return await new Promise((resolve) => {
+      const finish = (accepted: boolean) => {
+        notification.onshow = null;
+        notification.onerror = null;
+        resolve(accepted);
+      };
+      notification.onshow = () => finish(true);
+      notification.onerror = () => finish(false);
+    });
+  } catch {
+    return false;
   }
-  return false;
 }

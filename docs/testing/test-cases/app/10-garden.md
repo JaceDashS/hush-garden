@@ -66,6 +66,20 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Result: Both players see the messages in their chat logs without signing in. The recipient gets a browser notification even with garden sound paused or the receiving tab focused. No notification is sent to the sender or to a recipient who has turned notifications off.
 - With browser permission blocked, settings show the reason. Incoming chat still reaches the log, shows an in-game toast and marks the receiving tab's title with notifications enabled. The dot clears when the player interacts with the tab.
 
+### Background Room Chat
+
+- Input — A browser or installed desktop receiver in an online room, with notifications enabled and garden sound paused.
+- Steps — Focus another window and send nearby chat from another client. Try with the receiver focused, with notifications off, and with the receiver's own chat.
+- Result — The background receiver logs the incoming chat and requests one notification. A failed request shows the message in a toast and marks the background title until focus returns. Normal focused chat, disabled notifications and the receiver's own chat do not request OS notifications.
+- Test — `tests/domain.test.ts` → nearby chat notification preference applies to received messages in background windows.
+- The loopback room check used a paused receiver with denied browser permission. A simulated background window showed the incoming message and a title dot. Focus cleared the dot. Switching notifications off preserved the chat log without showing the toast or dot for the next message.
+
+### System Notification Test
+
+- Input — A browser with site permission, or an installed Windows desktop app.
+- Steps — Open Settings, turn on chat notifications and choose Test notification. Check the OS notification center for Hush Garden or the browser sender. Verify the Windows desktop version using the NSIS installation and its Start shortcut. In a macOS browser, use the same test with browser and system notifications enabled.
+- Result — Settings reports whether the browser or desktop bridge accepted the request. A successful OS delivery contains the test message. If the system suppresses banners, check notification center separately.
+
 ## Room Messages Without A Direct Link
 
 - Design: [Room Message Delivery](../../design/app/10-garden.md#room-message-delivery)

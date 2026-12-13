@@ -6,7 +6,7 @@ import { characterPrompt } from "../src/domain/characterPrompt.ts";
 import { CHARACTER_KINDS, STANDING, WALK_FRAMES, nextWalkFrame, normalizeCharacter, poseFor, scrollToShow, stepCharacter } from "../src/domain/characters.ts";
 import { LANGUAGES, TEXTS, languageForLocale, normalizeLanguage, translate, type TextKey } from "../src/domain/text.ts";
 import { checkName, isReservedName } from "../src/domain/names.ts";
-import { CHAT_RANGE, CHAT_ROW_HEIGHT, DEFAULT_CHAT_ROWS, MAX_CHAT_ROWS, MIN_CHAT_ROWS, appendChatEntry, cleanMessage, cueFor, formatChatTime, snapChatRows } from "../src/domain/chat.ts";
+import { CHAT_RANGE, CHAT_ROW_HEIGHT, DEFAULT_CHAT_ROWS, MAX_CHAT_ROWS, MIN_CHAT_ROWS, appendChatEntry, cleanMessage, cueFor, formatChatTime, shouldNotifyNearbyChat, snapChatRows } from "../src/domain/chat.ts";
 import { BAND_COUNT, BAND_TYPES, EQ_LIMITS, MAX_BANDS, MIN_BANDS, NEUTRAL_Q, addBand, dbToY, equalizerResponse, flatEqualizer, graphFrequencies, handleOf, hzToX, moveBand, normalizeEqualizer, removeBand, setBandType, updateBand, xToHz, yToDb, type Equalizer } from "../src/domain/equalizer.ts";
 import { NOISE_CHUNK_SECONDS, NOISE_CROSSFADE_SECONDS, createNoiseState, fillNoiseChunk } from "../src/audio/noise.ts";
 import { BUILT_IN_PRESETS, addSpeaker, applyPreset, defaultSpeakerName, deletePreset, initialGarden, moveSpeaker, normalizeMyGarden, removeSpeaker, resetGarden, savePreset, updateSpeaker } from "../src/domain/garden.ts";
@@ -776,6 +776,16 @@ test("character prompt", () => {
     for (const count of [SHEET_ROWS.walk.frames, SHEET_ROWS.lift.frames, SHEET_ROWS.create.frames, SHEET_ROWS.discard.frames]) assert.ok(prompt.includes(String(count)), language + " " + count);
     assert.ok(prompt.includes(translate(language, "custom.title")), language + " names the settings group");
   }
+});
+
+test("nearby chat notification preference applies to received messages in background windows", () => {
+  const incoming = { mine: false, enabled: true, background: true, testGarden: false };
+  assert.equal(shouldNotifyNearbyChat(incoming), true);
+  assert.equal(shouldNotifyNearbyChat({ ...incoming, mine: true }), false);
+  assert.equal(shouldNotifyNearbyChat({ ...incoming, enabled: false }), false);
+  assert.equal(shouldNotifyNearbyChat({ ...incoming, background: false }), false);
+  assert.equal(shouldNotifyNearbyChat({ ...incoming, background: false, testGarden: true }), true);
+  assert.equal(shouldNotifyNearbyChat({ ...incoming, enabled: false, background: false, testGarden: true }), false);
 });
 
 test("chat log formats minute timestamps and caps length", () => {

@@ -419,11 +419,24 @@ stateDiagram-v2
 
 ## Browser Chat Notifications
 
-- Input: An incoming nearby chat, browser notification permission, tab focus and the saved notifications setting.
-- Output: A silent browser notification containing the sender and message when the setting is enabled, permission is granted and the tab is unfocused.
-- Code: `src/notifications.ts` → `requestDefaultBrowserChatNotifications()`, `sendNearbyChatNotification()`; `src/App.tsx` and `src/components/RoomLobby.tsx` request permission from a user's entry click; `src/screens/Game.tsx` → `receiveChat()`.
-- Test Garden passes an explicit focus override to the delivery helper. `SettingsCard` shows the current browser permission and lets the player retry or test delivery. Permission and the saved notification preference are independent. If delivery returns false, the receiving Test Garden tab shows the chat as a toast and prefixes its page title with a dot. Focus or interaction clears the dot.
-- Scenario: A player enters the test garden, grants permission, pauses the garden sound and switches tabs. Another nearby player sends chat. The original tab records the chat and shows a browser notification.
+- Input — An accepted nearby chat, window focus, and the device's chat notification preference.
+- Output — A browser or desktop notification request with the sender and message. If the request fails, the game shows its own toast and marks the title until focus or interaction.
+- Code — `src/domain/chat.ts` checks the notification preference, self-message status and focus rule. `src/screens/Game.tsx` logs chat and handles fallback. `src/notifications.ts` requests browser permission from entry or settings and sends the notification. The audio cue path is independent of notification delivery.
+- The browser prefers a silent notification from `public/chat-notifications/worker.js`, registered in its own directory scope. This keeps alerts available to the OS notification center without controlling the garden page. If that registration is unavailable or still installing, use the browser notification constructor and handle its show and error events.
+- The desktop build awaits the Tauri notification command and can report IPC failure. A successful request leaves OS banner and notification center behavior to system settings. The settings test bypasses focus checks and reports request status for both transports.
+
+```mermaid
+flowchart LR
+    A[Received nearby chat] --> B[Chat log]
+    A --> C{Notification eligible}
+    C -- Yes --> D[Browser or desktop request]
+    D -- Failed --> E[In-game alert]
+```
+
+- Input — Two nearby players are in a room, and the receiver has paused garden sound and moved the window to the background.
+- Steps — Send one message from the other player's window.
+- Result — The receiver logs the message and requests one notification. When the browser or desktop bridge rejects the request, the game shows the message and marks its title.
+- [Spec](../../specs/app/10-garden.md#nearby-chat) · [Architecture](../../architecture/10-overview.md#platforms) · [Tests](../../testing/test-cases/app/10-garden.md#test-garden-chat-and-browser-notifications).
 
 ## Account Character Name Restore
 - Input: Authenticated enter response with characterName. Output: settings.name replaced by the server nickname, including empty fallback. Code: src/api/types.ts Entry and src/screens/Game.tsx entry handling. NAME_SAVE_FAILED is displayed for failed socket saves.

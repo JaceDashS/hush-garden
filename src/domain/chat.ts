@@ -55,6 +55,16 @@ export function inChatRange(a: Point, b: Point): boolean {
   return distance(a, b) <= CHAT_RANGE;
 }
 
+/** Notification policy for a message already accepted by nearby chat. */
+export function shouldNotifyNearbyChat({ mine, enabled, background, testGarden }: {
+  mine: boolean;
+  enabled: boolean;
+  background: boolean;
+  testGarden: boolean;
+}): boolean {
+  return !mine && enabled && (background || testGarden);
+}
+
 export interface Cue {
   /** 0 to 1: how far the tone closes (or the volume dips). Closer speakers give a deeper cue. */
   depth: number;
