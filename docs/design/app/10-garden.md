@@ -478,8 +478,9 @@ flowchart LR
 ## Emote Overlays
 
 - Input — A picker selection or a known peer's `emote` frame with a fixed icon ID.
-- Output — A 2.4-second overlay follows the sender's character. The picker closes on selection, on Escape or when toggled. A 650 ms per-sender delay limits repeats.
-- Code — `src/domain/emotes.ts` defines the catalog and timings. `Game.tsx` tracks current emotes and uses the existing WebRTC and Test Garden paths. `Scene.tsx` draws the icon above the name or the active chat bubble.
+- Output — A 2.4-second overlay follows the sender's character. The picker closes on an accepted selection, Escape, a toggle, a scene gesture or a panel opening. A 650 ms per-sender delay limits repeats and temporarily dims the choices.
+- Code — `src/domain/emotes.ts` defines the catalog, active emote and timings. `Game.tsx` manages picker focus, routes arrow keys to its choices and sends with the existing WebRTC and Test Garden paths. `Scene.tsx` lays out the bubble and icon side by side in the existing label area.
+- `EmoteOverlay.tsx` animates a single elapsed value for a short entrance and a 300 ms fade. It is keyed by the emote's display time, so a repeat replays the entrance and an icon revealed after landing starts at its actual age. The scene subscribes to the system's reduced-motion setting and uses a static icon when it is enabled.
 - The room relay and peer parser accept only the catalog IDs. Clients infer the sender from the existing peer connection. The relay and recipient both skip blocked senders.
 
 ```mermaid

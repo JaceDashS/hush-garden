@@ -250,7 +250,9 @@ Tapping another character opens Character info with that character's name, regio
 
 ## Emotes
 
-Open emotes using the plus button near chat or E on a keyboard. The keyboard shortcut applies while playing outside text fields. The picker includes joy, sweat, surprise, sadness and heart. Choose one to show it briefly above the character. Room participants, including guests, can share the fixed icons. Player blocks hide the other participant's emotes and the chat log stays free of emote entries. The offline garden shows the player's own emote.
+Open emotes using the plus button with a smile near chat or E on a keyboard. The keyboard shortcut applies while playing outside text fields. In the picker, use Left or Right to choose between joy, sweat, surprise, sadness and heart. Enter sends the focused option and Escape closes the picker. Either returns keyboard focus to the plus button. Starting a scene gesture, focusing chat or opening another panel dismisses the picker.
+
+The icon appears briefly above the character and beside any active chat bubble. Sending the same emotion again after the cooldown replays its appearance. While a repeat is on cooldown, the picker remains available and its choices are temporarily dimmed. When the system requests reduced motion, the icon appears without animation. Room participants, including guests, can share the fixed icons. Player blocks hide the other participant's emotes and the chat log stays free of emote entries. The offline garden shows the player's own emote.
 
 - Input — A guest in a room opens the plus button and chooses Sweat.
 - Steps — Watch the guest's character from another participant's view.

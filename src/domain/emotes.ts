@@ -8,6 +8,7 @@ export const EMOTE_ICONS = {
 } as const;
 
 export type Emote = keyof typeof EMOTE_ICONS;
+export type ActiveEmote = { icon: Emote; shownAt: number };
 export const EMOTE_CHOICES = Object.keys(EMOTE_ICONS) as Emote[];
 export const EMOTE_DURATION_MS = 2400;
 export const EMOTE_COOLDOWN_MS = 650;

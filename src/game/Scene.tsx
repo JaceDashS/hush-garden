@@ -17,7 +17,8 @@ import { ImageCharacter, SheetLoading, useSheet } from "./imageCharacter";
 import { FxView, PropView } from "./props";
 import type { Chair } from "../domain/chairs";
 import { CHAIR_SIZE, ChairArt } from "./ChairArt";
-import { EMOTE_ICONS, type Emote } from "../domain/emotes";
+import type { ActiveEmote } from "../domain/emotes";
+import { EmoteOverlay, useReducedEmoteMotion } from "./EmoteOverlay";
 import { GrayscaleContext } from "./GardenSvg";
 import { GROUND_OFFSET_X, Ground, SPEAKER_SIZE, SoundShadow, SourceArt, TREES, TREE_SIZE, Tree, shadowSize } from "./sprites";
 
@@ -34,7 +35,7 @@ export interface Actor {
   /** The action the character is playing: making, discarding or lifting a speaker of the given colour. */
   action?: { name: ActionName; startedAt: number; look: SourceLook; ground?: GroundSpot };
   bubble?: string;
-  emote?: Emote;
+  emote?: ActiveEmote;
   /** Which of the ten characters to draw. */
   kind: CharacterKind;
   /** An approved character image drawn instead of `kind`, by its id. */
@@ -364,7 +365,7 @@ function LandingShadow({ height }: { height: number }) {
 }
 
 /** While an action plays, a timer redraws the character frame by frame. */
-function ActorView({ actor, onInspect }: { actor: Actor; onInspect?: (peerId: string) => void }) {
+function ActorView({ actor, onInspect, reducedEmoteMotion }: { actor: Actor; onInspect?: (peerId: string) => void; reducedEmoteMotion: boolean }) {
   const [now, setNow] = useState(() => Date.now());
   const t = useT();
   const action = actor.action;
@@ -392,24 +393,19 @@ function ActorView({ actor, onInspect }: { actor: Actor; onInspect?: (peerId: st
   const headroom = lifting ? CARRY_HEIGHT * Math.max(0, Math.min(1, moment.prop.y / CARRY.y)) : actor.carrying || action ? CARRY_HEIGHT : 0;
   return (
     <View pointerEvents={onInspect ? "box-none" : "none"} style={{ position: "absolute", left: at.left - 90, top: at.top - CHARACTER_SIZE.height - 44 - LABEL_HEIGHT - headroom, width: 180, alignItems: "center", zIndex: depth(actor) }}>
-      <View pointerEvents="none" style={{ height: 40, justifyContent: "flex-end", alignItems: "center" }}>
-        {!!actor.custom && !sheet.ready && !actor.bubble && <SheetLoading />}
-        {!!actor.bubble && (
-          <View style={{ maxWidth: 180, backgroundColor: colors.white, borderRadius: 12, borderWidth: 2, borderColor: colors.ink, paddingHorizontal: 8, paddingVertical: 2 }}>
-            <T size={12} lines={2}>{actor.bubble}</T>
-          </View>
-        )}
-      </View>
-      {actor.emote && !falling && (
-        <View
-          pointerEvents="none"
-          accessibilityLabel={t(`emote.${actor.emote}`)}
-          testID={`actor-emote-${actor.id}`}
-          style={{ position: "absolute", top: actor.bubble ? -23 : 2, alignSelf: "center", zIndex: 1, width: 34, height: 34, borderRadius: 17, backgroundColor: colors.white, borderWidth: 1.5, borderColor: colors.panelEdge, alignItems: "center", justifyContent: "center" }}
-        >
-          <T size={22}>{EMOTE_ICONS[actor.emote]}</T>
+      <View pointerEvents="none" style={{ width: 180, height: 40, alignItems: "center" }}>
+        <View style={{ position: "absolute", bottom: 0, width: 218, flexDirection: "row", alignItems: "flex-end", justifyContent: "center", gap: 4 }}>
+          {!!actor.custom && !sheet.ready && !actor.bubble && <SheetLoading />}
+          {!!actor.bubble && (
+            <View style={{ maxWidth: 180, backgroundColor: colors.white, borderRadius: 12, borderWidth: 2, borderColor: colors.ink, paddingHorizontal: 8, paddingVertical: 2 }}>
+              <T size={12} lines={2}>{actor.bubble}</T>
+            </View>
+          )}
+          {actor.emote && !falling && (
+            <EmoteOverlay key={actor.emote.shownAt} actorId={actor.id} emote={actor.emote} reducedMotion={reducedEmoteMotion} />
+          )}
         </View>
-      )}
+      </View>
       <View pointerEvents="none" style={{ opacity: drop ? 1 - drop.opacity : 1, height: LABEL_HEIGHT, marginBottom: 2 + headroom, backgroundColor: actor.grayscale ? "#ebebeb" : "rgba(255,250,242,0.88)", borderRadius: 10, paddingHorizontal: 8, justifyContent: "center", alignItems: "center" }}>
         <T size={11.5} weight="800" lines={1}>{actor.name}</T>
         <T size={9.5} weight="600" tone="muted" lines={1}>{actor.label}</T>
@@ -440,6 +436,7 @@ const ActorMemo = React.memo(ActorView, (a, b) =>
   a.actor.y === b.actor.y &&
   a.actor.bubble === b.actor.bubble &&
   a.actor.emote === b.actor.emote &&
+  a.reducedEmoteMotion === b.reducedEmoteMotion &&
   a.actor.label === b.actor.label &&
   a.actor.facing === b.actor.facing &&
   a.actor.walking === b.actor.walking &&
@@ -464,8 +461,9 @@ const ActorMemo = React.memo(ActorView, (a, b) =>
  * `carriedId` is the speaker a character holds: it is drawn in that character's hands, not on the ground, while
  * its sound shadow follows the position it has in `speakers`. `markers` are pressable things placed in the garden.
  */
-export function Scene({ me, actors, speakers, chairs, mutedSpeakerIds, onInspectActor, carriedId, heldIds, chatRipples, markers, onInput, canFlick, onFlick }: { me: Point; actors: readonly Actor[]; speakers: readonly Speaker[]; chairs: readonly Chair[]; mutedSpeakerIds?: ReadonlySet<string>; onInspectActor?: (peerId: string) => void; carriedId?: string | null; heldIds?: ReadonlySet<string>; chatRipples?: readonly ChatRipple[]; markers?: readonly Marker[]; onInput: (input: Point, run: boolean) => void; canFlick: (now: number) => boolean; onFlick: (direction: Point) => void }) {
+export function Scene({ me, actors, speakers, chairs, mutedSpeakerIds, onInspectActor, carriedId, heldIds, chatRipples, markers, onInput, onJoystickStart, canFlick, onFlick }: { me: Point; actors: readonly Actor[]; speakers: readonly Speaker[]; chairs: readonly Chair[]; mutedSpeakerIds?: ReadonlySet<string>; onInspectActor?: (peerId: string) => void; carriedId?: string | null; heldIds?: ReadonlySet<string>; chatRipples?: readonly ChatRipple[]; markers?: readonly Marker[]; onInput: (input: Point, run: boolean) => void; onJoystickStart?: () => void; canFlick: (now: number) => boolean; onFlick: (direction: Point) => void }) {
   const t = useT();
+  const reducedEmoteMotion = useReducedEmoteMotion();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const targetZoom = useRef(1);
   const zoomAnim = useRef(new Animated.Value(1)).current;
@@ -490,8 +488,8 @@ export function Scene({ me, actors, speakers, chairs, mutedSpeakerIds, onInspect
     return () => node.removeEventListener("wheel", onWheel);
   }, [zoomAnim]);
   const origin = useRef({ x: 0, y: 0 });
-  const latest = useRef({ onInput, canFlick, onFlick });
-  latest.current = { onInput, canFlick, onFlick };
+  const latest = useRef({ onInput, onJoystickStart, canFlick, onFlick });
+  latest.current = { onInput, onJoystickStart, canFlick, onFlick };
   const touch = useRef({ x: 0, y: 0 });
   const track = useRef<StickTrack>([]);
   const joystickTouch = useRef<number | null>(null);
@@ -502,6 +500,7 @@ export function Scene({ me, actors, speakers, chairs, mutedSpeakerIds, onInspect
       return direction && latest.current.canFlick(now) ? direction : null;
     };
     const start = (pageX: number, pageY: number) => {
+      latest.current.onJoystickStart?.();
       touch.current = { x: pageX, y: pageY };
       track.current = trackStick([], 0, 0, Date.now());
       setStick({ x: pageX - origin.current.x, y: pageY - origin.current.y, dx: 0, dy: 0, run: false, tackleReady: false });
@@ -670,7 +669,7 @@ export function Scene({ me, actors, speakers, chairs, mutedSpeakerIds, onInspect
             </View>
           );
         })}
-        {actors.map((actor) => <ActorMemo key={actor.id} actor={actor} onInspect={actor.id === "me" ? undefined : onInspectActor} />)}
+        {actors.map((actor) => <ActorMemo key={actor.id} actor={actor} onInspect={actor.id === "me" ? undefined : onInspectActor} reducedEmoteMotion={reducedEmoteMotion} />)}
         {(markers ?? []).map((marker) => {
           const at = place(marker);
           return (

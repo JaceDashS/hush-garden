@@ -62,7 +62,7 @@ import { MAX_SPEAKERS, audibleCount, defaultSound, lookOf, type SourceLook, type
 import { MAX_STAMINA, RUN_SPEED, initialStaminaState, spendTackleStamina, stepStamina, type StaminaState } from "../domain/stamina";
 import { LATE_JOIN_MS, PARACHUTE_LAND_MS, PARACHUTE_MS } from "../domain/spawn";
 import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, TACKLE_MS, TACKLE_SPEED, tackleTarget, type ImpactRole } from "../domain/tackle";
-import { EMOTE_CHOICES, EMOTE_COOLDOWN_MS, EMOTE_DURATION_MS, EMOTE_ICONS, type Emote } from "../domain/emotes";
+import { EMOTE_CHOICES, EMOTE_COOLDOWN_MS, EMOTE_DURATION_MS, EMOTE_ICONS, type ActiveEmote, type Emote } from "../domain/emotes";
 import type { TextKey } from "../domain/text";
 import { GARDEN_SIZE, TILE_WIDTH, WALK_SPEED, clampToGarden, distance, keysToInput, step, toGarden, toScreen, updateMovementKey, type Point } from "../domain/world";
 import { Scene, groundSpotFor, type Actor, type ChatRipple, type Marker } from "../game/Scene";
@@ -225,9 +225,31 @@ export function Game({
   const changeSpeakersRef = useRef<(next: Speaker[], changedId?: string) => void>(() => undefined);
   const [emoteOpen, setEmoteOpen] = useState(false);
   const emoteOpenRef = useRef(false);
-  emoteOpenRef.current = emoteOpen;
-  const [emotes, setEmotes] = useState<Record<string, { icon: Emote; shownAt: number }>>({});
+  const emotesAvailable = useRef(false);
+  const emotePicker = useRef<React.ComponentRef<typeof View>>(null);
+  const emoteTrigger = useRef<React.ComponentRef<typeof View>>(null);
+  const [emoteCooling, setEmoteCooling] = useState(false);
+  const [emotes, setEmotes] = useState<Record<string, ActiveEmote>>({});
   const lastEmoteSentAt = useRef(0);
+  const closeEmotePicker = useCallback((restoreFocus = false) => {
+    if (!emoteOpenRef.current) return;
+    emoteOpenRef.current = false;
+    setEmoteOpen(false);
+    if (restoreFocus && Platform.OS === "web") emoteTrigger.current?.focus();
+  }, []);
+  const toggleEmotePicker = useCallback(() => {
+    if (emoteOpenRef.current) {
+      closeEmotePicker(true);
+    } else if (emotesAvailable.current) {
+      emoteOpenRef.current = true;
+      setEmoteOpen(true);
+    }
+  }, [closeEmotePicker]);
+  useEffect(() => {
+    if (!emoteCooling) return;
+    const timer = setTimeout(() => setEmoteCooling(false), Math.max(0, lastEmoteSentAt.current + EMOTE_COOLDOWN_MS - Date.now()));
+    return () => clearTimeout(timer);
+  }, [emoteCooling]);
   const showEmote = useCallback((id: string, icon: Emote) => {
     const now = Date.now();
     setEmotes((current) => {
@@ -489,6 +511,13 @@ export function Game({
     };
     const focusIn = (event: FocusEvent) => {
       if (isTypingTarget(event.target)) clear();
+      if (!emoteOpenRef.current || !(event.target instanceof HTMLElement)) return;
+      const picker = emotePicker.current as unknown as HTMLElement | null;
+      if (picker?.contains(event.target)) {
+        clear();
+      } else if (event.target !== (emoteTrigger.current as unknown as HTMLElement | null)) {
+        closeEmotePicker();
+      }
     };
     const down = (event: KeyboardEvent) => {
       if (linkRef.current === "replaced" || linkRef.current === "adminClosed") return;
@@ -497,24 +526,35 @@ export function Game({
       if (event.key === "Escape" && !event.repeat) {
         event.preventDefault();
         clear();
-        if (emoteOpenRef.current) setEmoteOpen(false);
+        if (emoteOpenRef.current) closeEmotePicker(true);
         else setPanel((open) => (open ? null : typing ? open : "settings"));
         return;
       }
-      if (event.key === "Enter" && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        if (typing) return;
-        if (!panelRef.current && chatInput.current) {
+      if (typing) return;
+      const plainKey = !event.ctrlKey && !event.metaKey && !event.altKey;
+      if (event.code === "KeyE" && !event.repeat && plainKey && emotesAvailable.current) {
+        event.preventDefault();
+        clear();
+        toggleEmotePicker();
+        return;
+      }
+      const picker = emotePicker.current as unknown as HTMLElement | null;
+      if (emoteOpenRef.current && event.target instanceof HTMLElement && picker?.contains(event.target)) {
+        if (plainKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+          event.preventDefault();
+          const choices = [...picker.querySelectorAll<HTMLElement>('[role="button"]')];
+          const current = choices.indexOf(event.target);
+          const offset = event.key === "ArrowRight" ? 1 : -1;
+          choices[(current + offset + choices.length) % choices.length]?.focus();
+        }
+        return;
+      }
+      if (event.key === "Enter" && !event.repeat && plainKey) {
+        if (event.target !== (emoteTrigger.current as unknown as HTMLElement | null) && !panelRef.current && chatInput.current) {
           event.preventDefault();
           clear();
           chatInput.current.focus();
         }
-        return;
-      }
-      if (typing) return;
-      if (event.code === "KeyE" && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !panelRef.current) {
-        event.preventDefault();
-        clear();
-        setEmoteOpen((open) => !open);
         return;
       }
       if (event.code === "KeyZ" && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -547,7 +587,7 @@ export function Game({
       document.removeEventListener("visibilitychange", clear);
       clear();
     };
-  }, [startTackle]);
+  }, [closeEmotePicker, startTackle, toggleEmotePicker]);
 
   useEffect(() => {
     let frame = 0;
@@ -1633,10 +1673,11 @@ export function Game({
 
   // --- chat and account --------------------------------------------------------------------------------------
   const sendEmote = (emote: Emote) => {
-    setEmoteOpen(false);
     const now = Date.now();
     if (now - lastEmoteSentAt.current < EMOTE_COOLDOWN_MS) return;
     lastEmoteSentAt.current = now;
+    setEmoteCooling(true);
+    closeEmotePicker(true);
     showEmote("me", emote);
     const message = { t: "emote", emote } as const;
     if (isRoom) mesh.current?.broadcast(message);
@@ -1748,7 +1789,7 @@ export function Game({
         name: player.name,
         label: player.place,
         bubble: blocked ? undefined : bubbles[player.id]?.text,
-        emote: blocked ? undefined : emotes[player.id]?.icon,
+        emote: blocked ? undefined : emotes[player.id],
         kind: player.character,
         custom: player.custom,
         facing: motion[player.id]?.facing,
@@ -1769,7 +1810,7 @@ export function Game({
       name: isLocalTest ? testName : myName,
       label: isLocalTest ? testPlace : place || "…",
       bubble: bubbles.me?.text,
-      emote: emotes.me?.icon,
+      emote: emotes.me,
       kind: settings.character,
       custom: settings.customCharacter || undefined,
       facing,
@@ -1868,6 +1909,25 @@ export function Game({
   );
   const showEditor = editing && !!carried && !action;
   const showChat = !showEditor && (isLocalTest || (online && link === "online"));
+  const showComposer = showChat || (!online && !showEditor);
+  const canOpenEmotes = showComposer && !panel && !askNature && !selectedMember;
+  emotesAvailable.current = canOpenEmotes;
+  useEffect(() => {
+    if (!canOpenEmotes) closeEmotePicker();
+    else if (emoteOpen && Platform.OS === "web") {
+      const picker = emotePicker.current as unknown as HTMLElement | null;
+      picker?.querySelector<HTMLElement>('[role="button"]')?.focus();
+    }
+  }, [canOpenEmotes, closeEmotePicker, emoteOpen]);
+  const emoteLabel = t("emote.open") + (Platform.OS === "web" ? " (E)" : "");
+  const setEmoteTrigger = useCallback((node: React.ComponentRef<typeof View> | null) => {
+    emoteTrigger.current = node;
+    if (node && Platform.OS === "web") {
+      const element = node as unknown as HTMLElement;
+      element.title = emoteLabel;
+      element.setAttribute("aria-keyshortcuts", "E");
+    }
+  }, [emoteLabel]);
 
   const settingsHandlers = useRef({ onSettings, changeName, togglePlay, logout, onExit, downloadNature, developer });
   settingsHandlers.current = { onSettings, changeName, togglePlay, logout, onExit, downloadNature, developer };
@@ -1958,6 +2018,7 @@ export function Game({
             joystick.current = input;
             joystickRun.current = run;
           }}
+          onJoystickStart={closeEmotePicker}
           canFlick={(now) => canTackle(now, true)}
           onFlick={(direction) => startTackle(direction, true)}
         />
@@ -2001,17 +2062,19 @@ export function Game({
           </View>
         </View>
 
-        {(showChat || !online) && (
+        {showComposer && (
           <View pointerEvents="box-none" style={{ position: "absolute", left: 10, right: wide ? 100 : 10, bottom: insets.bottom + 10, maxWidth: 520, gap: 6 }}>
             {showChat && <ChatLog entries={visibleChat} />}
-            {emoteOpen && (
+            {emoteOpen && canOpenEmotes && (
               <View
+                ref={emotePicker}
+                accessibilityRole="toolbar"
                 accessibilityLabel={t("emote.open")}
                 testID="emote-picker"
                 style={{ alignSelf: "flex-start", flexDirection: "row", flexWrap: "wrap", gap: 5, padding: 6, borderRadius: 14, borderWidth: 1.5, borderColor: colors.panelEdge, backgroundColor: colors.panel }}
               >
                 {EMOTE_CHOICES.map((emote) => (
-                  <IconBtn key={emote} label={t(`emote.${emote}`)} onPress={() => sendEmote(emote)} testID={`send-emote-${emote}`}>
+                  <IconBtn key={emote} label={t(`emote.${emote}`)} onPress={() => sendEmote(emote)} disabled={emoteCooling} testID={`send-emote-${emote}`}>
                     <T size={22}>{EMOTE_ICONS[emote]}</T>
                   </IconBtn>
                 ))}
@@ -2019,17 +2082,20 @@ export function Game({
             )}
             <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "flex-end", gap: 6 }}>
               <IconBtn
-                label={t("emote.open") + (Platform.OS === "web" ? " (E)" : "")}
-                onPress={() => { chatInput.current?.blur(); setEmoteOpen((open) => !open); }}
+                buttonRef={setEmoteTrigger}
+                label={emoteLabel}
+                expanded={emoteOpen && canOpenEmotes}
+                onPress={() => { chatInput.current?.blur(); toggleEmotePicker(); }}
                 variant={emoteOpen ? "mint" : "plain"}
                 testID="emote-toggle"
               >
-                <T size={24} weight="800">+</T>
+                <T size={23} weight="800" style={{ marginRight: 5, marginTop: -3 }}>+</T>
+                <T size={12} style={{ position: "absolute", right: 3, bottom: 2 }}>{EMOTE_ICONS.joy}</T>
               </IconBtn>
               {showChat && (isLocalTest || entry?.canChat ? (
                 <>
                   <View style={{ flex: 1 }}>
-                    <Input inputRef={chatInput} label={t("chat.label")} placeholder={t("chat.placeholder")} value={draft} maxLength={CHAT_MAX_LENGTH} onChangeText={setDraft} onSubmit={sendChat} testID="chat-input" />
+                    <Input inputRef={chatInput} label={t("chat.label")} placeholder={t("chat.placeholder")} value={draft} maxLength={CHAT_MAX_LENGTH} onChangeText={setDraft} onFocus={() => closeEmotePicker()} onSubmit={sendChat} testID="chat-input" />
                   </View>
                   <Btn variant="primary" title={t("chat.send")} disabled={!draft.trim()} onPress={sendChat} testID="chat-send" />
                 </>

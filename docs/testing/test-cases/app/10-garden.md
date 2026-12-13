@@ -572,6 +572,26 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Browser verification showed Sweat above the local character after using plus and Heart above a remote character after a room relay. The local overlay expired, E opened the picker outside chat, and blocking the remote participant removed their overlay.
 - [Design](../../../design/app/10-garden.md#emote-overlays).
 
+### Keyboard Picker
+
+- Input — A focused garden with a chat draft available.
+- Steps — Press E, press Right, and send with Enter. Reopen with E, press Escape, then focus chat and type E.
+- Result — The picker focuses Joy on open, Right moves to Sweat without moving the character, and Enter shows Sweat. Selection and Escape return focus to plus. E in chat adds a letter to the draft.
+
+### Repeat Emote With Chat
+
+- Input — Two Test Garden tabs and an active two-line chat bubble from the sender.
+- Steps — Send Heart, reopen the picker during the 650 ms cooldown, then send Heart again once the choices become available.
+- Result — The picker stays open during cooldown. Both views play a fresh Heart entrance after the accepted repeat. The bubble and icon remain separate, and the icon fades within 2.4 seconds of the last accepted send.
+
+### Touch And Reduced Motion
+
+- Input — A narrow viewport with the system's reduced-motion setting enabled.
+- Steps — Open the picker with plus, tap the scene, reopen it, focus chat, then reopen it and select Sweat.
+- Result — The scene tap and chat focus close the picker. The chat controls remain usable, and Sweat appears at full size and disappears without animation.
+
+The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs received the repeated Heart, and the two-line bubble and icon had separate bounds. All five touch targets were 44 px wide. With reduced motion emulated, opacity stayed at one until the icon expired.
+
 ## Building Structures
 
 - Input — An empty-handed player in a private garden or a room.

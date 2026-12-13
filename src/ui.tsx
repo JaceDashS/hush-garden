@@ -71,7 +71,7 @@ const COMPOSITION_SUBMIT_DELAY_MS = 30;
 
 type InputHandle = React.ComponentRef<typeof TextInput>;
 
-export function Input({ label, value, onChangeText, secure, onSubmit, testID, maxLength, placeholder, inputRef, autoFocus, submitBehavior }: { label: string; value: string; onChangeText: (text: string) => void; secure?: boolean; onSubmit?: () => void; testID?: string; maxLength?: number; placeholder?: string; inputRef?: React.Ref<InputHandle>; autoFocus?: boolean; submitBehavior?: "submit" }) {
+export function Input({ label, value, onChangeText, secure, onSubmit, onFocus, testID, maxLength, placeholder, inputRef, autoFocus, submitBehavior }: { label: string; value: string; onChangeText: (text: string) => void; secure?: boolean; onSubmit?: () => void; onFocus?: () => void; testID?: string; maxLength?: number; placeholder?: string; inputRef?: React.Ref<InputHandle>; autoFocus?: boolean; submitBehavior?: "submit" }) {
   const submitRef = useRef(onSubmit);
   submitRef.current = onSubmit;
   const lastSubmitAt = useRef(0);
@@ -103,7 +103,7 @@ export function Input({ label, value, onChangeText, secure, onSubmit, testID, ma
     else if (inputRef) (inputRef as React.MutableRefObject<InputHandle | null>).current = instance;
   };
   return (
-    <TextInput ref={setRef} autoFocus={autoFocus} submitBehavior={submitBehavior}
+    <TextInput ref={setRef} autoFocus={autoFocus} onFocus={onFocus} submitBehavior={submitBehavior}
       onKeyPress={(event) => {
         const key = event.nativeEvent as unknown as KeyboardEvent;
         const composing = key.isComposing || key.keyCode === 229;
@@ -300,14 +300,27 @@ export function Knob({ label, value, min, max, onChange, log, format = (v) => St
 }
 
 /** A round button that shows a picture instead of text. `label` is what screen readers say. */
-export function IconBtn({ label, onPress, children, size = 44, variant = "plain", testID }: { label: string; onPress: () => void; children: React.ReactNode; size?: number; variant?: "plain" | "mint"; testID?: string }) {
+export function IconBtn({ label, onPress, children, size = 44, variant = "plain", testID, buttonRef, expanded, disabled }: {
+  label: string;
+  onPress: () => void;
+  children: React.ReactNode;
+  size?: number;
+  variant?: "plain" | "mint";
+  testID?: string;
+  buttonRef?: React.Ref<React.ComponentRef<typeof Pressable>>;
+  expanded?: boolean;
+  disabled?: boolean;
+}) {
   return (
     <Pressable
+      ref={buttonRef}
       accessibilityRole="button"
       accessibilityLabel={label}
+      aria-expanded={expanded}
       testID={testID}
+      disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => ({ width: size, height: size, borderRadius: size / 2, backgroundColor: variant === "mint" ? colors.mint : colors.white, borderWidth: 2, borderColor: variant === "mint" ? colors.mintDeep : colors.panelEdge, borderBottomWidth: pressed ? 2 : 4, alignItems: "center", justifyContent: "center" })}
+      style={({ pressed }) => ({ width: size, height: size, borderRadius: size / 2, backgroundColor: variant === "mint" ? colors.mint : colors.white, borderWidth: 2, borderColor: variant === "mint" ? colors.mintDeep : colors.panelEdge, borderBottomWidth: pressed ? 2 : 4, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.5 : 1 })}
     >
       {children}
     </Pressable>
