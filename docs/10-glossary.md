@@ -211,6 +211,6 @@ An in app writing dialog that posts a public comment with the canonical product 
 
 ## Placed Structure
 
-- An object placed in the garden through Build structure. Speakers affect audio and chairs are scenery.
-- Code — `Speaker`, `Chair`, `Game` and `Scene`.
+- An object placed in the garden through the Build structure dropdown: speakers (audio sources), chairs (one-person seats), and decorations (planters and garden lanterns).
+- Code — `Speaker`, `Chair`, `Decoration`, `BuildMenu`, `Game` and `Scene`.
 - [Building Structures](design/app/10-garden.md#building-structures).

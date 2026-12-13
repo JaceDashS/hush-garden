@@ -498,20 +498,23 @@ flowchart LR
 
 ## Building Structures
 
-- Input — A structure selection or a nearby chair removal.
-- Output — `Game` opens a two-item picker. Speaker uses the existing creation animation and carry controls. Chair goes directly to the same ground offset used by Put down. The room socket supplies shared chair positions, while an offline garden saves positions with its local layout.
-- Code — `src/screens/Game.tsx`, `src/domain/chairs.ts`, `src/domain/garden.ts`, `src/api/roomSocket.ts`, `src/game/ChairArt.tsx` and `src/game/Scene.tsx`.
-- Chairs remain separate from the audio sources. Speaker presets replace only speakers. The garden reset clears its placed objects. The room selector hides the Chair choice if the server's room snapshot has no chair support.
+- Input — Build structure menu selection (Speaker, Chair, Planter, Garden lantern), nearby Sit/Stand actions (button or F), and nearby removal actions.
+- Output — `BuildMenu` renders a nonmodal animated dropdown below the top-left button with small SVG previews, honoring `useReducedEmoteMotion()` and enabling pointer/button input only while open. Speaker uses the existing creation animation and carry controls; Chair, Planter, and Garden lantern place directly at the ground offset in front of the character.
+- Code — `src/components/BuildMenu.tsx`, `src/screens/Game.tsx`, `src/domain/chairs.ts` (`normalizeChairs`, `normalizeDecorations`, `normalizeSeats`, `LocalSeatState` helpers), `src/domain/garden.ts`, `src/api/roomSocket.ts`, `src/game/ChairArt.tsx`, `src/game/DecorationArt.tsx`, `src/game/characters.tsx`, `src/game/imageCharacter.tsx`, and `src/game/Scene.tsx`.
+- Capability detection: in room mode, Chair is shown when `roomHello` includes `chairs`, decorations (`planter`, `lantern`) are shown when `roomHello` includes `decorations`, and room seating is enabled when `roomHello` includes `seats`. Decorations stay separate from `chairs` on the wire so older clients never render them as chairs.
+- Seating state machine: in rooms, clicking Sit sends `sit` and displays a pending state until `seat` acknowledges it (or `sitDenied` reports `occupied`/`unavailable`). Moving or pressing Stand clears the local seat immediately, sends an ordered WS `stand`, ignores any late `seat` acceptance for a cancelled request until `stand` returns, and rebroadcasts the player's latest coordinates after authoritative `stand` so P2P packet ordering cannot leave remote players stuck. Seated remote players snap to the chair coordinates and ignore stale P2P `move`/`helloPos` frames while seated. Private garden seating is transient and never persisted.
 
 ```mermaid
 flowchart LR
-    A[Build structure] --> B[Chair]
-    A --> C[Speaker]
-    B --> D[Place on ground]
-    C --> E[Carry and put down]
+    A["Build structure (B)"] --> B[Speaker]
+    A --> C[Chair]
+    A --> D["Planter / Garden lantern"]
+    C --> E["Sit (F) -> Pending -> Ack"]
+    E --> F[Seated on chair]
+    F --> G["Move / Stand (F) / Knock -> Stand + Rebroadcast"]
 ```
 
-- Input — An offline garden has a chair and a speaker.
-- Steps — Apply a speaker preset and reload the app.
-- Result — Speakers use the preset while the chair remains in its saved position.
+- Input — An offline garden has a chair, a planter, and a speaker.
+- Steps — Sit on the chair, move to stand up, apply a speaker preset, and reload the app.
+- Result — Seating clears on movement without persisting; speakers use the preset while the chair and planter remain in their saved positions; garden reset clears them.
 - [Spec](../../specs/app/10-garden.md#building-structures) · [Architecture](../../architecture/10-overview.md#modules) · [Tests](../../testing/test-cases/app/10-garden.md#building-structures).

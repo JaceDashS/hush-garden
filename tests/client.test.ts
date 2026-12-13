@@ -743,3 +743,58 @@ test("room peers without a direct link exchange game messages through the server
   });
   assert.equal(parseRoomServerMessage(JSON.stringify({ t: "relay", from: "a", data: "move" })), null);
 });
+
+test("room socket parses decorations, seats, and preserves capability absence for older servers", () => {
+  const baseRoom = {
+    id: "default",
+    code: "ABCDEF",
+    name: "Hush Garden",
+    visibility: "public",
+    hostPeerId: "p1",
+    hostName: "Host",
+    hostCountry: { code: "KR", name: "South Korea" },
+    playerCount: 1,
+    maxPlayers: 16,
+    allowInteraction: true,
+    allowGuestEdit: false,
+    createdAt: 1,
+    permanent: true,
+  };
+  const oldHello = parseRoomServerMessage(JSON.stringify({
+    t: "roomHello",
+    peerId: "p1",
+    room: baseRoom,
+    members: [],
+    speakers: [],
+    chairs: [{ id: "c1", x: 5, y: 6 }],
+    blocks: { blockedPeerIds: [], blockedByMePeerIds: [], blockedOwnerKeys: [] },
+  }));
+  assert.ok(oldHello && oldHello.t === "roomHello");
+  assert.equal(oldHello.chairs?.length, 1);
+  assert.equal(oldHello.decorations, undefined, "older server omits decorations capability");
+  assert.equal(oldHello.seats, undefined, "older server omits seats capability");
+
+  const newHello = parseRoomServerMessage(JSON.stringify({
+    t: "roomHello",
+    peerId: "p1",
+    room: baseRoom,
+    members: [],
+    speakers: [],
+    chairs: [{ id: "c1", x: 5, y: 6 }],
+    decorations: [{ id: "d1", kind: "planter", x: 8, y: 9 }, { id: "d2", kind: "unknown", x: 1, y: 1 }],
+    seats: [{ chairId: "c1", peerId: "p2" }],
+    blocks: { blockedPeerIds: [], blockedByMePeerIds: [], blockedOwnerKeys: [] },
+  }));
+  assert.ok(newHello && newHello.t === "roomHello");
+  assert.deepEqual(newHello.decorations, [{ id: "d1", kind: "planter", x: 8, y: 9 }]);
+  assert.deepEqual(newHello.seats, [{ chairId: "c1", peerId: "p2" }]);
+
+  assert.deepEqual(parseRoomServerMessage(JSON.stringify({ t: "decorations", decorations: [{ id: "l1", kind: "lantern", x: 4, y: 4 }] })), {
+    t: "decorations",
+    decorations: [{ id: "l1", kind: "lantern", x: 4, y: 4 }],
+  });
+  assert.deepEqual(parseRoomServerMessage(JSON.stringify({ t: "seat", playerId: "p2", id: "c1" })), { t: "seat", playerId: "p2", id: "c1" });
+  assert.deepEqual(parseRoomServerMessage(JSON.stringify({ t: "stand", playerId: "p2", id: "c1" })), { t: "stand", playerId: "p2", id: "c1" });
+  assert.deepEqual(parseRoomServerMessage(JSON.stringify({ t: "sitDenied", id: "c1", reason: "occupied" })), { t: "sitDenied", id: "c1", reason: "occupied" });
+  assert.deepEqual(parseRoomServerMessage(JSON.stringify({ t: "sitDenied", id: "c1", reason: "other" })), { t: "sitDenied", id: "c1", reason: "unavailable" });
+});

@@ -1,4 +1,4 @@
-import { normalizeChairs, type Chair } from "../domain/chairs";
+import { normalizeChairs, normalizeDecorations, normalizeSeats, type Chair, type Decoration } from "../domain/chairs";
 import { normalizeCharacter, type CharacterKind } from "../domain/characters";
 import { normalizeSpeakers } from "../domain/garden";
 import { isCharacterId } from "../domain/imageCharacters";
@@ -103,12 +103,24 @@ export function parseRoomServerMessage(text: string): RoomServerMessage | null {
         members: m.members.map(toRoomMember).filter((item): item is RoomMember => item !== null),
         speakers: toRoomSpeakers(m.speakers),
         ...(Array.isArray(m.chairs) ? { chairs: normalizeChairs(m.chairs) } : {}),
+        ...(Array.isArray(m.decorations) ? { decorations: normalizeDecorations(m.decorations) } : {}),
+        ...(Array.isArray(m.seats) ? { seats: normalizeSeats(m.seats) } : {}),
         ownerKey: typeof m.ownerKey === "string" ? m.ownerKey : undefined,
         blocks: toBlocks(m.blocks),
       };
     }
     case "chairs":
       return Array.isArray(m.chairs) ? { t: "chairs", chairs: normalizeChairs(m.chairs) } : null;
+    case "decorations":
+      return Array.isArray(m.decorations) ? { t: "decorations", decorations: normalizeDecorations(m.decorations) } : null;
+    case "seat":
+      return typeof m.playerId === "string" && typeof m.id === "string" ? { t: "seat", playerId: m.playerId, id: m.id } : null;
+    case "stand":
+      return typeof m.playerId === "string" && typeof m.id === "string" ? { t: "stand", playerId: m.playerId, id: m.id } : null;
+    case "sitDenied":
+      return typeof m.id === "string"
+        ? { t: "sitDenied", id: m.id, reason: m.reason === "occupied" ? "occupied" : "unavailable" }
+        : null;
     case "blocksUpdated":
       return { t: "blocksUpdated", blocks: toBlocks(m.blocks) };
     case "peerJoined": {
@@ -261,6 +273,22 @@ export class RoomSocket {
 
   removeChair(id: string): void {
     this.sendJson({ t: "removeChair", id });
+  }
+
+  placeDecoration(decoration: Decoration): void {
+    this.sendJson({ t: "placeDecoration", decoration });
+  }
+
+  removeDecoration(id: string): void {
+    this.sendJson({ t: "removeDecoration", id });
+  }
+
+  sit(id: string): void {
+    this.sendJson({ t: "sit", id });
+  }
+
+  stand(id?: string): void {
+    this.sendJson({ t: "stand", ...(id ? { id } : {}) });
   }
 
   deleteSpeaker(id: string): void {

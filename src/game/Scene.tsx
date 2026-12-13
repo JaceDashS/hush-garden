@@ -15,8 +15,9 @@ import { NO_TOUCH_SCROLL, T, colors } from "../ui";
 import { CHARACTER_FEET, CHARACTER_SIZE, Character } from "./characters";
 import { ImageCharacter, SheetLoading, useSheet } from "./imageCharacter";
 import { FxView, PropView } from "./props";
-import type { Chair } from "../domain/chairs";
+import type { Chair, Decoration } from "../domain/chairs";
 import { CHAIR_SIZE, ChairArt } from "./ChairArt";
+import { DECORATION_SIZES, DecorationArt } from "./DecorationArt";
 import type { ActiveEmote } from "../domain/emotes";
 import { EmoteOverlay, useReducedEmoteMotion } from "./EmoteOverlay";
 import { GrayscaleContext } from "./GardenSvg";
@@ -42,6 +43,7 @@ export interface Actor {
   custom?: string;
   facing?: 1 | -1;
   walking?: boolean;
+  seated?: boolean;
   muted?: boolean;
   grayscale?: boolean;
   grayscaleProp?: boolean;
@@ -324,8 +326,8 @@ function ActorBody({ actor, moment, progress, sheet, bonkProgress, bonkStunProgr
 
   if (!moment) {
     return (
-      <View style={[{ width: CHARACTER_SIZE.width, height: CHARACTER_SIZE.height }, hitTransform]}>
-        {actor.custom ? <ImageCharacter id={actor.custom} sheet={sheet} facing={facing} walking={actor.walking} carrying={!!actor.carrying} muted={actor.muted} /> : <Character kind={actor.kind} facing={facing} walking={actor.walking} carrying={!!actor.carrying} muted={actor.muted} />}
+      <View testID={actor.seated ? `seated-actor-${actor.id}` : undefined} style={[{ width: CHARACTER_SIZE.width, height: CHARACTER_SIZE.height }, hitTransform]}>
+        {actor.custom ? <ImageCharacter id={actor.custom} sheet={sheet} facing={facing} walking={actor.walking} carrying={!!actor.carrying} muted={actor.muted} seated={actor.seated} /> : <Character kind={actor.kind} facing={facing} walking={actor.walking} carrying={!!actor.carrying} muted={actor.muted} seated={actor.seated} />}
         {!!actor.carrying && (
           <GrayscaleContext.Provider value={!!actor.grayscaleProp}>
             <PropView prop={CARRY} form="speaker" look={actor.carrying} facing={facing} origin={CHARACTER_FEET} />
@@ -391,8 +393,9 @@ function ActorView({ actor, onInspect, reducedEmoteMotion }: { actor: Actor; onI
   // While lifting or putting down, the name rises and sinks with the speaker instead of jumping.
   const lifting = action && (action.name === "lift" || action.name === "putDown") && moment;
   const headroom = lifting ? CARRY_HEIGHT * Math.max(0, Math.min(1, moment.prop.y / CARRY.y)) : actor.carrying || action ? CARRY_HEIGHT : 0;
+  const seatLift = actor.seated ? 11 : 0;
   return (
-    <View pointerEvents={onInspect ? "box-none" : "none"} style={{ position: "absolute", left: at.left - 90, top: at.top - CHARACTER_SIZE.height - 44 - LABEL_HEIGHT - headroom, width: 180, alignItems: "center", zIndex: depth(actor) }}>
+    <View pointerEvents={onInspect ? "box-none" : "none"} style={{ position: "absolute", left: at.left - 90, top: at.top - CHARACTER_SIZE.height - 44 - LABEL_HEIGHT - headroom - seatLift, width: 180, alignItems: "center", zIndex: depth(actor) + (actor.seated ? 1 : 0) }}>
       <View pointerEvents="none" style={{ width: 180, height: 40, alignItems: "center" }}>
         <View style={{ position: "absolute", bottom: 0, width: 218, flexDirection: "row", alignItems: "flex-end", justifyContent: "center", gap: 4 }}>
           {!!actor.custom && !sheet.ready && !actor.bubble && <SheetLoading />}
@@ -440,6 +443,7 @@ const ActorMemo = React.memo(ActorView, (a, b) =>
   a.actor.label === b.actor.label &&
   a.actor.facing === b.actor.facing &&
   a.actor.walking === b.actor.walking &&
+  a.actor.seated === b.actor.seated &&
   a.actor.muted === b.actor.muted &&
   a.actor.grayscale === b.actor.grayscale &&
   a.actor.grayscaleProp === b.actor.grayscaleProp &&
@@ -461,7 +465,7 @@ const ActorMemo = React.memo(ActorView, (a, b) =>
  * `carriedId` is the speaker a character holds: it is drawn in that character's hands, not on the ground, while
  * its sound shadow follows the position it has in `speakers`. `markers` are pressable things placed in the garden.
  */
-export function Scene({ me, actors, speakers, chairs, mutedSpeakerIds, onInspectActor, carriedId, heldIds, chatRipples, markers, onInput, onJoystickStart, canFlick, onFlick }: { me: Point; actors: readonly Actor[]; speakers: readonly Speaker[]; chairs: readonly Chair[]; mutedSpeakerIds?: ReadonlySet<string>; onInspectActor?: (peerId: string) => void; carriedId?: string | null; heldIds?: ReadonlySet<string>; chatRipples?: readonly ChatRipple[]; markers?: readonly Marker[]; onInput: (input: Point, run: boolean) => void; onJoystickStart?: () => void; canFlick: (now: number) => boolean; onFlick: (direction: Point) => void }) {
+export function Scene({ me, actors, speakers, chairs, decorations, mutedSpeakerIds, onInspectActor, carriedId, heldIds, chatRipples, markers, onInput, onJoystickStart, canFlick, onFlick }: { me: Point; actors: readonly Actor[]; speakers: readonly Speaker[]; chairs: readonly Chair[]; decorations?: readonly Decoration[]; mutedSpeakerIds?: ReadonlySet<string>; onInspectActor?: (peerId: string) => void; carriedId?: string | null; heldIds?: ReadonlySet<string>; chatRipples?: readonly ChatRipple[]; markers?: readonly Marker[]; onInput: (input: Point, run: boolean) => void; onJoystickStart?: () => void; canFlick: (now: number) => boolean; onFlick: (direction: Point) => void }) {
   const t = useT();
   const reducedEmoteMotion = useReducedEmoteMotion();
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -666,6 +670,15 @@ export function Scene({ me, actors, speakers, chairs, mutedSpeakerIds, onInspect
           return (
             <View key={chair.id} testID={`chair-${chair.id}`} pointerEvents="none" style={{ position: "absolute", left: at.left - CHAIR_SIZE.width / 2, top: at.top - CHAIR_SIZE.height + 5, zIndex: depth(chair) }}>
               <ChairArt />
+            </View>
+          );
+        })}
+        {(decorations ?? []).map((decoration) => {
+          const at = place(decoration);
+          const itemSize = DECORATION_SIZES[decoration.kind];
+          return (
+            <View key={decoration.id} testID={`decoration-${decoration.id}`} pointerEvents="none" style={{ position: "absolute", left: at.left - itemSize.width / 2, top: at.top - itemSize.height + 6, zIndex: depth(decoration) }}>
+              <DecorationArt kind={decoration.kind} />
             </View>
           );
         })}

@@ -37,14 +37,16 @@ export function T({ children, size = 14, weight = "500", tone = "ink", style, li
   return <Text selectable={false} numberOfLines={lines} style={[{ fontSize: size, fontWeight: weight, color: colors[tone], lineHeight: Math.round(size * 1.4) }, style]}>{children}</Text>;
 }
 
-export function Btn({ title, onPress, variant = "plain", disabled, small, testID, style }: { title: string; onPress: () => void; variant?: "primary" | "plain" | "mint" | "danger"; disabled?: boolean; small?: boolean; testID?: string; style?: StyleProp<ViewStyle> }) {
+export function Btn({ title, onPress, variant = "plain", disabled, small, testID, style, buttonRef, expanded }: { title: string; onPress: () => void; variant?: "primary" | "plain" | "mint" | "danger"; disabled?: boolean; small?: boolean; testID?: string; style?: StyleProp<ViewStyle>; buttonRef?: React.Ref<React.ComponentRef<typeof Pressable>>; expanded?: boolean }) {
   const fill = { primary: colors.accent, plain: colors.white, mint: colors.mint, danger: colors.white }[variant];
   const edge = { primary: colors.accentDeep, plain: colors.panelEdge, mint: colors.mintDeep, danger: colors.danger }[variant];
   return (
     <Pressable
+      ref={buttonRef}
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={{ disabled: !!disabled }}
+      aria-expanded={expanded}
       testID={testID}
       disabled={disabled}
       onPress={onPress}

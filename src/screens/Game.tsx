@@ -49,6 +49,7 @@ import { PlayerInfo } from "../components/PlayerInfo";
 import { dismissToast, showMessage, showToast } from "../toasts";
 import { loadNotices, showNotices } from "../api/notices";
 import { GardenStatus } from "../components/GardenStatus";
+import { BuildMenu } from "../components/BuildMenu";
 import { SOUND_KEY_CODE, SoundButton } from "../components/SoundButton";
 import { SpeakerEditor } from "../components/SpeakerEditor";
 import { clearPatch, startPatch, usePatchState } from "../audio/patchSession";
@@ -56,7 +57,20 @@ import { API_ORIGIN, TEST_GARDEN } from "../config";
 import { actionDuration, actionKindOf, liftTravel, type ActionName, type GroundSpot } from "../domain/actions";
 import { PICK_UP_TILES, resolveChatColor } from "../domain/characters";
 import { BUBBLE_MS, CHAT_MAX_LENGTH, CHAT_RANGE, appendChatEntry, cleanMessage, cueFor, inChatRange, type ChatEntry } from "../domain/chat";
-import { MAX_CHAIRS, type Chair } from "../domain/chairs";
+import {
+  EMPTY_LOCAL_SEAT,
+  MAX_CHAIRS,
+  MAX_DECORATIONS,
+  applyLocalSeatAck,
+  applyLocalSeatDenied,
+  applyLocalStandAck,
+  cancelOrStandRoomSeat,
+  requestRoomSit,
+  type Chair,
+  type Decoration,
+  type DecorationKind,
+  type LocalSeatState,
+} from "../domain/chairs";
 import { addSpeaker, applyPreset, deletePreset, moveSpeaker, removeSpeaker, resetGarden, savePreset, updateSpeaker, type MyGarden } from "../domain/garden";
 import { MAX_SPEAKERS, audibleCount, defaultSound, lookOf, type SourceLook, type Speaker, type SpeakerSound } from "../domain/sound";
 import { MAX_STAMINA, RUN_SPEED, initialStaminaState, spendTackleStamina, stepStamina, type StaminaState } from "../domain/stamina";
@@ -66,14 +80,16 @@ import { EMOTE_CHOICES, EMOTE_COOLDOWN_MS, EMOTE_DURATION_MS, EMOTE_ICONS, type 
 import type { TextKey } from "../domain/text";
 import { GARDEN_SIZE, TILE_WIDTH, WALK_SPEED, clampToGarden, distance, keysToInput, step, toGarden, toScreen, updateMovementKey, type Point } from "../domain/world";
 import { Scene, groundSpotFor, type Actor, type ChatRipple, type Marker } from "../game/Scene";
+import { useReducedEmoteMotion } from "../game/EmoteOverlay";
 import { useT } from "../i18n";
 import { requestCoordinates } from "../location";
 import { isBrowserNotificationSupported, sendNearbyChatNotification } from "../notifications";
 import type { Settings } from "../settings";
-import { Btn, Card, GearIcon, IconBtn, Input, Modal, T, colors } from "../ui";
+import { Btn, GearIcon, IconBtn, Input, Modal, T, colors } from "../ui";
 
-type Panel = null | "settings" | "presets" | "login" | "room" | "build";
+type Panel = null | "settings" | "presets" | "login" | "room";
 const NO_CHAIRS: readonly Chair[] = [];
+const NO_DECORATIONS: readonly Decoration[] = [];
 type Link = "consent" | "entering" | "online" | "lost" | "replaced" | "adminClosed";
 
 const SAVE_DELAY_MS = 350;
@@ -192,6 +208,20 @@ export function Game({
 
   const [publicSpeakers, setPublicSpeakers] = useState<Speaker[]>([]);
   const [roomChairs, setRoomChairs] = useState<Chair[] | undefined>();
+  const roomChairsRef = useRef<Chair[] | undefined>(roomChairs);
+  roomChairsRef.current = roomChairs;
+  const [roomDecorations, setRoomDecorations] = useState<Decoration[] | undefined>();
+  const [roomSeatsSupported, setRoomSeatsSupported] = useState(false);
+  const [roomSeats, setRoomSeats] = useState<Record<string, string>>({});
+  const roomSeatsRef = useRef<Record<string, string>>(roomSeats);
+  roomSeatsRef.current = roomSeats;
+  const [localSeat, setLocalSeat] = useState<LocalSeatState>(EMPTY_LOCAL_SEAT);
+  const localSeatRef = useRef<LocalSeatState>(localSeat);
+  localSeatRef.current = localSeat;
+  const [privateSeatChairId, setPrivateSeatChairId] = useState<string | null>(null);
+  const privateSeatRef = useRef<string | null>(privateSeatChairId);
+  privateSeatRef.current = privateSeatChairId;
+  const reducedMotion = useReducedEmoteMotion();
   const [others, setOthers] = useState<Record<string, RemotePlayer>>({});
   const [motion, setMotion] = useState<Record<string, { facing: 1 | -1; walking: boolean }>>({});
   const [remoteActions, setRemoteActions] = useState<Record<string, Actor["action"]>>({});
@@ -223,6 +253,12 @@ export function Game({
   const stunUntilRef = useRef(0);
   const tackle = useRef<{ direction: Point; startedAt: number; until: number; hit: boolean } | null>(null);
   const changeSpeakersRef = useRef<(next: Speaker[], changedId?: string) => void>(() => undefined);
+  const [buildOpen, setBuildOpen] = useState(false);
+  const buildOpenRef = useRef(false);
+  const buildAvailable = useRef(false);
+  const buildMenu = useRef<React.ComponentRef<typeof View>>(null);
+  const buildTrigger = useRef<React.ComponentRef<typeof View>>(null);
+  const sittableChairRef = useRef<Chair | null>(null);
   const [emoteOpen, setEmoteOpen] = useState(false);
   const emoteOpenRef = useRef(false);
   const emotesAvailable = useRef(false);
@@ -231,20 +267,36 @@ export function Game({
   const [emoteCooling, setEmoteCooling] = useState(false);
   const [emotes, setEmotes] = useState<Record<string, ActiveEmote>>({});
   const lastEmoteSentAt = useRef(0);
+  const closeBuildMenu = useCallback((restoreFocus = false) => {
+    if (!buildOpenRef.current) return;
+    buildOpenRef.current = false;
+    setBuildOpen(false);
+    if (restoreFocus && Platform.OS === "web") buildTrigger.current?.focus();
+  }, []);
   const closeEmotePicker = useCallback((restoreFocus = false) => {
     if (!emoteOpenRef.current) return;
     emoteOpenRef.current = false;
     setEmoteOpen(false);
     if (restoreFocus && Platform.OS === "web") emoteTrigger.current?.focus();
   }, []);
+  const toggleBuildMenu = useCallback(() => {
+    if (buildOpenRef.current) {
+      closeBuildMenu(true);
+    } else if (buildAvailable.current) {
+      closeEmotePicker();
+      buildOpenRef.current = true;
+      setBuildOpen(true);
+    }
+  }, [closeBuildMenu, closeEmotePicker]);
   const toggleEmotePicker = useCallback(() => {
     if (emoteOpenRef.current) {
       closeEmotePicker(true);
     } else if (emotesAvailable.current) {
+      closeBuildMenu();
       emoteOpenRef.current = true;
       setEmoteOpen(true);
     }
-  }, [closeEmotePicker]);
+  }, [closeBuildMenu, closeEmotePicker]);
   useEffect(() => {
     if (!emoteCooling) return;
     const timer = setTimeout(() => setEmoteCooling(false), Math.max(0, lastEmoteSentAt.current + EMOTE_COOLDOWN_MS - Date.now()));
@@ -282,6 +334,19 @@ export function Game({
 
   const placed = online ? publicSpeakers : garden.speakers;
   const chairs = (isRoom ? roomChairs : garden.chairs) ?? NO_CHAIRS;
+  const decorations = (isRoom ? roomDecorations : garden.decorations) ?? NO_DECORATIONS;
+  const mySeatedChairId = isRoom ? localSeat.seatedChairId : privateSeatChairId;
+  const myPendingChairId = isRoom ? localSeat.pendingSitChairId : null;
+  const chairById = useMemo(() => new Map(chairs.map((chair) => [chair.id, chair])), [chairs]);
+  const seatByPeer = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const [chairId, peerId] of Object.entries(roomSeats)) {
+      if (chairById.has(chairId)) map[peerId] = chairId;
+    }
+    return map;
+  }, [roomSeats, chairById]);
+  const seatByPeerRef = useRef<Record<string, string>>(seatByPeer);
+  seatByPeerRef.current = seatByPeer;
   const carriedAt = useMemo((): Point => {
     if (!action?.spot || (action.name !== "lift" && action.name !== "putDown")) return me;
     const travel = liftTravel(actionKindOf(settings.character, settings.customCharacter), action.name, clock - action.startedAt);
@@ -475,10 +540,64 @@ export function Game({
     }, duration);
   }, []);
 
+  const standUp = useCallback(() => {
+    if (isRoom) {
+      const { next, standChairId } = cancelOrStandRoomSeat(localSeatRef.current);
+      if (next !== localSeatRef.current) {
+        localSeatRef.current = next;
+        setLocalSeat(next);
+      }
+      if (standChairId) {
+        setRoomSeats((current) => {
+          if (current[standChairId] !== myId.current) return current;
+          const copy = { ...current };
+          delete copy[standChairId];
+          return copy;
+        });
+        roomSocket.current?.stand(standChairId);
+      }
+      return;
+    }
+    if (privateSeatRef.current) {
+      privateSeatRef.current = null;
+      setPrivateSeatChairId(null);
+    }
+  }, [isRoom]);
+
+  const sitOnChair = useCallback((chair: Chair) => {
+    const now = Date.now();
+    if (acting.current || carryIdRef.current || pendingHold.current || now < stunUntilRef.current || now < mySpawnAt.current + PARACHUTE_LAND_MS) return;
+    closeBuildMenu();
+    closeEmotePicker();
+    if (isRoom) {
+      if (!roomSeatsSupported) return;
+      const occupant = roomSeatsRef.current[chair.id];
+      if (occupant && occupant !== myId.current) {
+        flash("seat.occupied");
+        return;
+      }
+      const { next, send } = requestRoomSit(localSeatRef.current, chair.id);
+      localSeatRef.current = next;
+      setLocalSeat(next);
+      if (send) roomSocket.current?.sit(chair.id);
+      return;
+    }
+    privateSeatRef.current = chair.id;
+    setPrivateSeatChairId(chair.id);
+    const spot = { x: chair.x, y: chair.y };
+    meRef.current = spot;
+    setMe(spot);
+    setFacing(1);
+    setWalking(false);
+  }, [closeBuildMenu, closeEmotePicker, flash, isRoom, roomSeatsSupported]);
+
   const canTackle = useCallback((now: number, flick: boolean) => {
     const { exhausted, stamina, sprinting } = staminaRef.current;
     const ready = flick ? !exhausted && stamina > 0 : sprinting;
-    return ready && !acting.current && !panelRef.current && !carryIdRef.current &&
+    const seatedOrPending = isRoom
+      ? !!(localSeatRef.current.seatedChairId || localSeatRef.current.pendingSitChairId)
+      : !!privateSeatRef.current;
+    return ready && !seatedOrPending && !acting.current && !panelRef.current && !carryIdRef.current &&
       linkRef.current === "online" && now >= stunUntilRef.current && now >= mySpawnAt.current + PARACHUTE_LAND_MS &&
       !tackle.current && (!isRoom || !!roomDetailRef.current?.allowInteraction);
   }, [isRoom]);
@@ -511,12 +630,22 @@ export function Game({
     };
     const focusIn = (event: FocusEvent) => {
       if (isTypingTarget(event.target)) clear();
-      if (!emoteOpenRef.current || !(event.target instanceof HTMLElement)) return;
-      const picker = emotePicker.current as unknown as HTMLElement | null;
-      if (picker?.contains(event.target)) {
-        clear();
-      } else if (event.target !== (emoteTrigger.current as unknown as HTMLElement | null)) {
-        closeEmotePicker();
+      if (!(event.target instanceof HTMLElement)) return;
+      if (emoteOpenRef.current) {
+        const picker = emotePicker.current as unknown as HTMLElement | null;
+        if (picker?.contains(event.target)) {
+          clear();
+        } else if (event.target !== (emoteTrigger.current as unknown as HTMLElement | null)) {
+          closeEmotePicker();
+        }
+      }
+      if (buildOpenRef.current) {
+        const menu = buildMenu.current as unknown as HTMLElement | null;
+        if (menu?.contains(event.target)) {
+          clear();
+        } else if (event.target !== (buildTrigger.current as unknown as HTMLElement | null)) {
+          closeBuildMenu();
+        }
       }
     };
     const down = (event: KeyboardEvent) => {
@@ -526,16 +655,37 @@ export function Game({
       if (event.key === "Escape" && !event.repeat) {
         event.preventDefault();
         clear();
-        if (emoteOpenRef.current) closeEmotePicker(true);
+        if (buildOpenRef.current) closeBuildMenu(true);
+        else if (emoteOpenRef.current) closeEmotePicker(true);
         else setPanel((open) => (open ? null : typing ? open : "settings"));
         return;
       }
       if (typing) return;
       const plainKey = !event.ctrlKey && !event.metaKey && !event.altKey;
+      if (event.code === "KeyB" && !event.repeat && plainKey && buildAvailable.current) {
+        event.preventDefault();
+        clear();
+        toggleBuildMenu();
+        return;
+      }
       if (event.code === "KeyE" && !event.repeat && plainKey && emotesAvailable.current) {
         event.preventDefault();
         clear();
         toggleEmotePicker();
+        return;
+      }
+      if (buildOpenRef.current) {
+        const menu = buildMenu.current as unknown as HTMLElement | null;
+        if (plainKey && (event.key === "ArrowDown" || event.key === "ArrowUp") && menu) {
+          event.preventDefault();
+          const choices = [...menu.querySelectorAll<HTMLElement>('[role="button"]:not([aria-disabled="true"])')];
+          if (choices.length) {
+            const current = event.target instanceof HTMLElement ? choices.indexOf(event.target) : -1;
+            const offset = event.key === "ArrowDown" ? 1 : -1;
+            const nextIndex = current === -1 ? (offset === 1 ? 0 : choices.length - 1) : (current + offset + choices.length) % choices.length;
+            choices[nextIndex]?.focus();
+          }
+        }
         return;
       }
       const picker = emotePicker.current as unknown as HTMLElement | null;
@@ -549,8 +699,27 @@ export function Game({
         }
         return;
       }
+      if (event.code === "KeyF" && !event.repeat && plainKey && !panelRef.current && !emoteOpenRef.current) {
+        const seated = isRoom ? localSeatRef.current.seatedChairId : privateSeatRef.current;
+        if (seated) {
+          event.preventDefault();
+          standUp();
+          return;
+        }
+        if (sittableChairRef.current) {
+          event.preventDefault();
+          clear();
+          sitOnChair(sittableChairRef.current);
+          return;
+        }
+      }
       if (event.key === "Enter" && !event.repeat && plainKey) {
-        if (event.target !== (emoteTrigger.current as unknown as HTMLElement | null) && !panelRef.current && chatInput.current) {
+        if (
+          event.target !== (emoteTrigger.current as unknown as HTMLElement | null) &&
+          event.target !== (buildTrigger.current as unknown as HTMLElement | null) &&
+          !panelRef.current &&
+          chatInput.current
+        ) {
           event.preventDefault();
           clear();
           chatInput.current.focus();
@@ -587,7 +756,7 @@ export function Game({
       document.removeEventListener("visibilitychange", clear);
       clear();
     };
-  }, [closeEmotePicker, startTackle, toggleEmotePicker]);
+  }, [closeBuildMenu, closeEmotePicker, isRoom, sitOnChair, standUp, startTackle, toggleBuildMenu, toggleEmotePicker]);
 
   useEffect(() => {
     let frame = 0;
@@ -607,6 +776,12 @@ export function Game({
       if (dive && (stunned || now >= dive.until)) tackle.current = null;
       const diving = dive && !stunned && previous < dive.until ? dive : null;
       const active = !diving && Math.hypot(input.x, input.y) > 0.05;
+      if (active) {
+        const seatedOrPending = isRoom
+          ? !!(localSeatRef.current.seatedChairId || localSeatRef.current.pendingSitChairId)
+          : !!privateSeatRef.current;
+        if (seatedOrPending) standUp();
+      }
       if (active !== wasWalking) {
         wasWalking = active;
         setWalking(active);
@@ -707,7 +882,7 @@ export function Game({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [audio, isLocalTest, isRoom, triggerBonkEffect]);
+  }, [audio, isLocalTest, isRoom, standUp, triggerBonkEffect]);
 
   const playRemote = useCallback((playerId: string, kind: ReturnType<typeof actionKindOf>, name: ActionName, look: SourceLook, ground?: GroundSpot) => {
     clearTimeout(remoteTimers.current[playerId]);
@@ -728,6 +903,7 @@ export function Game({
     stunUntilRef.current = Math.max(stunUntilRef.current, Date.now() + STUN_MS);
     tackle.current = null;
     pendingHold.current = null;
+    standUp();
     const droppedId = carryIdRef.current;
     if (!droppedId) return;
     const dropSpot = clampToGarden(meRef.current);
@@ -738,7 +914,7 @@ export function Game({
     if (placedRef.current.some((speaker) => speaker.id === droppedId)) {
       changeSpeakersRef.current(moveSpeaker(placedRef.current, droppedId, dropSpot), droppedId);
     }
-  }, []);
+  }, [standUp]);
 
   const receiveTackle = useCallback((fromPeerId: string, message: Extract<MeshDataMessage, { t: "tackle" }>) => {
     if (!othersRef.current[fromPeerId]) return;
@@ -889,6 +1065,7 @@ export function Game({
       if ((message.t === "chat" || message.t === "tackle" || message.t === "bonk" || message.t === "emote") && roomBlocksRef.current.blockedPeerIds.includes(fromPeerId)) return;
       switch (message.t) {
         case "helloPos": {
+          if (seatByPeerRef.current[fromPeerId]) break;
           delete targets.current[fromPeerId];
           setOthers((current) =>
             current[fromPeerId] ? { ...current, [fromPeerId]: { ...current[fromPeerId], x: message.x, y: message.y } } : current,
@@ -896,6 +1073,7 @@ export function Game({
           break;
         }
         case "move": {
+          if (seatByPeerRef.current[fromPeerId]) break;
           targets.current[fromPeerId] = { x: message.x, y: message.y };
           break;
         }
@@ -949,11 +1127,28 @@ export function Game({
           myJoinedAt.current = Date.now();
           setRoomDetail(message.room);
           setPublicSpeakers(message.speakers);
+          roomChairsRef.current = message.chairs;
           setRoomChairs(message.chairs);
+          setRoomDecorations(message.decorations);
+          setRoomSeatsSupported(message.seats !== undefined);
+          const initialSeats: Record<string, string> = {};
+          const initialChairMap = new Map((message.chairs ?? []).map((chair) => [chair.id, chair]));
+          const seatPosByPeer = new Map<string, Point>();
+          for (const seat of message.seats ?? []) {
+            const chair = initialChairMap.get(seat.chairId);
+            if (!chair) continue;
+            initialSeats[seat.chairId] = seat.peerId;
+            seatPosByPeer.set(seat.peerId, { x: chair.x, y: chair.y });
+          }
+          roomSeatsRef.current = initialSeats;
+          setRoomSeats(initialSeats);
+          localSeatRef.current = EMPTY_LOCAL_SEAT;
+          setLocalSeat(EMPTY_LOCAL_SEAT);
           const center = GARDEN_SIZE / 2;
           const nextMembers: Record<string, RoomMember> = {};
           const nextOthers: Record<string, RemotePlayer> = {};
           for (const member of message.members) {
+            const seatPos = seatPosByPeer.get(member.peerId);
             nextMembers[member.peerId] = member;
             nextOthers[member.peerId] = {
               id: member.peerId,
@@ -963,8 +1158,8 @@ export function Game({
               custom: member.custom,
               muted: member.muted,
               carrying: member.carrying,
-              x: center,
-              y: center,
+              x: seatPos ? seatPos.x : center,
+              y: seatPos ? seatPos.y : center,
             };
           }
           setRoomMembers(nextMembers);
@@ -1047,6 +1242,16 @@ export function Game({
             delete next[message.peerId];
             return next;
           });
+          setRoomSeats((cur) => {
+            let changed = false;
+            const next: Record<string, string> = {};
+            for (const [chairId, peerId] of Object.entries(cur)) {
+              if (peerId === message.peerId) changed = true;
+              else next[chairId] = peerId;
+            }
+            if (changed) roomSeatsRef.current = next;
+            return changed ? next : cur;
+          });
           break;
         }
         case "signal": {
@@ -1058,7 +1263,81 @@ export function Game({
           break;
         }
         case "chairs": {
+          roomChairsRef.current = message.chairs;
           setRoomChairs(message.chairs);
+          const validIds = new Set(message.chairs.map((chair) => chair.id));
+          setRoomSeats((cur) => {
+            let changed = false;
+            const next: Record<string, string> = {};
+            for (const [chairId, peerId] of Object.entries(cur)) {
+              if (validIds.has(chairId)) next[chairId] = peerId;
+              else changed = true;
+            }
+            if (changed) roomSeatsRef.current = next;
+            return changed ? next : cur;
+          });
+          break;
+        }
+        case "decorations": {
+          setRoomDecorations(message.decorations);
+          break;
+        }
+        case "seat": {
+          setRoomSeats((cur) => {
+            const next: Record<string, string> = {};
+            for (const [chairId, peerId] of Object.entries(cur)) {
+              if (peerId !== message.playerId) next[chairId] = peerId;
+            }
+            next[message.id] = message.playerId;
+            roomSeatsRef.current = next;
+            return next;
+          });
+          const chair = roomChairsRef.current?.find((item) => item.id === message.id);
+          if (message.playerId === myId.current) {
+            const { next, accepted } = applyLocalSeatAck(localSeatRef.current, message.id);
+            localSeatRef.current = next;
+            setLocalSeat(next);
+            if (accepted && chair) {
+              const spot = { x: chair.x, y: chair.y };
+              meRef.current = spot;
+              setMe(spot);
+              setFacing(1);
+              setWalking(false);
+            }
+          } else {
+            delete targets.current[message.playerId];
+            if (chair) {
+              setOthers((cur) => (cur[message.playerId] ? { ...cur, [message.playerId]: { ...cur[message.playerId], x: chair.x, y: chair.y } } : cur));
+            }
+            setMotion((cur) => ({ ...cur, [message.playerId]: { facing: 1, walking: false } }));
+          }
+          break;
+        }
+        case "stand": {
+          setRoomSeats((cur) => {
+            if (cur[message.id] !== message.playerId) return cur;
+            const next = { ...cur };
+            delete next[message.id];
+            roomSeatsRef.current = next;
+            return next;
+          });
+          if (message.playerId === myId.current) {
+            const { next, rebroadcastPos } = applyLocalStandAck(localSeatRef.current, message.id);
+            localSeatRef.current = next;
+            setLocalSeat(next);
+            if (rebroadcastPos) {
+              mesh.current?.broadcast({ t: "move", ...meRef.current });
+            }
+          }
+          break;
+        }
+        case "sitDenied": {
+          const { next, notify } = applyLocalSeatDenied(localSeatRef.current, message.id);
+          localSeatRef.current = next;
+          setLocalSeat(next);
+          if (notify) {
+            flash(message.reason === "occupied" ? "seat.occupied" : "seat.unavailable");
+          }
           break;
         }
         case "blocksUpdated": {
@@ -1182,6 +1461,14 @@ export function Game({
           if (message.error === "FORBIDDEN") pendingHold.current = null;
           if (message.error === "CHAIR_LIMIT") {
             flash("build.chairLimit", { n: MAX_CHAIRS });
+            break;
+          }
+          if (message.error === "CHAIR_OCCUPIED") {
+            flash("build.chairOccupied");
+            break;
+          }
+          if (message.error === "DECORATION_LIMIT") {
+            flash("build.decorationLimit", { n: MAX_DECORATIONS });
             break;
           }
           flash(message.error === "LOGIN_REQUIRED" ? "notice.chatLogin" : message.error === "GARDEN_FULL" ? "notice.gardenFull" : "notice.requestFailed");
@@ -1348,6 +1635,13 @@ export function Game({
       tackle.current = null;
       pendingHold.current = null;
       carryIdRef.current = null;
+      roomSeatsRef.current = {};
+      setRoomSeats({});
+      localSeatRef.current = EMPTY_LOCAL_SEAT;
+      setLocalSeat(EMPTY_LOCAL_SEAT);
+      privateSeatRef.current = null;
+      setPrivateSeatChairId(null);
+      closeBuildMenu();
       setLink(nextLink);
       setPanel(null);
       setCarryId(null);
@@ -1358,7 +1652,7 @@ export function Game({
       setPlaying(false);
       void hidePlayback();
     },
-    [audio],
+    [audio, closeBuildMenu],
   );
 
   const connect = useCallback(async () => {
@@ -1368,6 +1662,12 @@ export function Game({
     roomSocket.current = null;
     mesh.current?.closeAll();
     mesh.current = null;
+    roomSeatsRef.current = {};
+    setRoomSeats({});
+    localSeatRef.current = EMPTY_LOCAL_SEAT;
+    setLocalSeat(EMPTY_LOCAL_SEAT);
+    setRoomSeatsSupported(false);
+    setRoomDecorations(undefined);
     setLink("entering");
     setEnterError("");
     try {
@@ -1424,6 +1724,10 @@ export function Game({
           } else if (code === ROOM_ADMIN_KICKED_CODE) {
             handleTerminalClose("adminClosed");
           } else {
+            roomSeatsRef.current = {};
+            setRoomSeats({});
+            localSeatRef.current = EMPTY_LOCAL_SEAT;
+            setLocalSeat(EMPTY_LOCAL_SEAT);
             setLink("lost");
           }
         });
@@ -1551,7 +1855,7 @@ export function Game({
   const lift = (speaker: Speaker) => {
     if (!canEditSpeaker(speaker)) return;
     if (Date.now() < stunUntilRef.current) return;
-    if (acting.current || carryId || pendingHold.current) return;
+    if (acting.current || carryId || pendingHold.current || mySeatedChairId || myPendingChairId) return;
     if (online) {
       pendingHold.current = speaker;
       if (isRoom) roomSocket.current?.hold(speaker.id, facing);
@@ -1578,8 +1882,9 @@ export function Game({
   };
 
   const placeChair = () => {
-    setPanel(null);
+    closeBuildMenu(true);
     if (!canCreate || acting.current || carryIdRef.current || Date.now() < stunUntilRef.current) return;
+    if (mySeatedChairId || myPendingChairId) standUp();
     const existing = isRoom ? roomChairs : gardenRef.current.chairs ?? NO_CHAIRS;
     if (!existing) return;
     if (existing.length >= MAX_CHAIRS) return flash("build.chairLimit", { n: MAX_CHAIRS });
@@ -1593,14 +1898,42 @@ export function Game({
   };
 
   const removeChair = (id: string) => {
+    if ((isRoom && roomSeatsRef.current[id]) || (!isRoom && privateSeatRef.current === id)) {
+      flash("build.chairOccupied");
+      return;
+    }
     if (isRoom) roomSocket.current?.removeChair(id);
     else onGarden({ ...gardenRef.current, chairs: gardenRef.current.chairs?.filter((chair) => chair.id !== id) });
   };
 
+  const placeDecoration = (kind: DecorationKind) => {
+    closeBuildMenu(true);
+    if (!canCreate || acting.current || carryIdRef.current || Date.now() < stunUntilRef.current) return;
+    if (mySeatedChairId || myPendingChairId) standUp();
+    const existing = isRoom ? roomDecorations : gardenRef.current.decorations ?? NO_DECORATIONS;
+    if (!existing) return;
+    if (existing.length >= MAX_DECORATIONS) return flash("build.decorationLimit", { n: MAX_DECORATIONS });
+    const ahead = toGarden({ x: facingRef.current * 40, y: 14 });
+    const decoration: Decoration = {
+      id: newId(),
+      kind,
+      ...clampToGarden({ x: meRef.current.x + ahead.x, y: meRef.current.y + ahead.y }),
+    };
+    if (isRoom) roomSocket.current?.placeDecoration(decoration);
+    else onGarden({ ...gardenRef.current, decorations: [...existing, decoration] });
+  };
+
+  const removeDecoration = (id: string) => {
+    if (isRoom) roomSocket.current?.removeDecoration(id);
+    else onGarden({ ...gardenRef.current, decorations: gardenRef.current.decorations?.filter((item) => item.id !== id) });
+  };
+
   const create = () => {
+    closeBuildMenu(true);
     if (!canCreate) return;
     if (Date.now() < stunUntilRef.current) return;
     if (acting.current || carryId || pendingHold.current) return;
+    if (mySeatedChairId || myPendingChairId) standUp();
     if (placed.length >= MAX_SPEAKERS) return flash("notice.maxSpeakers", { n: MAX_SPEAKERS });
     if (isRoom) mesh.current?.broadcast({ t: "action", name: "create", look: lookOf(defaultSound()), facing });
     else if (online) socket.current?.action("create", lookOf(defaultSound()), facing);
@@ -1782,18 +2115,21 @@ export function Game({
       const remoteAction = remoteActions[player.id];
       const held = player.carrying ? placed.find((speaker) => speaker.id === player.carrying) : undefined;
       const blocked = roomBlocks.blockedPeerIds.includes(player.id);
+      const seatChairId = seatByPeer[player.id];
+      const seatedChair = seatChairId ? chairById.get(seatChairId) : undefined;
       return {
         id: player.id,
-        x: player.x,
-        y: player.y,
+        x: seatedChair ? seatedChair.x : player.x,
+        y: seatedChair ? seatedChair.y : player.y,
         name: player.name,
         label: player.place,
         bubble: blocked ? undefined : bubbles[player.id]?.text,
         emote: blocked ? undefined : emotes[player.id],
         kind: player.character,
         custom: player.custom,
-        facing: motion[player.id]?.facing,
-        walking: motion[player.id]?.walking,
+        facing: seatedChair ? 1 : motion[player.id]?.facing,
+        walking: seatedChair ? false : motion[player.id]?.walking,
+        seated: !!seatedChair,
         muted: player.muted,
         grayscale: blocked,
         grayscaleProp: blocked || (!!held && mutedSpeakerIds.has(held.id)),
@@ -1803,18 +2139,20 @@ export function Game({
         action: remoteAction,
       };
     });
+    const myChair = mySeatedChairId ? chairById.get(mySeatedChairId) : undefined;
     list.push({
       id: "me",
-      x: me.x,
-      y: me.y,
+      x: myChair ? myChair.x : me.x,
+      y: myChair ? myChair.y : me.y,
       name: isLocalTest ? testName : myName,
       label: isLocalTest ? testPlace : place || "…",
       bubble: bubbles.me?.text,
       emote: emotes.me,
       kind: settings.character,
       custom: settings.customCharacter || undefined,
-      facing,
-      walking,
+      facing: myChair ? 1 : facing,
+      walking: myChair ? false : walking,
+      seated: !!myChair,
       muted: !playing,
       stamina: staminaUi,
       bonk: bonks.me,
@@ -1824,16 +2162,16 @@ export function Game({
       action,
     });
     return list;
-  }, [others, remoteActions, placed, motion, bubbles, bonks, spawns, me, myName, place, facing, walking, playing, staminaUi, settings.character, settings.customCharacter, carried, action, isLocalTest, testName, testPlace, roomBlocks, mutedSpeakerIds, emotes]);
+  }, [others, remoteActions, placed, motion, bubbles, bonks, spawns, me, myName, place, facing, walking, playing, staminaUi, settings.character, settings.customCharacter, carried, action, isLocalTest, testName, testPlace, roomBlocks, mutedSpeakerIds, emotes, seatByPeer, chairById, mySeatedChairId]);
 
   const liftable = useMemo(() => {
-    if (carryId || action) return null;
+    if (carryId || action || mySeatedChairId || myPendingChairId) return null;
     return placed
       .filter((speaker) => !heldIds.has(speaker.id) && canEditSpeaker(speaker))
       .map((speaker) => ({ speaker, gap: distance(speaker, me) }))
       .filter((item) => item.gap <= PICK_UP_TILES)
       .sort((a, b) => a.gap - b.gap)[0]?.speaker ?? null;
-  }, [canEditSpeaker, carryId, action, placed, heldIds, me]);
+  }, [canEditSpeaker, carryId, action, mySeatedChairId, myPendingChairId, placed, heldIds, me]);
 
   /*
   const bonkable = useMemo(() => {
@@ -1884,8 +2222,52 @@ export function Game({
     });
   }
 
-  const removableChair = !action && !carryId && chairs
-    .filter((chair) => canEditOthers || (isRoom && signedIn && chair.ownerKey === ownerKey && !!ownerKey))
+  const canSitNow = !action && !carryId && !mySeatedChairId && !myPendingChairId && (!isRoom || roomSeatsSupported);
+  const sittableChair = canSitNow
+    ? chairs
+      .filter((chair) => !isRoom || !roomSeats[chair.id])
+      .map((chair) => ({ chair, gap: distance(chair, me) }))
+      .filter(({ gap }) => gap <= PICK_UP_TILES)
+      .sort((a, b) => a.gap - b.gap)[0]?.chair ?? null
+    : null;
+  sittableChairRef.current = sittableChair;
+
+  const activeSeatChair = mySeatedChairId
+    ? chairById.get(mySeatedChairId)
+    : myPendingChairId
+      ? chairById.get(myPendingChairId)
+      : undefined;
+  if (mySeatedChairId && activeSeatChair) {
+    markers.push({
+      id: "chair-stand",
+      x: activeSeatChair.x,
+      y: activeSeatChair.y,
+      offsetX: 66,
+      offsetY: -30,
+      content: <Btn small variant="mint" title={t("seat.stand") + (Platform.OS === "web" ? " (F)" : "")} onPress={standUp} testID="chair-stand" />,
+    });
+  } else if (myPendingChairId && activeSeatChair) {
+    markers.push({
+      id: "chair-sit-pending",
+      x: activeSeatChair.x,
+      y: activeSeatChair.y,
+      offsetX: 66,
+      offsetY: -30,
+      content: <Btn small variant="plain" title={t("seat.pending")} disabled onPress={() => undefined} testID="chair-sit-pending" />,
+    });
+  } else if (sittableChair) {
+    markers.push({
+      id: "chair-sit",
+      x: sittableChair.x,
+      y: sittableChair.y,
+      offsetX: 66,
+      offsetY: -30,
+      content: <Btn small variant="mint" title={t("seat.sit") + (Platform.OS === "web" ? " (F)" : "")} onPress={() => sitOnChair(sittableChair)} testID="chair-sit" />,
+    });
+  }
+
+  const removableChair = !action && !carryId && !mySeatedChairId && !myPendingChairId && chairs
+    .filter((chair) => (!isRoom || !roomSeats[chair.id]) && (canEditOthers || (isRoom && signedIn && chair.ownerKey === ownerKey && !!ownerKey)))
     .map((chair) => ({ chair, gap: distance(chair, me) }))
     .filter(({ gap }) => gap <= PICK_UP_TILES)
     .sort((a, b) => a.gap - b.gap)[0]?.chair;
@@ -1900,6 +2282,22 @@ export function Game({
     });
   }
 
+  const removableDecoration = !action && !carryId && !mySeatedChairId && !myPendingChairId && !removableChair && decorations
+    .filter((item) => canEditOthers || (isRoom && signedIn && item.ownerKey === ownerKey && !!ownerKey))
+    .map((item) => ({ item, gap: distance(item, me) }))
+    .filter(({ gap }) => gap <= PICK_UP_TILES)
+    .sort((a, b) => a.gap - b.gap)[0]?.item;
+  if (removableDecoration) {
+    markers.push({
+      id: "remove-decoration",
+      x: removableDecoration.x,
+      y: removableDecoration.y,
+      offsetX: -66,
+      offsetY: -30,
+      content: <Btn small title={t("build.removeDecoration")} onPress={() => removeDecoration(removableDecoration.id)} testID="remove-decoration" />,
+    });
+  }
+
   const heard = audibleCount(me, audibleSpeakers);
   const visibleChat = useMemo(
     () => roomBlocks.blockedPeerIds.length
@@ -1910,6 +2308,28 @@ export function Game({
   const showEditor = editing && !!carried && !action;
   const showChat = !showEditor && (isLocalTest || (online && link === "online"));
   const showComposer = showChat || (!online && !showEditor);
+  const canOpenBuild = canCreate && !carried && !action && link === "online" && !panel && !askNature && !selectedMember;
+  buildAvailable.current = canOpenBuild;
+  useEffect(() => {
+    if (!canOpenBuild) closeBuildMenu();
+    else if (buildOpen && Platform.OS === "web") {
+      const frame = requestAnimationFrame(() => {
+        const menu = buildMenu.current as unknown as HTMLElement | null;
+        menu?.querySelector<HTMLElement>('[role="button"]:not([aria-disabled="true"])')?.focus();
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [canOpenBuild, closeBuildMenu, buildOpen]);
+  const buildLabel = t("top.create") + (Platform.OS === "web" ? " (B)" : "");
+  const setBuildTrigger = useCallback((node: React.ComponentRef<typeof View> | null) => {
+    buildTrigger.current = node;
+    if (node && Platform.OS === "web") {
+      const element = node as unknown as HTMLElement;
+      element.title = buildLabel;
+      element.setAttribute("aria-keyshortcuts", "B");
+    }
+  }, [buildLabel]);
+
   const canOpenEmotes = showComposer && !panel && !askNature && !selectedMember;
   emotesAvailable.current = canOpenEmotes;
   useEffect(() => {
@@ -2014,22 +2434,46 @@ export function Game({
     <View style={{ flex: 1, backgroundColor: colors.sky, flexDirection: "column" }}>
     <View style={{ flex: 1, flexDirection: wide ? "row" : "column" }}>
       <View style={{ flex: 1 }}>
-        <Scene me={me} actors={actors} speakers={speakers} chairs={chairs} mutedSpeakerIds={mutedSpeakerIds} onInspectActor={isRoom ? inspectMember : undefined} carriedId={carryId} heldIds={heldIds} chatRipples={chatRipples} markers={markers} onInput={(input, run) => {
+        <Scene me={me} actors={actors} speakers={speakers} chairs={chairs} decorations={decorations} mutedSpeakerIds={mutedSpeakerIds} onInspectActor={isRoom ? inspectMember : undefined} carriedId={carryId} heldIds={heldIds} chatRipples={chatRipples} markers={markers} onInput={(input, run) => {
             joystick.current = input;
             joystickRun.current = run;
           }}
-          onJoystickStart={closeEmotePicker}
+          onJoystickStart={() => { closeEmotePicker(); closeBuildMenu(); }}
           canFlick={(now) => canTackle(now, true)}
           onFlick={(direction) => startTackle(direction, true)}
         />
 
-        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: insets.top + 8, paddingHorizontal: 10, gap: 6 }}>
+        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: insets.top + 8, paddingHorizontal: 10, gap: 6, zIndex: 30 }}>
           <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
             <View pointerEvents="box-none" style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 6 }}>
               {(canCreate || carried) && link === "online" && (
                 carried
                   ? <Btn small variant="danger" title={t("top.discard")} disabled={!!action} onPress={discard} testID="speaker-discard" />
-                  : <Btn small variant="primary" title={t("top.create")} disabled={!!action || !!carryId} onPress={() => setPanel("build")} testID="structure-create" />
+                  : (
+                    <View pointerEvents="box-none" style={{ position: "relative", zIndex: 40 }}>
+                      <Btn
+                        small
+                        buttonRef={setBuildTrigger}
+                        variant={buildOpen && canOpenBuild ? "mint" : "primary"}
+                        title={t("top.create")}
+                        expanded={buildOpen && canOpenBuild}
+                        disabled={!!action || !!carryId}
+                        onPress={() => { chatInput.current?.blur(); toggleBuildMenu(); }}
+                        testID="structure-create"
+                      />
+                      <BuildMenu
+                        open={buildOpen && canOpenBuild}
+                        reducedMotion={reducedMotion}
+                        maxWidth={Math.min(260, Math.max(180, width - 20))}
+                        menuRef={buildMenu}
+                        showChair={!online || roomChairs !== undefined}
+                        showDecorations={!online || roomDecorations !== undefined}
+                        onBuildSpeaker={create}
+                        onBuildChair={placeChair}
+                        onBuildDecoration={placeDecoration}
+                      />
+                    </View>
+                  )
               )}
               {isRoom && link === "online" && roomDetail && (
                 <Btn small title={t("room.button")} onPress={() => setPanel("room")} testID="open-room-panel" />
@@ -2095,7 +2539,7 @@ export function Game({
               {showChat && (isLocalTest || entry?.canChat ? (
                 <>
                   <View style={{ flex: 1 }}>
-                    <Input inputRef={chatInput} label={t("chat.label")} placeholder={t("chat.placeholder")} value={draft} maxLength={CHAT_MAX_LENGTH} onChangeText={setDraft} onFocus={() => closeEmotePicker()} onSubmit={sendChat} testID="chat-input" />
+                    <Input inputRef={chatInput} label={t("chat.label")} placeholder={t("chat.placeholder")} value={draft} maxLength={CHAT_MAX_LENGTH} onChangeText={setDraft} onFocus={() => { closeEmotePicker(); closeBuildMenu(); }} onSubmit={sendChat} testID="chat-input" />
                   </View>
                   <Btn variant="primary" title={t("chat.send")} disabled={!draft.trim()} onPress={sendChat} testID="chat-send" />
                 </>
@@ -2153,17 +2597,6 @@ export function Game({
       <Modal hidden={panel !== "settings"} onClose={() => setPanel(null)}>
         {settingsCard}
       </Modal>
-      {panel === "build" && (
-        <Modal onClose={() => setPanel(null)}>
-          <Card title={t("top.create")}>
-            {(!online || roomChairs !== undefined) && (
-              <Btn variant="mint" title={t("build.chair")} onPress={placeChair} testID="build-chair" />
-            )}
-            <Btn variant="mint" title={t("build.speaker")} onPress={() => { setPanel(null); create(); }} testID="speaker-create" />
-            <Btn title={t("common.close")} onPress={() => setPanel(null)} />
-          </Card>
-        </Modal>
-      )}
       {panel === "login" && (
         <Modal onClose={() => setPanel(null)}>
           <LoginCard client={client} onLoggedIn={afterLogin} onClose={() => setPanel(null)} />
@@ -2213,6 +2646,7 @@ export function Game({
             onSave={(name) => onGarden(savePreset(garden, name, newId()))}
             onDelete={(id) => onGarden(deletePreset(garden, id))}
             onReset={() => {
+              standUp();
               setCarryId(null);
               setEditing(false);
               onGarden(resetGarden());

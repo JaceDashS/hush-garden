@@ -261,9 +261,11 @@ The icon appears briefly above the character and beside any active chat bubble. 
 
 ## Building Structures
 
-Build structure offers Chair and Speaker. Chair puts a decorative wooden chair on the ground in front of the character. Approach a chair to remove it if you have edit permission. Speaker uses the existing lift, tune and put-down controls. Other players in the same room see the chair. A private garden keeps its chairs after reloading.
+Build structure opens a nonmodal dropdown anchored below the top-left button with art previews and labels for Speaker, Chair, Planter and Garden lantern (offline gardens show all four; rooms show Chair and decorations according to server capability). The panel slides and fades gently when opening and closing unless reduced motion is enabled, and accepts input only while open. On web, B toggles the menu outside text fields, Up/Down/Enter/Escape navigate and select, focus returns to the Build button on select or Escape, and keyboard movement pauses while choosing. Ground gestures, chat focus, other panels and the emote picker dismiss the menu without stealing control.
 
-- Input — A player has empty hands.
-- Steps — Open Build structure and choose Chair.
-- Result — A chair appears in front of the player without adding an audio source.
+Chair is a one-person seat. Walking near an unoccupied chair shows a Sit prompt (F on web) for any participant including guests; sitting renders the character seated on the chair (including custom character sprites) and shows a Stand prompt (F on web). Moving or pressing Stand leaves the seat immediately; seated characters cannot tackle or lift speakers, and knocks, disconnects, kicks, or room transitions clear occupancy. Removing a chair follows edit permissions and rejects occupied chairs. Room seating waits for server acknowledgement (showing a pending state) and shows a clear message if occupied or unavailable; private garden seating is transient. Planter and Garden lantern place decorative structures with the same edit permissions, 24-item limit, private persistence, and room synchronization, while speaker presets remain speaker-only and garden reset clears all placed structures.
+
+- Input — A player opens Build structure with B, chooses Chair, and presses F beside it.
+- Steps — Walk away to stand up, then place a Planter and apply a speaker preset.
+- Result — The dropdown closes cleanly on selection, the character sits on the chair and stands immediately on movement, and the chair and planter survive the speaker preset change.
 - [Design](../../design/app/10-garden.md#building-structures).

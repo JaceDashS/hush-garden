@@ -130,28 +130,30 @@ function CustomEarmuffBadge() {
  * action being played and how far it is. `sheet` comes from `useSheet(id)` of the caller, which also shows the
  * loading mark; until the image is ready the drawn stand-in for its id is shown.
  */
-export function ImageCharacter({ id, sheet, facing = 1, walking = false, carrying = false, muted = false, action }: { id: string; sheet: { ready: boolean; loader: React.ReactNode }; facing?: 1 | -1; walking?: boolean; carrying?: boolean; muted?: boolean; action?: { name: ActionName; progress: number } }) {
+export function ImageCharacter({ id, sheet, facing = 1, walking = false, carrying = false, muted = false, seated = false, action }: { id: string; sheet: { ready: boolean; loader: React.ReactNode }; facing?: 1 | -1; walking?: boolean; carrying?: boolean; muted?: boolean; seated?: boolean; action?: { name: ActionName; progress: number } }) {
   const [frame, setFrame] = useState(0);
   const { ready, loader } = sheet;
   useEffect(() => {
-    if (!walking) return;
+    if (!walking || seated) return;
     setFrame(0);
     const timer = setInterval(() => setFrame(nextWalkFrame), WALK_FRAME_MS);
     return () => clearInterval(timer);
-  }, [walking]);
+  }, [walking, seated]);
   if (!ready) {
     return (
       <View style={{ width: CHARACTER_SIZE.width, height: CHARACTER_SIZE.height }}>
-        <Character kind={fallbackKind(id)} facing={facing} walking={walking} carrying={carrying || action?.name === "lift"} muted={muted} />
+        <Character kind={fallbackKind(id)} facing={facing} walking={walking} carrying={carrying || action?.name === "lift"} muted={muted} seated={seated} />
         {loader}
       </View>
     );
   }
-  const { row, column } = sheetFrame({ walking, carrying, frame, action });
+  const { row, column } = sheetFrame({ walking: walking && !seated, carrying: carrying && !seated, frame, action });
   return (
     <View style={{ width: CHARACTER_SIZE.width, height: CHARACTER_SIZE.height }}>
-      <Shadow />
-      <SheetFrame id={id} row={row} column={column} facing={facing} />
+      {!seated && <Shadow />}
+      <View pointerEvents="none" style={seated ? { position: "absolute", left: 0, top: 0, width: CHARACTER_SIZE.width, height: CHARACTER_SIZE.height, transformOrigin: `${CHARACTER_FEET.x}px ${CHARACTER_FEET.y}px`, transform: [{ translateY: 2 }, { scaleX: 1.03 }, { scaleY: 0.93 }] } : { position: "absolute", left: 0, top: 0, width: CHARACTER_SIZE.width, height: CHARACTER_SIZE.height }}>
+        <SheetFrame id={id} row={row} column={column} facing={facing} />
+      </View>
       {muted && <CustomEarmuffBadge />}
     </View>
   );

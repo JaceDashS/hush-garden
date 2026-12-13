@@ -194,17 +194,22 @@ function Earmuffs() {
 }
 
 /** One character picture in the given pose. `facing` -1 mirrors it to look left. `shadow` false leaves out the ground shadow. */
-export const CharacterArt = React.memo(function CharacterArt({ kind, pose, facing = 1, shadow = true, muted = false }: { kind: CharacterKind; pose: Pose; facing?: 1 | -1; shadow?: boolean; muted?: boolean }) {
+export const CharacterArt = React.memo(function CharacterArt({ kind, pose, facing = 1, shadow = true, muted = false, seated = false }: { kind: CharacterKind; pose: Pose; facing?: 1 | -1; shadow?: boolean; muted?: boolean; seated?: boolean }) {
   const open = pose.open ?? 0;
   const look = LOOKS[kind];
   const limb = kind === "panda" ? INK : look.body;
+  const leftFootX = seated ? 25 : 22 + pose.leftFoot.x;
+  const rightFootX = seated ? 37 : 35 + pose.rightFoot.x;
+  const leftFootY = seated ? 54 : 56 + pose.leftFoot.y;
+  const rightFootY = seated ? 55 : 56 + pose.rightFoot.y;
+  const bodyY = seated ? 3 : pose.bob;
   return (
     <GardenSvg width={CHARACTER_SIZE.width} height={CHARACTER_SIZE.height} viewBox="0 0 56 64" pointerEvents="none" style={{ overflow: "visible" }}>
-      {shadow && <Ellipse cx={28} cy={59} rx={17 - Math.abs(pose.bob)} ry={4.5} fill="rgba(74,64,56,0.18)" />}
+      {shadow && !seated && <Ellipse cx={28} cy={59} rx={17 - Math.abs(pose.bob)} ry={4.5} fill="rgba(74,64,56,0.18)" />}
       <G transform={facing === -1 ? "translate(56 0) scale(-1 1)" : undefined}>
-        <Ellipse cx={22 + pose.leftFoot.x} cy={56 + pose.leftFoot.y} rx={6} ry={4} fill={limb} stroke={INK} strokeWidth={2} />
-        <Ellipse cx={35 + pose.rightFoot.x} cy={56 + pose.rightFoot.y} rx={6} ry={4} fill={limb} stroke={INK} strokeWidth={2} />
-        <G transform={`translate(0 ${pose.bob})`}>
+        <Ellipse cx={leftFootX} cy={leftFootY} rx={seated ? 5.5 : 6} ry={seated ? 3.8 : 4} fill={limb} stroke={INK} strokeWidth={2} />
+        <Ellipse cx={rightFootX} cy={rightFootY} rx={seated ? 5.5 : 6} ry={seated ? 3.8 : 4} fill={limb} stroke={INK} strokeWidth={2} />
+        <G transform={`translate(0 ${bodyY})`}>
           <Ears look={look} sway={pose.sway} />
           {kind === "chick" && <Path d="M26 17 q2 -8 4 -1 q3 -6 3 2" stroke={INK} strokeWidth={2} fill={look.body} strokeLinecap="round" strokeLinejoin="round" />}
           {!pose.armsUp && (
@@ -236,16 +241,16 @@ export const CharacterArt = React.memo(function CharacterArt({ kind, pose, facin
  * it hops, leans, shifts and squashes around its feet while its shadow stays on the ground. `turn` -1 shows the
  * character turned around without changing the direction its `stance` moves in.
  */
-export function Character({ kind, facing = 1, walking = false, carrying = false, muted = false, stance, turn = 1 }: { kind: CharacterKind; facing?: 1 | -1; walking?: boolean; carrying?: boolean; muted?: boolean; stance?: Stance; turn?: 1 | -1 }) {
+export function Character({ kind, facing = 1, walking = false, carrying = false, muted = false, seated = false, stance, turn = 1 }: { kind: CharacterKind; facing?: 1 | -1; walking?: boolean; carrying?: boolean; muted?: boolean; seated?: boolean; stance?: Stance; turn?: 1 | -1 }) {
   const [frame, setFrame] = useState(0);
   useEffect(() => {
-    if (!walking) return;
+    if (!walking || seated) return;
     setFrame(0);
     const timer = setInterval(() => setFrame(nextWalkFrame), WALK_FRAME_MS);
     return () => clearInterval(timer);
-  }, [walking]);
-  const base = poseFor(walking, frame, carrying);
-  if (!stance) return <CharacterArt kind={kind} pose={base} facing={facing} muted={muted} />;
+  }, [walking, seated]);
+  const base = poseFor(walking && !seated, frame, carrying && !seated);
+  if (!stance) return <CharacterArt kind={kind} pose={base} facing={facing} muted={muted} seated={seated} />;
   const pose: Pose = { ...base, arm: walking || carrying ? base.arm : stance.arm, sway: base.sway + stance.sway, open: carrying ? 0 : stance.open };
   const look = (facing * turn) as 1 | -1;
   const squash = Math.max(0.3, stance.squash);

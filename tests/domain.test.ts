@@ -15,6 +15,17 @@ import { MAX_OSCILLATORS, MAX_PAN, MAX_SPEAKERS, NATURE_SOURCES, REACH, WAVES, a
 import { FLICK_MS, GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, SCREEN_PX_PER_TILE, flickDirection, joystickToInput, keysToInput, nextZoom, step, stickStage, toGarden, toScreen, trackStick, updateMovementKey, type StickTrack } from "../src/domain/world.ts";
 import { TACKLE_EFFECT_MS, TACKLE_MS, slidePose, tackleDust, tackleTarget } from "../src/domain/tackle.ts";
 import { PARACHUTE_HEIGHT, PARACHUTE_LAND_MS, PARACHUTE_MS, parachuteAt } from "../src/domain/spawn.ts";
+import {
+  EMPTY_LOCAL_SEAT,
+  MAX_DECORATIONS,
+  applyLocalSeatAck,
+  applyLocalSeatDenied,
+  applyLocalStandAck,
+  cancelOrStandRoomSeat,
+  normalizeDecorations,
+  normalizeSeats,
+  requestRoomSit,
+} from "../src/domain/chairs.ts";
 
 /** A brown noise at the given volume with no oscillators, so its loudest part is the noise. */
 const noiseAt = (level: number): SynthSound => ({ ...defaultSound(), noise: { color: "brown", level }, oscillators: [] });
@@ -830,4 +841,100 @@ test("background wheel zoom steps and clamps cleanly", () => {
   assert.equal(nextZoom(1, 0), 1);
   assert.equal(nextZoom(MAX_ZOOM, -100), MAX_ZOOM);
   assert.equal(nextZoom(MIN_ZOOM, 100), MIN_ZOOM);
+});
+
+test("decorations normalize cleanly, keep old garden payload compatibility, and reset with the garden", () => {
+  const normalized = normalizeDecorations([
+    { id: "d1", kind: "planter", x: -5, y: 99, ownerKey: "k1" },
+    { id: "d1", kind: "lantern", x: 5, y: 5 },
+    { id: "d2", kind: "lantern", x: 10, y: 12 },
+    { id: "bad-kind", kind: "fountain", x: 5, y: 5 },
+    { id: "bad-id!", kind: "planter", x: 5, y: 5 },
+  ]);
+  assert.equal(normalized.length, 2);
+  assert.equal(normalized[0].kind, "planter");
+  assert.ok(normalized[0].x > 0 && normalized[0].y < GARDEN_SIZE);
+  assert.equal(normalized[0].ownerKey, "k1");
+  assert.equal(normalized[1].kind, "lantern");
+
+  const capped = normalizeDecorations(Array.from({ length: 30 }, (_, i) => ({ id: `d${i}`, kind: "planter", x: 5, y: 5 })));
+  assert.equal(capped.length, MAX_DECORATIONS);
+
+  // Old saved garden payload without chairs or decorations still loads cleanly.
+  const legacy = normalizeMyGarden({ speakers: BUILT_IN_PRESETS[0].speakers, presets: [] });
+  assert.deepEqual(legacy.chairs, []);
+  assert.deepEqual(legacy.decorations, []);
+
+  // Speaker-only presets preserve chairs and decorations; garden reset clears them.
+  const withStructures = normalizeMyGarden({
+    speakers: BUILT_IN_PRESETS[0].speakers,
+    chairs: [{ id: "c1", x: 8, y: 9 }],
+    decorations: [{ id: "p1", kind: "planter", x: 10, y: 11 }],
+    presets: [],
+  });
+  const afterPreset = applyPreset(withStructures, BUILT_IN_PRESETS[1].id);
+  assert.equal(afterPreset.chairs?.length, 1);
+  assert.equal(afterPreset.decorations?.length, 1);
+  assert.equal(afterPreset.speakers[0].id, BUILT_IN_PRESETS[1].speakers[0].id);
+
+  const afterReset = resetGarden();
+  assert.equal(afterReset.chairs, undefined);
+  assert.equal(afterReset.decorations, undefined);
+});
+
+test("room seat state machine handles pending sit, cancel-before-ack, denied, and authoritative release", () => {
+  // Normal sit -> ack -> stand -> authoritative stand rebroadcasts position.
+  const req1 = requestRoomSit(EMPTY_LOCAL_SEAT, "c1");
+  assert.equal(req1.send, true);
+  assert.equal(req1.next.pendingSitChairId, "c1");
+  assert.equal(req1.next.seatedChairId, null);
+
+  const ack1 = applyLocalSeatAck(req1.next, "c1");
+  assert.equal(ack1.accepted, true);
+  assert.equal(ack1.next.seatedChairId, "c1");
+  assert.equal(ack1.next.pendingSitChairId, null);
+
+  const stand1 = cancelOrStandRoomSeat(ack1.next);
+  assert.equal(stand1.standChairId, "c1");
+  assert.equal(stand1.next.seatedChairId, null);
+
+  const rel1 = applyLocalStandAck(stand1.next, "c1");
+  assert.equal(rel1.rebroadcastPos, true);
+
+  // Cancel while pending: late seat ack is ignored until authoritative stand arrives, then position rebroadcasts.
+  const req2 = requestRoomSit(EMPTY_LOCAL_SEAT, "c2");
+  const cancel2 = cancelOrStandRoomSeat(req2.next);
+  assert.equal(cancel2.standChairId, "c2");
+  assert.equal(cancel2.next.cancellingSitChairId, "c2");
+
+  const lateAck = applyLocalSeatAck(cancel2.next, "c2");
+  assert.equal(lateAck.accepted, false);
+  assert.equal(lateAck.next.seatedChairId, null);
+
+  const lateStand = applyLocalStandAck(lateAck.next, "c2");
+  assert.equal(lateStand.rebroadcastPos, true);
+  assert.equal(lateStand.next.cancellingSitChairId, null);
+
+  // Denied while pending notifies; denied while cancelling stays silent.
+  const req3 = requestRoomSit(EMPTY_LOCAL_SEAT, "c3");
+  const denied3 = applyLocalSeatDenied(req3.next, "c3");
+  assert.equal(denied3.notify, true);
+  assert.equal(denied3.next.pendingSitChairId, null);
+
+  const req4 = requestRoomSit(EMPTY_LOCAL_SEAT, "c4");
+  const cancel4 = cancelOrStandRoomSeat(req4.next);
+  const denied4 = applyLocalSeatDenied(cancel4.next, "c4");
+  assert.equal(denied4.notify, false);
+  assert.equal(denied4.next.cancellingSitChairId, null);
+
+  // Seat snapshot deduplicates chair and peer ids.
+  assert.deepEqual(normalizeSeats([
+    { chairId: "c1", peerId: "p1" },
+    { chairId: "c1", peerId: "p2" },
+    { chairId: "c2", peerId: "p1" },
+    { chairId: "c3", peerId: "p3" },
+  ]), [
+    { chairId: "c1", peerId: "p1" },
+    { chairId: "c3", peerId: "p3" },
+  ]);
 });
