@@ -259,6 +259,22 @@ flowchart LR
 - Result — The first arrival stays a guest and the signed-in arrival gets the host badge and speaker access settings.
 - All test cases: [Default Room Scenarios](../../testing/test-cases/app/10-garden.md#default-room-scenarios)
 
+## My Room
+
+- Input: `GET /hush-garden/rooms/mine` (`SavedRoomSummary | null`), `POST /hush-garden/rooms/create` (`saved: true`), `POST /hush-garden/rooms/mine/open`, `POST /hush-garden/rooms/mine/delete`, and `RoomDetail.saved` in `roomHello` / `roomUpdated`.
+- Output: When signed in and a saved room exists, `RoomLobby` renders a "My room" card with status (`running` player count or saved), visibility, invite code, Open, and Delete (with inline confirmation). When none exists, the create form shows a "Save as my room" checkbox. Inside a saved room, `RoomPanel` displays a localized "Saved room" note (`room.savedNote`).
+- Code: `src/api/types.ts` (`SavedRoomSummary`, `RoomDetail.saved`), `src/api/roomSocket.ts` (`parseSavedRoomSummary`, `toRoomDetail`), `src/api/client.ts` (`getMyRoom`, `openMyRoom`, `deleteMyRoom`, `createRoom`), `src/components/RoomLobby.tsx`, `src/components/RoomPanel.tsx`, `src/domain/text.ts`.
+- Room lifetime:
+  - Creating with `saved: true` inserts the initial row and reserves the invite code in `hush_garden_saved_rooms` (refused with `409 SAVED_ROOM_EXISTS` if one already exists).
+  - The server persists the room snapshot whenever the owning account's last connection leaves (not on same-room replacement) and on graceful API shutdown while the owner is inside.
+  - Opening while closed restores the room with its reserved code and normalized layout/settings; opening while running joins the existing running room.
+  - Deleting removes the DB row and, if running, clears the saved flag and broadcasts `roomUpdated` (`saved: false`) so the running room continues as temporary.
+- Server contract: the jace-s platform repository, `docs/api/75-hush-garden-room-socket.md` → Saved Room.
+- Input — Owner leaves their saved room while a friend stays, then reopens it from the lobby.
+- Steps — `RoomLobby` loads `getMyRoom()` showing `running: true`, and owner presses Open (`openMyRoom()`).
+- Result — Owner joins the running room rather than creating a second copy, and `RoomPanel` shows the "Saved room" note.
+- All test cases: [My Room Scenarios](../../testing/test-cases/app/10-garden.md#my-room-scenarios)
+
 ## Account Transport
 
 - Code: `src/api/transport.web.ts` (browser cookie and CSRF token from responses; in the desktop app requests go through the Tauri HTTP plugin), `src/api/transport.ts` (apps: session kept in encrypted storage and sent explicitly).

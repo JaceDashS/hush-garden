@@ -5,7 +5,7 @@ import { normalizeSpeakers } from "../domain/garden";
 import { isCharacterId } from "../domain/imageCharacters";
 import type { Speaker } from "../domain/sound";
 import type { Point } from "../domain/world";
-import { SPEAKER_EDIT_ACCESS, readStructureDeniedReason, type CountryInfo, type RoomBlocks, type RoomDetail, type RoomMember, type RoomServerMessage, type RoomSettingsPatch } from "./types";
+import { SPEAKER_EDIT_ACCESS, readStructureDeniedReason, type CountryInfo, type RoomBlocks, type RoomDetail, type RoomMember, type RoomServerMessage, type RoomSettingsPatch, type SavedRoomSummary } from "./types";
 
 function stringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
@@ -69,6 +69,26 @@ function toRoomDetail(raw: unknown): RoomDetail | null {
     speakerEditorPeerIds: stringList(v.speakerEditorPeerIds),
     createdAt: typeof v.createdAt === "number" ? v.createdAt : 0,
     permanent: v.permanent === true,
+    saved: v.saved === true,
+  };
+}
+
+export function parseSavedRoomSummary(raw: unknown): SavedRoomSummary | null {
+  if (!raw || typeof raw !== "object") return null;
+  const v = raw as Record<string, unknown>;
+  if (typeof v.id !== "string" || typeof v.code !== "string" || typeof v.name !== "string") return null;
+  return {
+    id: v.id,
+    code: v.code,
+    name: v.name,
+    visibility: v.visibility === "private" ? "private" : "public",
+    maxPlayers: typeof v.maxPlayers === "number" ? v.maxPlayers : 8,
+    allowInteraction: v.allowInteraction !== false,
+    speakerEditAccess: SPEAKER_EDIT_ACCESS.find((mode) => mode === v.speakerEditAccess),
+    time: readRoomTime(v.time),
+    updatedAt: typeof v.updatedAt === "string" ? v.updatedAt : "",
+    running: v.running === true,
+    playerCount: typeof v.playerCount === "number" ? v.playerCount : 0,
   };
 }
 

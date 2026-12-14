@@ -879,3 +879,85 @@ test("room socket parses structure actions and keeps older servers without them"
   assert.deepEqual(parseRoomServerMessage(JSON.stringify({ t: "watered", playerId: "p2", id: "p1" })), { t: "watered", playerId: "p2", id: "p1" });
   assert.equal(parseRoomServerMessage(JSON.stringify({ t: "watered", id: "p1" })), null);
 });
+
+test("saved room summary and room.saved flag parse cleanly", async () => {
+  const { parseSavedRoomSummary } = await import("../src/api/roomSocket.ts");
+  const { HushClient } = await import("../src/api/client.ts");
+
+  assert.equal(parseSavedRoomSummary(null), null);
+  assert.equal(parseSavedRoomSummary({ id: "r1" }), null);
+  assert.deepEqual(
+    parseSavedRoomSummary({
+      id: "r1",
+      code: "AB23CD",
+      name: "My Sanctuary",
+      visibility: "private",
+      maxPlayers: 6,
+      allowInteraction: false,
+      speakerEditAccess: "signed-in",
+      time: { mode: "fixed", minutes: 720 },
+      updatedAt: "2026-12-15T00:00:00.000Z",
+      running: true,
+      playerCount: 2,
+    }),
+    {
+      id: "r1",
+      code: "AB23CD",
+      name: "My Sanctuary",
+      visibility: "private",
+      maxPlayers: 6,
+      allowInteraction: false,
+      speakerEditAccess: "signed-in",
+      time: { mode: "fixed", minutes: 720 },
+      updatedAt: "2026-12-15T00:00:00.000Z",
+      running: true,
+      playerCount: 2,
+    },
+  );
+
+  const room = { id: "r", code: "ABCDEF", name: "R", visibility: "public", hostPeerId: null, hostName: "", hostCountry: { code: "KR", name: "South Korea" }, playerCount: 1, maxPlayers: 8, allowInteraction: true, allowGuestEdit: false, createdAt: 1, saved: true };
+  const hello = parseRoomServerMessage(JSON.stringify({ t: "roomHello", peerId: "me", room, members: [], speakers: [], blocks: {} }));
+  assert.ok(hello && hello.t === "roomHello");
+  assert.equal(hello.room.saved, true);
+  const updated = parseRoomServerMessage(JSON.stringify({ t: "roomUpdated", room: { ...room, saved: false } }));
+  assert.ok(updated && updated.t === "roomUpdated");
+  assert.equal(updated.room.saved, false);
+
+  const calls: { path: string; body?: unknown }[] = [];
+  const client = new HushClient({
+    async send<T>(path: string, body?: unknown): Promise<T> {
+      calls.push({ path, body });
+      if (path === "/hush-garden/rooms/mine") {
+        return { room: { id: "r1", code: "AB23CD", name: "My Sanctuary", visibility: "public", maxPlayers: 8, allowInteraction: true, time: { mode: "host" }, updatedAt: "", running: false, playerCount: 0 } } as T;
+      }
+      if (path === "/hush-garden/rooms/create" || path === "/hush-garden/rooms/mine/open") {
+        return {
+          room: { ...room, saved: true, time: { mode: "host" } },
+          code: "AB23CD",
+          ticket: "t1",
+          entry: { ticket: "t1", place: "Seoul", name: "Me", user: { id: "u1", name: "Me" }, canChat: true, canEdit: true },
+        } as T;
+      }
+      return { ok: true } as T;
+    },
+    async forget() {},
+    async hasCredentials() { return true; },
+  });
+
+  const mine = await client.getMyRoom();
+  assert.equal(mine?.code, "AB23CD");
+  await client.createRoom({
+    coordinates: null,
+    name: "My Sanctuary",
+    visibility: "public",
+    maxPlayers: 8,
+    allowInteraction: true,
+    saved: true,
+    character: "bunny",
+  });
+  assert.equal((calls[1].body as { saved?: boolean }).saved, true);
+  const opened = await client.openMyRoom({ coordinates: null, character: "bunny" });
+  assert.equal(opened.room.saved, true);
+  await client.deleteMyRoom();
+  assert.equal(calls[3].path, "/hush-garden/rooms/mine/delete");
+});

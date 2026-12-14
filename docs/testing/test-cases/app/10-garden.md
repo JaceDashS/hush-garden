@@ -819,6 +819,24 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Steps — Look at the action bubbles and press F at each, then G.
 - Result — Lift (F) is green and the other actions (Turn off (G), Sit (G), Water (G)) are white. F lifts the object and, while holding, puts it down; G runs the interaction. With nothing nearby both do nothing.
 
+## My Room Scenarios
+
+- Design: [My Room](../../../design/app/10-garden.md#my-room)
+
+### Create, Save On Owner Leave, And Restore
+
+- Input — A signed-in account with no saved room, a signed-in friend, a banned user, and a guest.
+- Steps — Create a room with `saved: true`, place speakers, chairs, and decorations as both guest and friend, set time of day, approve friend, kick banned user, reconnect owner (replaced), then close owner socket, close remaining sockets, and call `/hush-garden/rooms/mine/open`.
+- Result — Duplicate-connection replacement does not save; owner leave saves layout, settings, time, code, bans, and approvals with guest objects transferred to owner; closed room is hidden from the public list and cannot be opened by non-owners; restore preserves invite code, layout, settings, and bans.
+- Test: Platform `services/api/scripts/test-hush-garden-rooms.ts` → "10. Saved room" block; `tests/client.test.ts` → "saved room summary and room.saved flag parse cleanly".
+
+### Running Join, Host Handoff Save, Shutdown Save, Delete, And Account Cascade
+
+- Input — A running saved room whose owner leaves while another player stays and becomes host.
+- Steps — Make edits while owner is away and call shutdown save; rejoin owner via `/hush-garden/rooms/mine/open` and leave while non-host; restore, edit, and call shutdown save while owner is inside; delete saved room while running; delete an account with a saved room.
+- Result — Edits while owner is away are not saved until owner rejoins and leaves (even when not host); shutdown saves only when owner is inside; deleting while running removes the DB row and turns the live room temporary (`saved: false`); deleting the account cascades and removes the row.
+- Test: Platform `services/api/scripts/test-hush-garden-rooms.ts` → "10. Saved room" block.
+
 ### Test Garden Opens Muted
 
 - Input — The home screen in a development build.

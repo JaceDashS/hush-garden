@@ -208,6 +208,12 @@ An in app writing dialog that posts a public comment with the canonical product 
 - UI text: 기본 정원 / Default Garden
 - Avoid: "public garden" (that is the separate server-owned garden)
 
+## My Room
+- Definition: One saved P2P room per signed-in account. Its layout, settings, invite code, ban list, and edit approvals are saved to the account when the owner leaves (or on graceful server shutdown while the owner is inside) and restored when the owner opens it again.
+- Code: `SavedRoomSummary`, `RoomDetail.saved`, `HushClient.getMyRoom()`, `HushClient.openMyRoom()`, `HushClient.deleteMyRoom()`, `RoomLobby`, `RoomPanel`
+- UI text: 내 방 / My room / マイルーム / 我的房间
+- Avoid: "permanent room" (that is the Default Room)
+
 ## Emote
 
 - A fixed reaction icon that appears briefly above a character.

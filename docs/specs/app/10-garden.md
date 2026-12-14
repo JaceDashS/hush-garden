@@ -200,6 +200,17 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - Design: [Default Room Design](../../design/app/10-garden.md#default-room)
 - Example: Input two players move a speaker in the default room and both leave. Steps: later a third player opens the room list and joins it. Result: the default room is listed first with 0 players, and the moved speaker is where they left it.
 
+## My Room
+
+- Each signed-in account may keep at most one saved room ("My room"). Guests cannot create rooms and have no saved room.
+- In the lobby, creating a room offers a "Save as my room" option when the account does not already have one; otherwise the lobby shows a "My room" card with Open and Delete (with confirmation).
+- Only the owner can open their saved room when it is not running. If it is already running (other players stayed after the owner left), Open joins the running room instead of restoring a second copy. When closed, a saved room is not listed in the public room list.
+- Saved state includes all placed speakers, chairs, and decorations (guest-owned objects transfer to the owner; signed-in accounts keep ownership), room settings (name, visibility, max players, interaction, edit access, time of day), the reserved invite code, ban list, and edit approvals. Members, seats, held state, guest blocks, and chat are not saved.
+- The server saves the room when the owning account's last connection leaves (disconnect, leave, or kick — not a duplicate-connection replacement, regardless of current host) and on graceful server shutdown while the owner is inside. Changes made after the owner leaves are not saved unless the owner returns and leaves again.
+- The saved room is kept until deleted from the lobby (if running, it continues as a temporary room) or until the account is deleted. Inside a saved room, the room panel shows a "Saved room" note.
+- Design: [My Room Design](../../design/app/10-garden.md#my-room)
+- Example: Input — A signed-in player creates a room with "Save as my room", places a lantern, and leaves. Steps — The player returns to the lobby and presses Open on the My room card. Result — The room reopens with the same invite code, settings, and lantern, and shows the "Saved room" note in the room panel.
+
 ## Nearby Chat
 
 - A message appears as a speech bubble above the sender for 6 seconds, to players within 10 tiles.

@@ -4,7 +4,7 @@ import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { HushClient } from "../api/client";
 import { isWebRtcSupported } from "../api/meshPeer";
-import { ApiError, roomTitle, speakerEditAccess, type PublicRoomSummary, type RoomEntryResponse, type SpeakerEditAccess, type User } from "../api/types";
+import { ApiError, roomTitle, speakerEditAccess, type PublicRoomSummary, type RoomEntryResponse, type SavedRoomSummary, type SpeakerEditAccess, type User } from "../api/types";
 import { getDeviceId } from "../deviceId";
 import { randomRoomNamePlaceholder, type TextKey } from "../domain/text";
 import { useT } from "../i18n";
@@ -31,6 +31,8 @@ const ROOM_ERRORS: Record<string, TextKey> = {
   BANNED: "lobby.banned",
   RATE_LIMITED: "notice.rateLimited",
   LOGIN_REQUIRED: "lobby.createLoginNeeded",
+  SAVED_ROOM_EXISTS: "lobby.savedRoomExists",
+  SAVED_ROOM_NOT_FOUND: "lobby.savedRoomNotFound",
 };
 
 export function RoomLobby({
@@ -51,6 +53,8 @@ export function RoomLobby({
   const t = useT();
   const insets = useSafeAreaInsets();
   const [rooms, setRooms] = useState<PublicRoomSummary[] | null>(null);
+  const [myRoom, setMyRoom] = useState<SavedRoomSummary | null>(null);
+  const [confirmDeleteMyRoom, setConfirmDeleteMyRoom] = useState(false);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<TextKey | "">("");
@@ -68,6 +72,7 @@ export function RoomLobby({
   const [maxPlayers, setMaxPlayers] = useState(8);
   const [allowInteraction, setAllowInteraction] = useState(true);
   const [editAccess, setEditAccess] = useState<SpeakerEditAccess>("host-and-approved");
+  const [saveAsMyRoom, setSaveAsMyRoom] = useState(false);
 
   const webrtcOk = isWebRtcSupported();
 
@@ -77,6 +82,15 @@ export function RoomLobby({
     try {
       const list = await client.listRooms();
       setRooms(list);
+      if (client.currentUser) {
+        try {
+          setMyRoom(await client.getMyRoom());
+        } catch {
+          setMyRoom(null);
+        }
+      } else {
+        setMyRoom(null);
+      }
     } catch {
       setError("notice.connectFailed");
     } finally {
@@ -93,12 +107,20 @@ export function RoomLobby({
     setUser(nextUser);
     setLoginOpen(false);
     await onSyncAccount();
+    try {
+      setMyRoom(await client.getMyRoom());
+    } catch {
+      setMyRoom(null);
+    }
   };
 
   const handleLogout = async () => {
     try {
       await client.logout();
       setUser(null);
+      setMyRoom(null);
+      setSaveAsMyRoom(false);
+      setConfirmDeleteMyRoom(false);
     } catch {
       showMessage(t("notice.logoutFailed"));
     }
@@ -141,11 +163,51 @@ export function RoomLobby({
         maxPlayers,
         allowInteraction,
         speakerEditAccess: editAccess,
+        saved: !myRoom && saveAsMyRoom,
         character: settings.character,
         customCharacter: settings.customCharacter || undefined,
         deviceId,
       });
       onEnterRoom(res);
+    } catch (cause) {
+      const code = cause instanceof ApiError ? ROOM_ERRORS[cause.code] : undefined;
+      setError(code || "notice.requestFailed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openMyRoom = async () => {
+    if (busy || !user || !myRoom || !webrtcOk) return;
+    requestDefaultBrowserChatNotifications(settings.chatNotifications);
+    setBusy(true);
+    setError("");
+    try {
+      const [coordinates, deviceId] = await Promise.all([requestCoordinates(), getDeviceId()]);
+      const res = await client.openMyRoom({
+        coordinates,
+        character: settings.character,
+        customCharacter: settings.customCharacter || undefined,
+        deviceId,
+      });
+      onEnterRoom(res);
+    } catch (cause) {
+      const code = cause instanceof ApiError ? ROOM_ERRORS[cause.code] : undefined;
+      setError(code || "notice.connectFailed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteMyRoom = async () => {
+    if (busy || !user || !myRoom) return;
+    setBusy(true);
+    setError("");
+    try {
+      await client.deleteMyRoom();
+      setMyRoom(null);
+      setConfirmDeleteMyRoom(false);
+      setSaveAsMyRoom(false);
     } catch (cause) {
       const code = cause instanceof ApiError ? ROOM_ERRORS[cause.code] : undefined;
       setError(code || "notice.requestFailed");
@@ -193,6 +255,71 @@ export function RoomLobby({
             <View style={{ backgroundColor: colors.white, borderRadius: 16, borderWidth: 2, borderColor: colors.danger, padding: 12 }}>
               <T size={13} tone="danger" weight="700">{t(error)}</T>
             </View>
+          )}
+
+          {user && myRoom && (
+            <Card title={t("lobby.myRoomTitle")}>
+              <View
+                testID="lobby-my-room"
+                style={{
+                  gap: 10,
+                  padding: 10,
+                  borderRadius: 14,
+                  backgroundColor: colors.white,
+                  borderWidth: 2,
+                  borderColor: colors.panelEdge,
+                }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                  <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                    <T size={15} weight="800" lines={1}>{myRoom.name}</T>
+                    <T size={12.5} tone="muted" lines={1}>
+                      {`${myRoom.running ? t("lobby.myRoomRunning", { count: myRoom.playerCount, max: myRoom.maxPlayers }) : t("lobby.myRoomClosed")} · ${t(myRoom.visibility === "private" ? "lobby.private" : "lobby.public")} · ${myRoom.code}`}
+                    </T>
+                  </View>
+                  <View style={{ flexDirection: "row", gap: 6 }}>
+                    <Btn
+                      small
+                      variant="primary"
+                      title={busy ? t("lobby.myRoomOpening") : t("lobby.myRoomOpen")}
+                      disabled={busy || !webrtcOk}
+                      onPress={() => void openMyRoom()}
+                      testID="my-room-open"
+                    />
+                    <Btn
+                      small
+                      variant="danger"
+                      title={t("lobby.myRoomDelete")}
+                      disabled={busy}
+                      onPress={() => setConfirmDeleteMyRoom(true)}
+                      testID="my-room-delete"
+                    />
+                  </View>
+                </View>
+                {confirmDeleteMyRoom && (
+                  <View style={{ gap: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.panelEdge }}>
+                    <T size={12.5} tone="danger" weight="700">{t("lobby.myRoomDeleteConfirm")}</T>
+                    <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
+                      <Btn
+                        small
+                        title={t("common.cancel")}
+                        disabled={busy}
+                        onPress={() => setConfirmDeleteMyRoom(false)}
+                        testID="my-room-delete-cancel"
+                      />
+                      <Btn
+                        small
+                        variant="danger"
+                        title={t("lobby.myRoomDelete")}
+                        disabled={busy}
+                        onPress={() => void deleteMyRoom()}
+                        testID="my-room-delete-confirm"
+                      />
+                    </View>
+                  </View>
+                )}
+              </View>
+            </Card>
           )}
 
           <Card>
@@ -313,6 +440,17 @@ export function RoomLobby({
                   testID="create-room-interaction"
                 />
                 <SpeakerEditSetting value={editAccess} onChange={setEditAccess} />
+                {!myRoom && (
+                  <View style={{ gap: 4 }}>
+                    <Check
+                      label={t("lobby.saveAsMyRoom")}
+                      value={saveAsMyRoom}
+                      onChange={setSaveAsMyRoom}
+                      testID="create-room-saved"
+                    />
+                    <T size={11.5} tone="muted">{t("lobby.saveAsMyRoomHint")}</T>
+                  </View>
+                )}
                 <Btn
                   variant="primary"
                   title={busy ? t("lobby.creating") : t("lobby.create")}

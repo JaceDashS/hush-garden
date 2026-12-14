@@ -81,7 +81,22 @@ export interface RoomDetail extends PublicRoomSummary {
   visibility: "public" | "private";
   hostPeerId: string | null;
   time: RoomTime;
+  saved?: boolean;
   speakerEditorPeerIds?: string[];
+}
+
+export interface SavedRoomSummary {
+  id: string;
+  code: string;
+  name: string;
+  visibility: "public" | "private";
+  maxPlayers: number;
+  allowInteraction: boolean;
+  speakerEditAccess?: SpeakerEditAccess;
+  time: RoomTime;
+  updatedAt: string;
+  running: boolean;
+  playerCount: number;
 }
 
 export interface RoomSettingsPatch {

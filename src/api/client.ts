@@ -4,12 +4,14 @@ import { deviceTimeZone, readRoomTime } from "../domain/daylight";
 import { isCharacterId, normalizeCharacterList, type CharacterList } from "../domain/imageCharacters";
 import type { Speaker, SpeakerSound } from "../domain/sound";
 import { MAX_SPEAKER_PRESETS, normalizeSpeakerPresets } from "../domain/speakerPresets";
+import { parseSavedRoomSummary } from "./roomSocket";
 import {
   ApiError,
   type Entry,
   type HushProfile,
   type PublicRoomSummary,
   type RoomEntryResponse,
+  type SavedRoomSummary,
   type SpeakerPresetList,
   type SpeakerEditAccess,
   type Transport,
@@ -205,13 +207,44 @@ export class HushClient {
     allowInteraction: boolean;
     speakerEditAccess?: SpeakerEditAccess;
     allowGuestEdit?: boolean;
+    saved?: boolean;
+    character: CharacterKind;
+    customCharacter?: string;
+    deviceId?: string;
+  }): Promise<RoomEntryResponse> {
+    const { coordinates, customCharacter, deviceId, saved, ...rest } = params;
+    return this.serialize(async () => {
+      const response = await this.call<RoomEntryResponse>("/hush-garden/rooms/create", {
+        consent: true,
+        ...rest,
+        ...(saved ? { saved: true } : {}),
+        ...deviceTimeZoneField(),
+        ...(customCharacter ? { customCharacter } : {}),
+        ...(deviceId ? { deviceId } : {}),
+        ...(coordinates ?? {}),
+      });
+      return { ...response, room: { ...response.room, time: readRoomTime(response.room.time) } };
+    });
+  }
+
+  /** Fetches the signed-in account's saved room summary, or null when none exists. */
+  getMyRoom(): Promise<SavedRoomSummary | null> {
+    return this.serialize(async () => {
+      const res = await this.call<{ room?: unknown }>("/hush-garden/rooms/mine");
+      return parseSavedRoomSummary(res.room);
+    });
+  }
+
+  /** Opens the signed-in account's saved room (restoring it or joining the running copy). */
+  openMyRoom(params: {
+    coordinates: { latitude: number; longitude: number } | null;
     character: CharacterKind;
     customCharacter?: string;
     deviceId?: string;
   }): Promise<RoomEntryResponse> {
     const { coordinates, customCharacter, deviceId, ...rest } = params;
     return this.serialize(async () => {
-      const response = await this.call<RoomEntryResponse>("/hush-garden/rooms/create", {
+      const response = await this.call<RoomEntryResponse>("/hush-garden/rooms/mine/open", {
         consent: true,
         ...rest,
         ...deviceTimeZoneField(),
@@ -220,6 +253,13 @@ export class HushClient {
         ...(coordinates ?? {}),
       });
       return { ...response, room: { ...response.room, time: readRoomTime(response.room.time) } };
+    });
+  }
+
+  /** Deletes the signed-in account's saved room. */
+  deleteMyRoom(): Promise<void> {
+    return this.serialize(async () => {
+      await this.call("/hush-garden/rooms/mine/delete", {});
     });
   }
 

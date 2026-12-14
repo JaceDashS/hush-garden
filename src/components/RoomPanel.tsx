@@ -82,6 +82,11 @@ export function RoomPanel({
               ? t("room.hostCountry", { country: `${countryFlag(room.hostCountry.code)} ${room.hostCountry.name} (${room.hostCountry.code})` })
               : t("room.noHost")}
           </T>
+          {room.saved && (
+            <View testID="room-saved-note">
+              <T size={12} tone="muted" weight="700">{t("room.savedNote")}</T>
+            </View>
+          )}
         </View>
 
         {isHost && (
