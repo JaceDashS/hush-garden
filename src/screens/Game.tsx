@@ -3058,7 +3058,8 @@ export function Game({
             onChange={(speaker) => changeSpeakers(updateSpeaker(placedRef.current, speaker.id, { name: speaker.name, sound: speaker.sound }), speaker.id)}
             onClose={() => setEditing(false)}
             readSpectrum={() => audio.spectrum(carried.id)}
-            natureLock={natureLock}
+            natureLock={mode === "test" ? null : natureLock}
+            natureSilent={mode === "test" && natureLock !== null}
             presets={settings.speakerPresets}
             onSavePreset={onSaveSpeakerPreset}
             onDeletePreset={onDeleteSpeakerPreset}

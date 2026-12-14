@@ -168,6 +168,7 @@ export function SpeakerEditor({
   onClose,
   readSpectrum,
   natureLock = null,
+  natureSilent = false,
   presets = [],
   onSavePreset,
   onDeletePreset,
@@ -177,6 +178,8 @@ export function SpeakerEditor({
   onClose: () => void;
   readSpectrum: () => Spectrum | null;
   natureLock?: "loading" | "failed" | "declined" | null;
+  /** Test garden only: nature sources can be chosen before the recordings are downloaded, and play silently until then. */
+  natureSilent?: boolean;
   presets?: readonly SpeakerPreset[];
   onSavePreset?: (name: string, sound: SpeakerSound, presetId?: string) => Promise<void> | void;
   onDeletePreset?: (id: string) => Promise<void> | void;
@@ -276,6 +279,7 @@ export function SpeakerEditor({
         <ScrollView style={{ flex: 1 }} scrollEnabled={!dragging} contentContainerStyle={{ padding: 12, gap: 10 }} keyboardShouldPersistTaps="handled">
           <View style={pane(shown === "sound")} pointerEvents={shown === "sound" ? "auto" : "none"}>
               <SourcePicker value={sound.source} locked={!natureReady} onChange={(source) => onChange({ ...speaker, sound: withSource(sound, source) })} />
+              {natureSilent && <T size={12} tone="muted">{t("patch.silentInTest")}</T>}
               {!natureReady && <T size={12} tone="muted">{t(natureLock === "failed" ? "patch.lockedFailed" : natureLock === "declined" ? "patch.lockedDeclined" : "patch.locked")}</T>}
               {/* Where the synthesiser chooses its noise colour, a nature source chooses its recording, and the heartbeat its tempo. */}
               {(synth || recordings.length > 1) && (

@@ -800,3 +800,9 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Steps — Set 23:50 in running mode and advance 15 minutes. Transfer the host, choose fixed time, then switch back to the host clock. Attempt edits as a guest and in the permanent room.
 - Result — The running clock crosses midnight to 00:05 and keeps its anchor through the host change. Fixed mode holds its selected minute. Host mode follows the current host's zone. The guest cannot edit the clock and the permanent room stays in host mode. Old responses default to host mode.
 - Test: `tests/domain.test.ts` covers the three clock modes and wrapping. `tests/client.test.ts` covers room socket parsing. Platform `services/api/scripts/test-hush-garden-rooms.ts` covers server validation, permissions, the timestamp and host handoff.
+
+### Nature Sources Before Download In Test Garden
+
+- Input — The test garden after "download the nature sounds again" failed or was declined, and the private garden in the same state.
+- Steps — Hold a speaker, open Edit and choose Rain, then Campfire with the night preview. Repeat the first step in the private garden.
+- Result — In the test garden the pictures are selectable, the note says nature sources stay silent until downloaded, the character holds the rain cloud and then the campfire, no nature sound plays, and the campfire still lights the ground. In the private garden the pictures stay locked with the download message. Checked in Orca's browser 2026-12-15 for Rain.
