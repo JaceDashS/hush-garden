@@ -79,7 +79,7 @@ import {
   type LocalSeatState,
 } from "../domain/chairs";
 import { addSpeaker, applyPreset, deletePreset, moveSpeaker, removeSpeaker, resetGarden, savePreset, updateSpeaker, type MyGarden } from "../domain/garden";
-import { MAX_SPEAKERS, audibleCount, defaultSound, lookOf, type SourceLook, type Speaker, type SpeakerSound } from "../domain/sound";
+import { MAX_SPEAKERS, audibleCount, defaultSound, lookOf, type Speaker, type SpeakerSound } from "../domain/sound";
 import { MAX_STAMINA, RUN_SPEED, initialStaminaState, spendTackleStamina, stepStamina, type StaminaState } from "../domain/stamina";
 import { LATE_JOIN_MS, PARACHUTE_LAND_MS, PARACHUTE_MS } from "../domain/spawn";
 import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, TACKLE_MS, TACKLE_SPEED, tackleTarget, type ImpactRole } from "../domain/tackle";
@@ -95,6 +95,16 @@ import type { Settings } from "../settings";
 import { Btn, GearIcon, IconBtn, Input, Modal, T, colors } from "../ui";
 
 type Panel = null | "settings" | "presets" | "login" | "room";
+type ActionLook = NonNullable<Actor["action"]>["look"];
+
+function structureLiftTarget(held: CarriedStructure, chairs: readonly Chair[], decorations: readonly Decoration[]) {
+  if (held.kind === "chair") {
+    const point = chairs.find((chair) => chair.id === held.id);
+    return point && { point, look: { kind: "chair", lit: true } satisfies CarriedStructureLook, belowFeet: 1 };
+  }
+  const point = decorations.find((item) => item.id === held.id);
+  return point && { point, look: { kind: point.kind, lit: isLanternLit(point) }, belowFeet: 2 };
+}
 const NO_CHAIRS: readonly Chair[] = [];
 const NO_DECORATIONS: readonly Decoration[] = [];
 type Link = "consent" | "entering" | "online" | "lost" | "replaced" | "adminClosed";
@@ -222,6 +232,8 @@ export function Game({
   const roomChairsRef = useRef<Chair[] | undefined>(roomChairs);
   roomChairsRef.current = roomChairs;
   const [roomDecorations, setRoomDecorations] = useState<Decoration[] | undefined>();
+  const roomDecorationsRef = useRef(roomDecorations);
+  roomDecorationsRef.current = roomDecorations;
   const [roomSeatsSupported, setRoomSeatsSupported] = useState(false);
   const [roomSeats, setRoomSeats] = useState<Record<string, string>>({});
   const roomSeatsRef = useRef<Record<string, string>>(roomSeats);
@@ -242,6 +254,7 @@ export function Game({
   const pendingStructure = useRef<CarriedStructure | null>(null);
   // 방 서버가 구조물 옮기기, 물 주기, 랜턴 켜기를 지원하는지이다. 예전 서버에서는 이 동작들을 숨긴다.
   const [roomStructureActions, setRoomStructureActions] = useState(false);
+  const [roomStructureDiscard, setRoomStructureDiscard] = useState(false);
   const [wateredAt, setWateredAt] = useState<Record<string, number>>({});
   const lastWaterAt = useRef(0);
   const markWatered = useCallback((id: string) => {
@@ -921,7 +934,18 @@ export function Game({
     return () => cancelAnimationFrame(frame);
   }, [audio, isLocalTest, isRoom, standUp, triggerBonkEffect]);
 
-  const playRemote = useCallback((playerId: string, kind: ReturnType<typeof actionKindOf>, name: ActionName, look: SourceLook, ground?: GroundSpot) => {
+  const play = useCallback((name: ActionName, look: ActionLook, after: () => void, ground?: GroundSpot, spot?: Point) => {
+    acting.current = true;
+    setAction({ name, startedAt: Date.now(), look, ground, spot });
+    setTimeout(() => {
+      if (!alive.current) return;
+      acting.current = false;
+      setAction(undefined);
+      after();
+    }, actionDuration(actionKindOf(settingsRef.current.character, settingsRef.current.customCharacter), name));
+  }, []);
+
+  const playRemote = useCallback((playerId: string, kind: ReturnType<typeof actionKindOf>, name: ActionName, look: ActionLook, ground?: GroundSpot) => {
     clearTimeout(remoteTimers.current[playerId]);
     setRemoteActions((current) => ({ ...current, [playerId]: { name, startedAt: Date.now(), look, ground } }));
     remoteTimers.current[playerId] = setTimeout(() => {
@@ -1173,7 +1197,9 @@ export function Game({
           setPublicSpeakers(message.speakers);
           roomChairsRef.current = message.chairs;
           setRoomChairs(message.chairs);
+          roomDecorationsRef.current = message.decorations;
           setRoomDecorations(message.decorations);
+          setRoomStructureDiscard(message.structureDiscard === true);
           setRoomSeatsSupported(message.seats !== undefined);
           setRoomStructureActions(message.structureActions === true);
           pendingStructure.current = null;
@@ -1329,6 +1355,7 @@ export function Game({
           break;
         }
         case "decorations": {
+          roomDecorationsRef.current = message.decorations;
           setRoomDecorations(message.decorations);
           break;
         }
@@ -1392,14 +1419,22 @@ export function Game({
         }
         case "structureHeld": {
           const held = { kind: message.kind, id: message.id };
+          const target = structureLiftTarget(held, roomChairsRef.current ?? [], roomDecorationsRef.current ?? []);
           if (message.playerId === myId.current) {
             const wanted = sameStructure(pendingStructure.current, held);
             pendingStructure.current = null;
             if (sameStructure(carriedStructureRef.current, held)) break;
             const busy = acting.current || !!carryIdRef.current || !!carriedStructureRef.current || Date.now() < stunUntilRef.current;
-            if (wanted && !busy) setCarriedStructure(held);
-            else roomSocket.current?.placeStructure(held.kind, held.id);
+            if (wanted && !busy && target) {
+              setCarriedStructure(held);
+              play("lift", target.look, () => undefined, groundSpotFor(meRef.current, target.point, facingRef.current, target.belowFeet), target.point);
+            } else roomSocket.current?.placeStructure(held.kind, held.id);
           } else {
+            const other = othersRef.current[message.playerId];
+            if (target && other && !sameStructure(other.carryingStructure, held)) {
+              const otherFacing = motionRef.current[other.id]?.facing ?? 1;
+              playRemote(other.id, actionKindOf(other.character, other.custom), "lift", target.look, groundSpotFor(other, target.point, otherFacing, target.belowFeet));
+            }
             setOthers((cur) => (cur[message.playerId] ? { ...cur, [message.playerId]: { ...cur[message.playerId], carryingStructure: held } } : cur));
           }
           break;
@@ -1408,8 +1443,14 @@ export function Game({
           const held = { kind: message.kind, id: message.id };
           if (message.playerId === myId.current) {
             if (sameStructure(pendingStructure.current, held)) pendingStructure.current = null;
-            if (sameStructure(carriedStructureRef.current, held)) setCarriedStructure(null);
+            if (sameStructure(carriedStructureRef.current, held)) {
+              setCarriedStructure(null);
+              setAction((current) => typeof current?.look === "object" ? undefined : current);
+            }
           } else {
+            setRemoteActions((current) => typeof current[message.playerId]?.look === "object"
+              ? { ...current, [message.playerId]: undefined }
+              : current);
             setOthers((cur) => (cur[message.playerId] && sameStructure(cur[message.playerId].carryingStructure, held)
               ? { ...cur, [message.playerId]: { ...cur[message.playerId], carryingStructure: undefined } }
               : cur));
@@ -1569,7 +1610,7 @@ export function Game({
           break;
       }
     },
-    [flash, handleMeshMessage, markWatered, playRemote, setCarriedStructure, t],
+    [flash, handleMeshMessage, markWatered, play, playRemote, setCarriedStructure, t],
   );
 
   // --- Legacy public garden connection -----------------------------------------------------------------------
@@ -1764,6 +1805,7 @@ export function Game({
     setLocalSeat(EMPTY_LOCAL_SEAT);
     setRoomSeatsSupported(false);
     setRoomDecorations(undefined);
+    setRoomStructureDiscard(false);
     setRoomStructureActions(false);
     pendingStructure.current = null;
     setCarriedStructure(null);
@@ -1942,17 +1984,6 @@ export function Game({
     }
   }, [carryId, carried]);
 
-  const play = useCallback((name: ActionName, look: SourceLook, after: () => void, ground?: GroundSpot, spot?: Point) => {
-    acting.current = true;
-    setAction({ name, startedAt: Date.now(), look, ground, spot });
-    setTimeout(() => {
-      if (!alive.current) return;
-      acting.current = false;
-      setAction(undefined);
-      after();
-    }, actionDuration(actionKindOf(settingsRef.current.character, settingsRef.current.customCharacter), name));
-  }, []);
-
   const lift = (speaker: Speaker) => {
     if (!canEditSpeaker(speaker)) return;
     if (Date.now() < stunUntilRef.current) return;
@@ -1998,15 +2029,6 @@ export function Game({
     else onGarden({ ...gardenRef.current, chairs: [...existing, chair] });
   };
 
-  const removeChair = (id: string) => {
-    if ((isRoom && roomSeatsRef.current[id]) || (!isRoom && privateSeatRef.current === id)) {
-      flash("build.chairOccupied");
-      return;
-    }
-    if (isRoom) roomSocket.current?.removeChair(id);
-    else onGarden({ ...gardenRef.current, chairs: gardenRef.current.chairs?.filter((chair) => chair.id !== id) });
-  };
-
   const placeDecoration = (kind: DecorationKind) => {
     closeBuildMenu(true);
     if (!canCreate || acting.current || carryIdRef.current || carriedStructureRef.current || Date.now() < stunUntilRef.current) return;
@@ -2024,11 +2046,6 @@ export function Game({
     else onGarden({ ...gardenRef.current, decorations: [...existing, decoration] });
   };
 
-  const removeDecoration = (id: string) => {
-    if (isRoom) roomSocket.current?.removeDecoration(id);
-    else onGarden({ ...gardenRef.current, decorations: gardenRef.current.decorations?.filter((item) => item.id !== id) });
-  };
-
   const structureActionsOn = !online || (isRoom && roomStructureActions);
   const canEditStructure = (item: { ownerKey?: string }) => canEditOthers || (isRoom && signedIn && !!ownerKey && item.ownerKey === ownerKey);
 
@@ -2043,7 +2060,24 @@ export function Game({
       roomSocket.current?.liftStructure(target.kind, target.id);
       return;
     }
+    const item = structureLiftTarget(target, gardenRef.current.chairs ?? [], gardenRef.current.decorations ?? []);
+    if (!item) return;
     setCarriedStructure(target);
+    play("lift", item.look, () => undefined, groundSpotFor(meRef.current, item.point, facingRef.current, item.belowFeet), item.point);
+  };
+
+  const discardHeldStructure = () => {
+    const held = carriedStructureRef.current;
+    if (!held || acting.current) return;
+    if (isRoom) {
+      if (roomStructureDiscard) roomSocket.current?.discardStructure(held.kind, held.id);
+      return;
+    }
+    setCarriedStructure(null);
+    const current = gardenRef.current;
+    onGarden(held.kind === "chair"
+      ? { ...current, chairs: current.chairs?.filter((chair) => chair.id !== held.id) }
+      : { ...current, decorations: current.decorations?.filter((item) => item.id !== held.id) });
   };
 
   /** 들고 있는 구조물을 한 걸음 앞(또는 `spot`)에 내려놓는다. 방에서는 바로 옮겨 보이고 서버가 확정한다. */
@@ -2410,7 +2444,15 @@ export function Game({
           direction="right"
           role="none"
           reducedMotion={reducedMotion}
-          items={[{ key: "put", label: t("hold.putDown") + fKey, testID: "structure-put-down", variant: "mint", onPress: () => putDownStructure() }]}
+          items={[
+            { key: "put", label: t("hold.putDown") + fKey, testID: "structure-put-down", variant: "mint", onPress: () => putDownStructure() },
+            ...(!isRoom || roomStructureDiscard ? [{
+              key: "discard",
+              label: t(carriedStructure.kind === "chair" ? "build.removeChair" : "build.removeDecoration"),
+              testID: carriedStructure.kind === "chair" ? "remove-chair" : "remove-decoration",
+              onPress: discardHeldStructure,
+            }] : []),
+          ]}
         />
       ),
     });
@@ -2464,7 +2506,6 @@ export function Game({
       const sit = canSitNow ? () => sitOnChair(chair) : null;
       if (sit) items.push({ key: "sit", label: t("seat.sit") + fKey, testID: "chair-sit", variant: "mint", onPress: sit });
       if (structureActionsOn && canEditStructure(chair)) items.push({ key: "lift", label: t("near.lift"), testID: "chair-lift", onPress: () => liftStructure({ kind: "chair", id: chair.id }) });
-      if (canEditStructure(chair)) items.push({ key: "remove", label: t("build.removeChair"), testID: "remove-chair", onPress: () => removeChair(chair.id) });
       if (items.length) nearTargets.push({ id: `chair-${chair.id}`, x: chair.x, y: chair.y, gap, items, primary: sit });
     }
     for (const item of decorations) {
@@ -2482,7 +2523,6 @@ export function Game({
         items.push({ key: "light", label: t(isLanternLit(item) ? "structure.lightOff" : "structure.lightOn") + fKey, testID: "lantern-toggle", variant: "mint", onPress: primary });
       }
       if (structureActionsOn && editable) items.push({ key: "lift", label: t("near.lift"), testID: "decoration-lift", onPress: () => liftStructure({ kind: "decoration", id: item.id }) });
-      if (editable) items.push({ key: "remove", label: t("build.removeDecoration"), testID: "remove-decoration", onPress: () => removeDecoration(item.id) });
       if (items.length) nearTargets.push({ id: `decoration-${item.id}`, x: item.x, y: item.y, gap, items, primary });
     }
   }

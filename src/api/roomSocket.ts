@@ -107,6 +107,7 @@ export function parseRoomServerMessage(text: string): RoomServerMessage | null {
         ...(Array.isArray(m.decorations) ? { decorations: normalizeDecorations(m.decorations) } : {}),
         ...(Array.isArray(m.seats) ? { seats: normalizeSeats(m.seats) } : {}),
         ...(m.structureActions === true ? { structureActions: true } : {}),
+        ...(m.structureDiscard === true ? { structureDiscard: true } : {}),
         ownerKey: typeof m.ownerKey === "string" ? m.ownerKey : undefined,
         blocks: toBlocks(m.blocks),
       };
@@ -291,16 +292,8 @@ export class RoomSocket {
     this.sendJson({ t: "placeChair", chair });
   }
 
-  removeChair(id: string): void {
-    this.sendJson({ t: "removeChair", id });
-  }
-
   placeDecoration(decoration: Decoration): void {
     this.sendJson({ t: "placeDecoration", decoration });
-  }
-
-  removeDecoration(id: string): void {
-    this.sendJson({ t: "removeDecoration", id });
   }
 
   sit(id: string): void {
@@ -318,6 +311,10 @@ export class RoomSocket {
   /** Puts the carried structure down at `spot`, or where it stood when `spot` is missing. */
   placeStructure(kind: StructureKind, id: string, spot?: Point): void {
     this.sendJson({ t: "placeStructure", kind, id, ...(spot ? { x: spot.x, y: spot.y } : {}) });
+  }
+
+  discardStructure(kind: StructureKind, id: string): void {
+    this.sendJson({ t: "discardStructure", kind, id });
   }
 
   water(id: string): void {

@@ -632,11 +632,18 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 
 - Input — A private garden with a chair next to the character, then a planter, then a lantern, at desktop width and at 320 × 640 with touch emulation.
 - Steps — Use F beside each structure; lift the chair, try B, walk and press F; reload after switching the lantern off.
-- Result — Only the nearest structure shows bubbles (Sit, Lift and Remove chair fit inside 320 px with 44 px targets). F sits and stands, waters (the planter dries after about 2.4 seconds), and switches the lantern. While the chair is held, B does nothing and F puts it down one step ahead. The lantern is still off after the reload. Taps on Lift and Put down work with touch emulation.
+- Result — Only the nearest structure shows bubbles, with Sit and Lift fitting inside 320 px with 44 px targets. F sits and stands, waters (the planter dries after about 2.4 seconds), and switches the lantern. While the chair is held, B does nothing and F puts it down one step ahead. The lantern is still off after the reload. Taps on Lift and Put down work with touch emulation.
 
 ### Older Room Server
 
 - Input — A room whose `roomHello` has no `structureActions`.
 - Steps — Stand by a planter, a lantern and a chair.
-- Result — Only Sit and Remove appear; Water, the lantern switch and Lift stay hidden.
+- Result — Sit remains available; Water, the lantern switch and Lift stay hidden.
 - Test: `tests/client.test.ts` → room socket parses structure actions and keeps older servers without them.
+
+### Lift And Discard
+
+- Input — An empty-handed player near a chair, planter or lantern.
+- Steps — Inspect the nearby actions, lift the object, watch the animation, and select Remove after the object reaches the carry position.
+- Result — The object rises from the ground while the character plays the speaker lift pose. Remove is absent before and during the lift. Once held, Remove clears the player's hands and removes the object. In a room the layout updates for everyone, and the server rejects a discard request from a player who does not hold the object.
+- Test — `services/api/scripts/test-hush-garden-rooms.ts` covers room discard ownership and carry release.

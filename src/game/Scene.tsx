@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import Svg, { Circle, G, Path, Rect } from "react-native-svg";
-import { CARRY, NEUTRAL, actionAt, actionDuration, actionKindOf, type ActionMoment, type ActionName, type GroundSpot } from "../domain/actions";
+import { CARRY, NEUTRAL, actionAt, actionDuration, actionKindOf, type ActionMoment, type ActionName, type GroundSpot, type PropState } from "../domain/actions";
 import type { CharacterKind } from "../domain/characters";
 import { CHAT_RANGE } from "../domain/chat";
 import { defaultSpeakerName } from "../domain/garden";
@@ -35,8 +35,7 @@ export interface Actor {
   carrying?: SourceLook;
   /** 머리 위로 들고 있는 의자나 장식의 모습이다. */
   carryingStructure?: CarriedStructureLook;
-  /** The action the character is playing: making, discarding or lifting a speaker of the given colour. */
-  action?: { name: ActionName; startedAt: number; look: SourceLook; ground?: GroundSpot };
+  action?: { name: ActionName; startedAt: number; look: SourceLook | CarriedStructureLook; ground?: GroundSpot };
   bubble?: string;
   emote?: ActiveEmote;
   /** Which of the ten characters to draw. */
@@ -141,10 +140,10 @@ const SPEAKER_BELOW_FEET = 5;
  * Where a speaker standing at `spot` is for a character at `at` facing `facing`, in the prop coordinates of an
  * action. A lift starting there, or a put down ending there, lines up with the speaker drawn on the ground.
  */
-export function groundSpotFor(at: Point, spot: Point, facing: 1 | -1): GroundSpot {
+export function groundSpotFor(at: Point, spot: Point, facing: 1 | -1, belowFeet = SPEAKER_BELOW_FEET): GroundSpot {
   const from = toScreen(at);
   const to = toScreen(spot);
-  return { x: (to.x - from.x) * facing, y: -(to.y - from.y) - SPEAKER_BELOW_FEET };
+  return { x: (to.x - from.x) * facing, y: -(to.y - from.y) - belowFeet };
 }
 const LABEL_HEIGHT = 34;
 /** Time between two pictures of an action. */
@@ -154,12 +153,13 @@ const MARKER_WIDTH = 220;
 const WATER_DROP_MS = 900;
 
 /** 머리 위로 든 의자나 장식이다. 스피커를 들 때와 같은 높이에 그린다. */
-function CarriedStructureView({ look }: { look: CarriedStructureLook }) {
+function CarriedStructureView({ look, prop = CARRY, facing = 1, progress = 1 }: { look: CarriedStructureLook; prop?: PropState; facing?: 1 | -1; progress?: number }) {
   const size = look.kind === "chair" ? CHAIR_SIZE : DECORATION_SIZES[look.kind];
-  const width = Math.round(size.width * 0.82);
-  const height = Math.round(size.height * 0.82);
+  const scale = 1 - 0.18 * progress;
+  const width = Math.round(size.width * scale);
+  const height = Math.round(size.height * scale);
   return (
-    <View testID={`carried-structure-${look.kind}`} pointerEvents="none" style={{ position: "absolute", left: CHARACTER_FEET.x - width / 2, top: CHARACTER_FEET.y - CARRY.y - height + 4, width, height }}>
+    <View testID={`carried-structure-${look.kind}`} pointerEvents="none" style={{ position: "absolute", left: CHARACTER_FEET.x + prop.x * facing - width / 2, top: CHARACTER_FEET.y - prop.y - height + 4, width, height }}>
       {look.kind === "chair" ? <ChairArt shadow={false} width={width} height={height} /> : <DecorationArt kind={look.kind} lit={look.lit} shadow={false} width={width} height={height} />}
     </View>
   );
@@ -398,7 +398,9 @@ function ActorBody({ actor, moment, progress, sheet, bonkProgress, bonkStunProgr
         <Character kind={actor.kind} facing={facing} turn={moment.turn} walking={moment.walk} carrying={moment.arms === "up"} muted={actor.muted} stance={moment.stance ?? NEUTRAL} />
       )}
       <GrayscaleContext.Provider value={!!actor.grayscaleProp}>
-        <PropView prop={moment.prop} form={moment.form} look={action!.look} facing={facing} origin={CHARACTER_FEET} />
+        {typeof action!.look === "string"
+          ? <PropView prop={moment.prop} form={moment.form} look={action!.look} facing={facing} origin={CHARACTER_FEET} />
+          : <CarriedStructureView look={action!.look} prop={moment.prop} facing={facing} progress={progress} />}
       </GrayscaleContext.Provider>
       {moment.effects.map((effect, index) => (
         <FxView key={effect.kind + index + effect.x} kind={effect.kind} x={effect.x} y={effect.y} progress={effect.progress} facing={facing} origin={CHARACTER_FEET} />

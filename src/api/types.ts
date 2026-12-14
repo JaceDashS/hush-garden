@@ -181,7 +181,7 @@ export const readStructureDeniedReason = (value: unknown): StructureDeniedReason
 
 /** Messages exchanged over the P2P room signaling WebSocket. */
 export type RoomServerMessage =
-  | { t: "roomHello"; peerId: string; room: RoomDetail; members: RoomMember[]; speakers: Speaker[]; chairs?: Chair[]; decorations?: Decoration[]; seats?: SeatAssignment[]; structureActions?: boolean; ownerKey?: string; blocks: RoomBlocks }
+  | { t: "roomHello"; peerId: string; room: RoomDetail; members: RoomMember[]; speakers: Speaker[]; chairs?: Chair[]; decorations?: Decoration[]; seats?: SeatAssignment[]; structureActions?: boolean; structureDiscard?: boolean; ownerKey?: string; blocks: RoomBlocks }
   | { t: "blocksUpdated"; blocks: RoomBlocks }
   | { t: "chairs"; chairs: Chair[] }
   | { t: "decorations"; decorations: Decoration[] }

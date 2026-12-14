@@ -270,6 +270,8 @@ Each structure has a nearby action. Only the nearest structure within reach show
 
 A player can carry one structure at a time. An occupied chair cannot be lifted or removed, and a chair being carried cannot be used as a seat. Standing, being knocked or leaving the room clears occupancy. Disconnecting returns a carried chair or decoration to its last placed position. An older server continues to offer the interactions it supports. Private seating and watering are transient. Speaker presets affect speakers, and garden reset clears placed structures.
 
+Lifting a chair or decoration plays the same pose and timing as lifting a speaker, with the selected object rising from its ground position. Put down and Remove become available after the lift. The room must support discarding held structures for Remove to appear.
+
 Room seating waits for the server and displays a pending state followed by an occupied or unavailable message when it fails. An accepted seat puts the character in the seated pose, including custom sprites. Seated players cannot tackle or lift. On web, F performs the nearby primary action.
 
 - Input — A player opens Build structure with B, chooses Chair, and presses F beside it.
