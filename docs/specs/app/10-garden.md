@@ -274,7 +274,7 @@ The choice bubbles animate in sequence. Reduced motion shows them immediately. O
 
 Each structure has a nearby action. Only the nearest structure within reach shows its actions, as a row of separate bubbles below it, so close structures never stack buttons. Players can carry and tune speakers, sit on chairs, water planters and switch garden lanterns on or off. Sitting and watering are available to guests. Lifting, moving, removing and changing a lantern follow existing room edit permissions. Watering briefly shows droplets to the participants. Lantern state is kept with the layout and shared with late arrivals.
 
-When Lift is available, its green button appears on the left of the action row; the other actions (sit, water, switch the light) are white buttons. G lifts the nearest speaker or structure that shows Lift, and the F shortcut still performs the structure's primary action, such as sitting, watering or switching the light. On the web the buttons show their keys, Lift (G) and Turn off (F).
+When Lift is available, its green button appears on the left of the action row; the other actions (sit, water, switch the light) are white buttons. F lifts the nearest speaker or structure that shows Lift and puts down what the character holds. G performs the nearest object's interaction: sitting, standing up, watering or switching the light. On the web the buttons show their keys, such as Lift (F), Put down (F), Sit (G) and Turn off (G).
 
 A lit lantern or a sounding campfire keeps lighting the night while it is being lifted or put down; its light stays around the character until the object settles.
 
@@ -288,10 +288,10 @@ Submit the name, leave the field or close the editor to apply it. The chair flip
 
 Lifting a placed chair or decoration plays the same pose and timing as lifting a speaker, with the selected object rising from the ground. After creating or lifting a structure, the character can walk while holding it overhead. Put down plays the reverse motion and lowers the structure from the character's hands onto its new spot. Participants see it settle in the same place. With reduced motion, placing is immediate. Rooms advertise in-hand building and discarding support separately.
 
-Room seating waits for the server and displays a pending state followed by an occupied or unavailable message when it fails. On acceptance, the character takes a short step toward the chair and settles onto the seat. Nearby participants see the same transition for built-in and custom characters. Movement interrupts the approach and releases the chair. With reduced motion, the character takes the seated pose immediately. Seated players cannot tackle or lift. On web, F performs the nearby primary action.
+Room seating waits for the server and displays a pending state followed by an occupied or unavailable message when it fails. On acceptance, the character takes a short step toward the chair and settles onto the seat. Nearby participants see the same transition for built-in and custom characters. Movement interrupts the approach and releases the chair. With reduced motion, the character takes the seated pose immediately. Seated players cannot tackle or lift. On web, G performs the nearby interaction and stands up.
 
 - Input — A player in a private garden opens Build with B and chooses Structures.
-- Steps — Open Edit on the held structure and choose Chair. Put it down, sit with F, then walk away. Build again, choose Planter in Edit, put it down and apply a speaker preset.
+- Steps — Open Edit on the held structure and choose Chair. Put it down, sit with G, then walk away. Build again, choose Planter in Edit, put it down and apply a speaker preset.
 - Result — The dropdown closes cleanly on selection, the character sits on the chair and stands immediately on movement, and the chair and planter survive the speaker preset change.
 - [Design](../../design/app/10-garden.md#building-structures).
 

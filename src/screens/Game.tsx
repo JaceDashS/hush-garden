@@ -125,8 +125,10 @@ const NO_DECORATIONS: readonly Decoration[] = [];
 const INITIAL_BUILD_BUTTON_WIDTH = 76;
 type Link = "consent" | "entering" | "online" | "lost" | "replaced" | "adminClosed";
 
-/** The key that lifts the nearest speaker or structure, matched by physical position like the other shortcuts. */
-const LIFT_KEY_CODE = "KeyG";
+/** The key that lifts the nearest speaker or structure, or puts down the held one, matched by physical position. */
+const LIFT_KEY_CODE = "KeyF";
+/** The key for the nearest object's interaction (sit, stand, water, switch the light). */
+const ACTION_KEY_CODE = "KeyG";
 /** How often the garden checks the clock for the time of day. */
 const DAYLIGHT_REFRESH_MS = 30_000;
 const SAVE_DELAY_MS = 350;
@@ -363,7 +365,7 @@ export function Game({
   const buildTrigger = useRef<React.ComponentRef<typeof View>>(null);
   /** F 키가 실행할 가장 가까운 대상의 주 동작이다. 앉기, 물 주기, 랜턴 켜기, 내려놓기 중 하나이다. */
   const primaryActionRef = useRef<(() => void) | null>(null);
-  /** Lifts the nearest liftable speaker or structure; the G key runs it. */
+  /** Lifts the nearest liftable speaker or structure, or puts down the held one; the F key runs it. */
   const liftActionRef = useRef<(() => void) | null>(null);
   const [emoteOpen, setEmoteOpen] = useState(false);
   const emoteOpenRef = useRef(false);
@@ -839,7 +841,7 @@ export function Game({
         }
         return;
       }
-      if (event.code === "KeyF" && !event.repeat && plainKey && !panelRef.current && !emoteOpenRef.current) {
+      if (event.code === ACTION_KEY_CODE && !event.repeat && plainKey && !panelRef.current && !emoteOpenRef.current) {
         const seated = isRoom ? localSeatRef.current.seatedChairId : privateSeatRef.current;
         if (seated) {
           event.preventDefault();
@@ -2642,8 +2644,9 @@ export function Game({
   */
 
   const markers: Marker[] = [];
-  const fKey = Platform.OS === "web" ? " (F)" : "";
-  const gKey = Platform.OS === "web" ? " (G)" : "";
+  /** Key hints on the web: F lifts and puts down, G interacts. */
+  const liftKey = Platform.OS === "web" ? " (F)" : "";
+  const actionKey = Platform.OS === "web" ? " (G)" : "";
   let primaryAction: (() => void) | null = null;
   let liftAction: (() => void) | null = null;
   /*
@@ -2659,7 +2662,7 @@ export function Game({
   }
   */
   if (carried && !action) {
-    primaryAction = putDown;
+    liftAction = putDown;
     markers.push({
       id: "hold",
       x: me.x,
@@ -2668,14 +2671,14 @@ export function Game({
       offsetY: wide ? -30 : 30,
       content: (
         <View style={{ flexDirection: "row", gap: 6 }}>
-          <Btn small variant="mint" title={t("hold.putDown")} onPress={putDown} testID="speaker-put-down" />
+          <Btn small variant="mint" title={t("hold.putDown") + liftKey} onPress={putDown} testID="speaker-put-down" />
           {!editing && canEditHeldSpeaker && <Btn small title={t("hold.edit")} onPress={() => setEditing(true)} testID="speaker-edit" />}
         </View>
       ),
     });
   }
   if (carriedStructure && !action) {
-    primaryAction = () => putDownStructure();
+    liftAction = () => putDownStructure();
     markers.push({
       id: "structure-hold",
       x: me.x,
@@ -2691,7 +2694,7 @@ export function Game({
           wrap={!wide}
           reducedMotion={reducedMotion}
           items={[
-            { key: "put", label: t("hold.putDown") + fKey, testID: "structure-put-down", variant: "mint", onPress: () => putDownStructure() },
+            { key: "put", label: t("hold.putDown") + liftKey, testID: "structure-put-down", variant: "mint", onPress: () => putDownStructure() },
             ...(!editing && canEditHeldStructure ? [{ key: "edit", label: t("hold.edit"), testID: "structure-edit", onPress: () => setEditing(true) }] : []),
           ]}
         />
@@ -2714,7 +2717,7 @@ export function Game({
       y: activeSeatChair.y,
       offsetX: 66,
       offsetY: -30,
-      content: <Btn small variant="mint" title={t("seat.stand") + fKey} onPress={standUp} testID="chair-stand" />,
+      content: <Btn small variant="mint" title={t("seat.stand") + actionKey} onPress={standUp} testID="chair-stand" />,
     });
   } else if (myPendingChairId && activeSeatChair) {
     markers.push({
@@ -2734,7 +2737,7 @@ export function Game({
     if (liftable) {
       nearTargets.push({
         id: `speaker-${liftable.id}`, x: liftable.x, y: liftable.y, gap: distance(liftable, me),
-        items: [{ key: "lift", label: t("near.lift") + gKey, testID: "speaker-lift", variant: "mint", onPress: () => lift(liftable) }],
+        items: [{ key: "lift", label: t("near.lift") + liftKey, testID: "speaker-lift", variant: "mint", onPress: () => lift(liftable) }],
         primary: null,
         lift: () => lift(liftable),
       });
@@ -2747,8 +2750,8 @@ export function Game({
       const items: BubbleItem[] = [];
       const sit = canSitNow ? () => sitOnChair(chair) : null;
       const liftChair = structureActionsOn && canEditStructure(chair) ? () => liftStructure({ kind: "chair", id: chair.id }) : undefined;
-      if (liftChair) items.push({ key: "lift", label: t("near.lift") + gKey, testID: "chair-lift", variant: "mint", onPress: liftChair });
-      if (sit) items.push({ key: "sit", label: t("seat.sit") + fKey, testID: "chair-sit", variant: "plain", onPress: sit });
+      if (liftChair) items.push({ key: "lift", label: t("near.lift") + liftKey, testID: "chair-lift", variant: "mint", onPress: liftChair });
+      if (sit) items.push({ key: "sit", label: t("seat.sit") + actionKey, testID: "chair-sit", variant: "plain", onPress: sit });
       if (items.length) nearTargets.push({ id: `chair-${chair.id}`, x: chair.x, y: chair.y, gap, items, primary: sit, lift: liftChair });
     }
     for (const item of decorations) {
@@ -2758,14 +2761,14 @@ export function Game({
       const items: BubbleItem[] = [];
       let primary: (() => void) | null = null;
       const liftItem = structureActionsOn && editable ? () => liftStructure({ kind: "decoration", id: item.id }) : undefined;
-      if (liftItem) items.push({ key: "lift", label: t("near.lift") + gKey, testID: "decoration-lift", variant: "mint", onPress: liftItem });
+      if (liftItem) items.push({ key: "lift", label: t("near.lift") + liftKey, testID: "decoration-lift", variant: "mint", onPress: liftItem });
       if (structureActionsOn && item.kind === "planter") {
         primary = () => waterPlanter(item);
-        items.push({ key: "water", label: t("structure.water") + fKey, testID: "planter-water", variant: "plain", onPress: primary });
+        items.push({ key: "water", label: t("structure.water") + actionKey, testID: "planter-water", variant: "plain", onPress: primary });
       }
       if (structureActionsOn && item.kind === "lantern" && editable) {
         primary = () => toggleLantern(item);
-        items.push({ key: "light", label: t(isLanternLit(item) ? "structure.lightOff" : "structure.lightOn") + fKey, testID: "lantern-toggle", variant: "plain", onPress: primary });
+        items.push({ key: "light", label: t(isLanternLit(item) ? "structure.lightOff" : "structure.lightOn") + actionKey, testID: "lantern-toggle", variant: "plain", onPress: primary });
       }
       if (items.length) nearTargets.push({ id: `decoration-${item.id}`, x: item.x, y: item.y, gap, items, primary, lift: liftItem });
     }

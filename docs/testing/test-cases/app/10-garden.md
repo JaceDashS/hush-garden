@@ -650,7 +650,7 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ## Building Structures
 
 - Input — An empty-handed player in a private garden or a room.
-- Steps — Open Build with B or click, navigate with Up/Down/Enter/Escape, and choose Structures. Build and place a chair, planter and lantern, selecting their kinds in the private garden's held editor or building until each appears in a room. Sit on the chair (F or button), move to stand up, verify occupied removal rejection and room seat races/cancel-before-ack/late-join, apply a speaker preset, and reset the garden.
+- Steps — Open Build with B or click, navigate with Up/Down/Enter/Escape, and choose Structures. Build and place a chair, planter and lantern, selecting their kinds in the private garden's held editor or building until each appears in a room. Sit on the chair (G or button), move to stand up, verify occupied removal rejection and room seat races/cancel-before-ack/late-join, apply a speaker preset, and reset the garden.
 - Result — The dropdown anchors below the top-left button without blocking the scene, closes on emote picker/chat/ground gesture/other panels, and returns focus to the Build button. Sitting eases the character onto the chair, blocks tackles/lifting, stands on movement, and cancels pending sits cleanly before rebroadcasting position on authoritative release. Planter and lantern persist offline, sync separately from chairs in rooms, survive speaker presets, and clear on garden reset.
 - Test: `tests/domain.test.ts` covers decoration normalization, old payload compatibility, speaker-only presets, garden reset, structure helpers (`setLanternLit`, `isLanternLit`, `moveStructure`, `readCarriedStructure`, `sameStructure`), and the room seat state machine (`requestRoomSit`, `cancelOrStandRoomSeat`, `applyLocalSeatAck`, `applyLocalSeatDenied`, `applyLocalStandAck`). `tests/client.test.ts` covers `roomHello` capability detection (`chairs`, `decorations`, `seats`, `structureActions`), member `carryingStructure`, `decorations` with `lit`, `seat`, `stand`, `sitDenied`, `structureHeld`, `structureReleased`, `structureDenied` and `watered` decoding. Platform `services/api/scripts/test-hush-garden-rooms.ts` covers simultaneous guests, late join, occupied removal rejection, carrying/sitting mutual exclusion, block invariants, leave/kick/reconnect release, and decoration permissions/limits.
 - [Design](../../../design/app/10-garden.md#building-structures).
@@ -658,7 +658,7 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ### Approach And Sit
 
 - Input — A chair within reach and the character standing a short distance away.
-- Steps — Sit with F or the action bubble. Observe the approach and seated pose from both screens in a room. Try again and move before reaching the seat.
+- Steps — Sit with G or the action bubble. Observe the approach and seated pose from both screens in a room. Try again and move before reaching the seat.
 - Result — The character walks toward the chair and settles into the seated pose. The local camera follows smoothly. Moving resumes from the current position and frees the chair. With reduced motion, the seated pose appears immediately.
 - Test — `tests/domain.test.ts` checks the start, intermediate and final animation positions.
 
@@ -669,11 +669,11 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Result — For editors, the green Lift bubble appears on the left, before Sit, Water or the lantern switch. Sitting and carrying exclude each other. The planter shows droplets to both players. A guest can water while lantern editing follows room permissions. The lantern remains off for a late joiner, and disconnect releases the carry at its last placed position.
 - Test — `tests/client.test.ts` and `tests/domain.test.ts` cover protocol decoding and structure state. The platform room tests exercise permission, occupancy and disconnect. Local browser checks covered chair carry and seating, lantern toggle and carry, and watering effects in both room tabs.
 
-### Nearest Target And F Key
+### Nearest Target And Action Keys
 
 - Input — A private garden with a chair next to the character, then a planter, then a lantern, at desktop width and at 320 × 640 with touch emulation.
-- Steps — Use F beside each structure; lift the chair, try B, walk and press F; reload after switching the lantern off.
-- Result — Only the nearest structure shows bubbles, with Sit and Lift fitting inside 320 px with 44 px targets. F sits and stands, waters (the planter dries after about 2.4 seconds), and switches the lantern. While the chair is held, B does nothing and F puts it down one step ahead. The lantern is still off after the reload. Taps on Lift and Put down work with touch emulation.
+- Steps — Use G beside each structure; lift the chair with F, try B, walk and press F; reload after switching the lantern off.
+- Result — Only the nearest structure shows bubbles, with Sit and Lift fitting inside 320 px with 44 px targets. G sits and stands, waters (the planter dries after about 2.4 seconds), and switches the lantern. F lifts the chair; while it is held, B does nothing and F puts it down one step ahead. The lantern is still off after the reload. Taps on Lift and Put down work with touch emulation.
 
 ### Older Room Server
 
@@ -810,14 +810,14 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ### Light Stays On While Lifting
 
 - Input — The test garden at night with a placed lit lantern and a placed sounding campfire speaker.
-- Steps — Stand by the campfire, press G, then F; repeat at the lantern.
+- Steps — Stand by the campfire, press F to lift it and F again to put it down; repeat at the lantern.
 - Result — Both lights stay on through the whole lift and put down. Checked in Orca's browser 2026-12-15 by sampling the lights every 100 ms.
 
 ### Lift Shortcut And Button Colours
 
 - Input — A player on the web standing by a lantern, a chair, a planter and a speaker in turn.
-- Steps — Look at the action bubbles and press G at each.
-- Result — Lift (G) is green and the other actions (Turn off (F), Sit (F), Water (F)) are white. G lifts the object; with hands full or nothing nearby it does nothing.
+- Steps — Look at the action bubbles and press F at each, then G.
+- Result — Lift (F) is green and the other actions (Turn off (G), Sit (G), Water (G)) are white. F lifts the object and, while holding, puts it down; G runs the interaction. With nothing nearby both do nothing.
 
 ### Test Garden Opens Muted
 
