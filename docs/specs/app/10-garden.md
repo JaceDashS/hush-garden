@@ -268,9 +268,11 @@ Build structure opens a nonmodal vertical list of individual choice bubbles belo
 
 Each structure has a nearby action. Only the nearest structure within reach shows its actions, as a row of separate bubbles below it, so close structures never stack buttons. Players can carry and tune speakers, sit on chairs, water planters and switch garden lanterns on or off. Sitting and watering are available to guests. Lifting, moving, removing and changing a lantern follow existing room edit permissions. Watering briefly shows droplets to the participants. Lantern state is kept with the layout and shared with late arrivals.
 
-A player can carry one structure at a time. An occupied chair cannot be lifted or removed, and a chair being carried cannot be used as a seat. Standing, being knocked or leaving the room clears occupancy. Disconnecting returns a carried chair or decoration to its last placed position. An older server continues to offer the interactions it supports. Private seating and watering are transient. Speaker presets affect speakers, and garden reset clears placed structures.
+A player can carry one structure at a time. An occupied chair cannot be lifted or removed, and a chair being carried cannot be used as a seat. Standing, being knocked or leaving the room clears occupancy. Disconnecting returns a carried chair or decoration to its last placed position or its creation spot if it has never been put down. An older server continues to offer the interactions it supports. Private seating and watering are transient. Speaker presets affect speakers, and garden reset clears placed structures.
 
-Lifting a chair or decoration plays the same pose and timing as lifting a speaker, with the selected object rising from its ground position. Put down and Remove become available after the lift. The room must support discarding held structures for Remove to appear.
+Making a chair, planter or lantern plays the character's speaker-making animation with the selected object. The character ends holding it overhead. Put down places it at the chosen spot, and Remove discards it from the character's hands. Both actions appear after the animation.
+
+Lifting a placed chair or decoration plays the same pose and timing as lifting a speaker, with the selected object rising from the ground. Rooms advertise in-hand building and discarding support separately.
 
 Room seating waits for the server and displays a pending state followed by an occupied or unavailable message when it fails. An accepted seat puts the character in the seated pose, including custom sprites. Seated players cannot tackle or lift. On web, F performs the nearby primary action.
 

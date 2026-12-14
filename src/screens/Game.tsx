@@ -255,6 +255,7 @@ export function Game({
   // 방 서버가 구조물 옮기기, 물 주기, 랜턴 켜기를 지원하는지이다. 예전 서버에서는 이 동작들을 숨긴다.
   const [roomStructureActions, setRoomStructureActions] = useState(false);
   const [roomStructureDiscard, setRoomStructureDiscard] = useState(false);
+  const [roomStructureBuild, setRoomStructureBuild] = useState(false);
   const [wateredAt, setWateredAt] = useState<Record<string, number>>({});
   const lastWaterAt = useRef(0);
   const markWatered = useCallback((id: string) => {
@@ -1200,6 +1201,7 @@ export function Game({
           roomDecorationsRef.current = message.decorations;
           setRoomDecorations(message.decorations);
           setRoomStructureDiscard(message.structureDiscard === true);
+          setRoomStructureBuild(message.structureBuild === true);
           setRoomSeatsSupported(message.seats !== undefined);
           setRoomStructureActions(message.structureActions === true);
           pendingStructure.current = null;
@@ -1419,21 +1421,36 @@ export function Game({
         }
         case "structureHeld": {
           const held = { kind: message.kind, id: message.id };
+          const built = message.built;
+          if (built && "kind" in built) {
+            const current = roomDecorationsRef.current ?? [];
+            const next = [...current.filter((item) => item.id !== built.id), built];
+            roomDecorationsRef.current = next;
+            setRoomDecorations(next);
+          } else if (built) {
+            const current = roomChairsRef.current ?? [];
+            const next = [...current.filter((item) => item.id !== built.id), built];
+            roomChairsRef.current = next;
+            setRoomChairs(next);
+          }
+          const animation = built ? "create" : "lift";
           const target = structureLiftTarget(held, roomChairsRef.current ?? [], roomDecorationsRef.current ?? []);
           if (message.playerId === myId.current) {
             const wanted = sameStructure(pendingStructure.current, held);
-            pendingStructure.current = null;
+            if (wanted) pendingStructure.current = null;
             if (sameStructure(carriedStructureRef.current, held)) break;
             const busy = acting.current || !!carryIdRef.current || !!carriedStructureRef.current || Date.now() < stunUntilRef.current;
             if (wanted && !busy && target) {
               setCarriedStructure(held);
-              play("lift", target.look, () => undefined, groundSpotFor(meRef.current, target.point, facingRef.current, target.belowFeet), target.point);
+              const ground = built ? undefined : groundSpotFor(meRef.current, target.point, facingRef.current, target.belowFeet);
+              play(animation, target.look, () => undefined, ground, built ? undefined : target.point);
             } else roomSocket.current?.placeStructure(held.kind, held.id);
           } else {
             const other = othersRef.current[message.playerId];
             if (target && other && !sameStructure(other.carryingStructure, held)) {
               const otherFacing = motionRef.current[other.id]?.facing ?? 1;
-              playRemote(other.id, actionKindOf(other.character, other.custom), "lift", target.look, groundSpotFor(other, target.point, otherFacing, target.belowFeet));
+              const ground = built ? undefined : groundSpotFor(other, target.point, otherFacing, target.belowFeet);
+              playRemote(other.id, actionKindOf(other.character, other.custom), animation, target.look, ground);
             }
             setOthers((cur) => (cur[message.playerId] ? { ...cur, [message.playerId]: { ...cur[message.playerId], carryingStructure: held } } : cur));
           }
@@ -1590,6 +1607,9 @@ export function Game({
             break;
           }
           if (message.error === "FORBIDDEN") pendingHold.current = null;
+          if (["FORBIDDEN", "CHAIR_LIMIT", "DECORATION_LIMIT", "INVALID_CHAIR", "INVALID_DECORATION"].includes(message.error)) {
+            pendingStructure.current = null;
+          }
           if (message.error === "CHAIR_LIMIT") {
             flash("build.chairLimit", { n: MAX_CHAIRS });
             break;
@@ -1806,6 +1826,7 @@ export function Game({
     setRoomSeatsSupported(false);
     setRoomDecorations(undefined);
     setRoomStructureDiscard(false);
+    setRoomStructureBuild(false);
     setRoomStructureActions(false);
     pendingStructure.current = null;
     setCarriedStructure(null);
@@ -2013,37 +2034,36 @@ export function Game({
     }, groundSpotFor(meRef.current, spot, facing), spot);
   };
 
-  const placeChair = () => {
+  const buildStructure = (kind: "chair" | DecorationKind) => {
     closeBuildMenu(true);
     if (!canCreate || acting.current || carryIdRef.current || carriedStructureRef.current || Date.now() < stunUntilRef.current) return;
-    if (mySeatedChairId || myPendingChairId) standUp();
-    const existing = isRoom ? roomChairs : gardenRef.current.chairs ?? NO_CHAIRS;
+    if (pendingHold.current || pendingStructure.current || (online && !roomStructureBuild)) return;
+    const isChair = kind === "chair";
+    const current = gardenRef.current;
+    const existing = isChair
+      ? (isRoom ? roomChairsRef.current : current.chairs ?? NO_CHAIRS)
+      : (isRoom ? roomDecorationsRef.current : current.decorations ?? NO_DECORATIONS);
     if (!existing) return;
-    if (existing.length >= MAX_CHAIRS) return flash("build.chairLimit", { n: MAX_CHAIRS });
-    const ahead = toGarden({ x: facingRef.current * 40, y: 14 });
-    const chair = {
-      id: newId(),
-      ...clampToGarden({ x: meRef.current.x + ahead.x, y: meRef.current.y + ahead.y }),
-    };
-    if (isRoom) roomSocket.current?.placeChair(chair);
-    else onGarden({ ...gardenRef.current, chairs: [...existing, chair] });
-  };
-
-  const placeDecoration = (kind: DecorationKind) => {
-    closeBuildMenu(true);
-    if (!canCreate || acting.current || carryIdRef.current || carriedStructureRef.current || Date.now() < stunUntilRef.current) return;
+    const limit = isChair ? MAX_CHAIRS : MAX_DECORATIONS;
+    if (existing.length >= limit) return flash(isChair ? "build.chairLimit" : "build.decorationLimit", { n: limit });
     if (mySeatedChairId || myPendingChairId) standUp();
-    const existing = isRoom ? roomDecorations : gardenRef.current.decorations ?? NO_DECORATIONS;
-    if (!existing) return;
-    if (existing.length >= MAX_DECORATIONS) return flash("build.decorationLimit", { n: MAX_DECORATIONS });
-    const ahead = toGarden({ x: facingRef.current * 40, y: 14 });
-    const decoration: Decoration = {
-      id: newId(),
-      kind,
-      ...clampToGarden({ x: meRef.current.x + ahead.x, y: meRef.current.y + ahead.y }),
-    };
-    if (isRoom) roomSocket.current?.placeDecoration(decoration);
-    else onGarden({ ...gardenRef.current, decorations: [...existing, decoration] });
+    const item = { id: newId(), ...clampToGarden(meRef.current) };
+    const held: CarriedStructure = { kind: isChair ? "chair" : "decoration", id: item.id };
+    if (isRoom) {
+      const connection = roomSocket.current;
+      if (!connection) return;
+      pendingStructure.current = held;
+      if (isChair) connection.placeChair(item, true);
+      else connection.placeDecoration({ ...item, kind }, true);
+      return;
+    }
+    play("create", { kind, lit: true }, () => {
+      const latest = gardenRef.current;
+      if (Date.now() >= stunUntilRef.current) setCarriedStructure(held);
+      onGarden(isChair
+        ? { ...latest, chairs: [...(latest.chairs ?? NO_CHAIRS), item] }
+        : { ...latest, decorations: [...(latest.decorations ?? NO_DECORATIONS), { ...item, kind }] });
+    });
   };
 
   const structureActionsOn = !online || (isRoom && roomStructureActions);
@@ -2719,11 +2739,11 @@ export function Game({
                         reducedMotion={reducedMotion}
                         maxWidth={Math.min(260, Math.max(180, width - 20))}
                         menuRef={buildMenu}
-                        showChair={!online || roomChairs !== undefined}
-                        showDecorations={!online || roomDecorations !== undefined}
+                        showChair={!online || (roomStructureBuild && roomChairs !== undefined)}
+                        showDecorations={!online || (roomStructureBuild && roomDecorations !== undefined)}
                         onBuildSpeaker={create}
-                        onBuildChair={placeChair}
-                        onBuildDecoration={placeDecoration}
+                        onBuildChair={() => buildStructure("chair")}
+                        onBuildDecoration={buildStructure}
                       />
                     </View>
                   )

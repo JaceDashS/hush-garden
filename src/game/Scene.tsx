@@ -154,13 +154,20 @@ const WATER_DROP_MS = 900;
 
 /** 머리 위로 든 의자나 장식이다. 스피커를 들 때와 같은 높이에 그린다. */
 function CarriedStructureView({ look, prop = CARRY, facing = 1, progress = 1 }: { look: CarriedStructureLook; prop?: PropState; facing?: 1 | -1; progress?: number }) {
+  if (prop.opacity <= 0.01 || prop.scale <= 0.01) return null;
   const size = look.kind === "chair" ? CHAIR_SIZE : DECORATION_SIZES[look.kind];
   const scale = 1 - 0.18 * progress;
   const width = Math.round(size.width * scale);
   const height = Math.round(size.height * scale);
   return (
-    <View testID={`carried-structure-${look.kind}`} pointerEvents="none" style={{ position: "absolute", left: CHARACTER_FEET.x + prop.x * facing - width / 2, top: CHARACTER_FEET.y - prop.y - height + 4, width, height }}>
-      {look.kind === "chair" ? <ChairArt shadow={false} width={width} height={height} /> : <DecorationArt kind={look.kind} lit={look.lit} shadow={false} width={width} height={height} />}
+    <View testID={`carried-structure-${look.kind}`} pointerEvents="none" style={{
+      position: "absolute", left: CHARACTER_FEET.x + prop.x * facing - width / 2, top: CHARACTER_FEET.y - prop.y - height + 4, width, height,
+      opacity: Math.min(1, prop.opacity), transformOrigin: `${width / 2}px ${height - 4}px`,
+      transform: [{ scaleX: prop.scale }, { scaleY: prop.scale * prop.squash }],
+    }}>
+      <View style={{ transform: [{ rotate: `${prop.spin * facing}deg` }] }}>
+        {look.kind === "chair" ? <ChairArt shadow={false} width={width} height={height} /> : <DecorationArt kind={look.kind} lit={look.lit} shadow={false} width={width} height={height} />}
+      </View>
     </View>
   );
 }
@@ -390,17 +397,19 @@ function ActorBody({ actor, moment, progress, sheet, bonkProgress, bonkStunProgr
       </View>
     );
   }
+  const look = action!.look;
+  const creatingStructure = action!.name === "create" && typeof look !== "string";
   return (
-    <View style={[{ width: CHARACTER_SIZE.width, height: CHARACTER_SIZE.height }, hitTransform]}>
+    <View testID={creatingStructure ? `creating-structure-${actor.id}` : undefined} style={[{ width: CHARACTER_SIZE.width, height: CHARACTER_SIZE.height }, hitTransform]}>
       {actor.custom ? (
         <ImageCharacter id={actor.custom} sheet={sheet} facing={facing} muted={actor.muted} action={{ name: action!.name, progress }} />
       ) : (
         <Character kind={actor.kind} facing={facing} turn={moment.turn} walking={moment.walk} carrying={moment.arms === "up"} muted={actor.muted} stance={moment.stance ?? NEUTRAL} />
       )}
       <GrayscaleContext.Provider value={!!actor.grayscaleProp}>
-        {typeof action!.look === "string"
-          ? <PropView prop={moment.prop} form={moment.form} look={action!.look} facing={facing} origin={CHARACTER_FEET} />
-          : <CarriedStructureView look={action!.look} prop={moment.prop} facing={facing} progress={progress} />}
+        {typeof look === "string" || moment.form !== "speaker"
+          ? <PropView prop={moment.prop} form={moment.form} look={typeof look === "string" ? look : "brown"} facing={facing} origin={CHARACTER_FEET} />
+          : <CarriedStructureView look={look} prop={moment.prop} facing={facing} progress={creatingStructure ? 1 : progress} />}
       </GrayscaleContext.Provider>
       {moment.effects.map((effect, index) => (
         <FxView key={effect.kind + index + effect.x} kind={effect.kind} x={effect.x} y={effect.y} progress={effect.progress} facing={facing} origin={CHARACTER_FEET} />

@@ -641,6 +641,12 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Result — Sit remains available; Water, the lantern switch and Lift stay hidden.
 - Test: `tests/client.test.ts` → room socket parses structure actions and keeps older servers without them.
 
+### Make And Carry
+
+- Input — A player with empty hands in a private garden or a room with building enabled.
+- Steps — Choose a chair, planter or lantern. Wait for the animation. Put one object down and remove another while holding it. Observe the room from another participant's screen.
+- Result — The character plays the speaker-making animation and ends holding the selected object overhead. Put down and Remove become available when the animation completes. The other participant sees the same creation and carry, and the object appears on the ground when placed.
+
 ### Lift And Discard
 
 - Input — An empty-handed player near a chair, planter or lantern.

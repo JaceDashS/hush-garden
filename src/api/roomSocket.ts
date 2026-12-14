@@ -108,6 +108,7 @@ export function parseRoomServerMessage(text: string): RoomServerMessage | null {
         ...(Array.isArray(m.seats) ? { seats: normalizeSeats(m.seats) } : {}),
         ...(m.structureActions === true ? { structureActions: true } : {}),
         ...(m.structureDiscard === true ? { structureDiscard: true } : {}),
+        ...(m.structureBuild === true ? { structureBuild: true } : {}),
         ownerKey: typeof m.ownerKey === "string" ? m.ownerKey : undefined,
         blocks: toBlocks(m.blocks),
       };
@@ -128,7 +129,10 @@ export function parseRoomServerMessage(text: string): RoomServerMessage | null {
     case "structureReleased": {
       const carried = readCarriedStructure(m);
       if (typeof m.playerId !== "string" || !carried) return null;
-      if (m.t === "structureHeld") return { t: "structureHeld", playerId: m.playerId, ...carried };
+      if (m.t === "structureHeld") {
+        const [built] = carried.kind === "chair" ? normalizeChairs([m.built]) : normalizeDecorations([m.built]);
+        return { t: "structureHeld", playerId: m.playerId, ...carried, ...(built?.id === carried.id ? { built } : {}) };
+      }
       return {
         t: "structureReleased",
         playerId: m.playerId,
@@ -288,12 +292,12 @@ export class RoomSocket {
     this.sendJson({ t: "saveSpeaker", speaker });
   }
 
-  placeChair(chair: Chair): void {
-    this.sendJson({ t: "placeChair", chair });
+  placeChair(chair: Chair, carry: boolean): void {
+    this.sendJson({ t: "placeChair", chair, carry });
   }
 
-  placeDecoration(decoration: Decoration): void {
-    this.sendJson({ t: "placeDecoration", decoration });
+  placeDecoration(decoration: Decoration, carry: boolean): void {
+    this.sendJson({ t: "placeDecoration", decoration, carry });
   }
 
   sit(id: string): void {
