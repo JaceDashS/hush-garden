@@ -122,7 +122,7 @@ export function trackStick(track: StickTrack, dx: number, dy: number, now: numbe
   return [...track.slice(baseline), { x: dx, y: dy, arrivedAt: now, at: now }];
 }
 
-/** Returns the release direction after a fast outward push to the edge of the stick. */
+/** Returns the release direction after a fast outward push from the run ring or beyond to the edge. */
 export function flickDirection(track: StickTrack, radius: number, now: number): Point | null {
   const release = track.at(-1);
   if (!release || now - release.arrivedAt > FLICK_MS) return null;
@@ -134,7 +134,8 @@ export function flickDirection(track: StickTrack, radius: number, now: number): 
     if (pull - length > radius * FLICK_INWARD_TOLERANCE) return null;
     const elapsed = Math.max(1, release.arrivedAt - point.at);
     const gain = length - pull;
-    flick ||= elapsed <= FLICK_MS && gain >= radius * FLICK_OUTWARD_PULL
+    flick ||= pull >= radius * JOYSTICK_RUN_ZONE
+      && elapsed <= FLICK_MS && gain >= radius * FLICK_OUTWARD_PULL
       && gain * 1000 >= radius * FLICK_MIN_RADII_PER_SECOND * elapsed;
   }
   return flick ? { x: release.x / length, y: release.y / length } : null;

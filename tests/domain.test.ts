@@ -177,15 +177,33 @@ test("a short pull walks and a long pull runs", () => {
 const dragStick = (points: [number, number, number][]): StickTrack =>
   points.reduce<StickTrack>((track, [at, x, y]) => trackStick(track, x, y, at), []);
 
-test("a recent outward push tackles from walking or after holding a run", () => {
+test("a recent outward push tackles only from the run ring or beyond", () => {
   const walk = dragStick([[0, 0, 0], [500, 40, 0], [520, 90, 0], [600, 95, 0]]);
-  assert.deepEqual(flickDirection(walk, 100, 600), { x: 1, y: 0 });
+  assert.equal(flickDirection(walk, 100, 600), null);
+
+  const heldNearRing = dragStick([[0, 0, 0], [100, 70, 0], [1000, 70, 0], [1050, 95, 0]]);
+  assert.deepEqual(flickDirection(heldNearRing, 100, 1050), { x: 1, y: 0 });
 
   const run = dragStick([[0, 0, 0], [100, 100, 0], [1000, 105, 0], [1040, 125, 0], [1140, 125, 0]]);
   assert.deepEqual(flickDirection(run, 100, 1140), { x: 1, y: 0 });
 
   const pushOnRelease = dragStick([[0, 0, 0], [100, 85, 0], [1060, 85, 0], [1100, 105, 0]]);
   assert.deepEqual(flickDirection(pushOnRelease, 100, 1100), { x: 1, y: 0 });
+});
+
+test("a quick push from the center to the edge does not tackle", () => {
+  const push = dragStick([[0, 0, 0], [30, 100, 0]]);
+  const release = trackStick(push, 100, 0, 40);
+  assert.equal(flickDirection(push, 100, 30), null);
+  assert.equal(flickDirection(release, 100, 40), null);
+});
+
+test("tackle requires the outward push to start at or beyond the run ring", () => {
+  const pushFrom = (start: number) =>
+    flickDirection(dragStick([[0, start, 0], [30, 95, 0]]), 100, 30);
+  assert.equal(pushFrom(60), null);
+  assert.equal(pushFrom(64), null);
+  assert.deepEqual(pushFrom(65), { x: 1, y: 0 });
 });
 
 test("steering a held run without increasing the pull never tackles", () => {

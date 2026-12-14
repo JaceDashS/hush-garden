@@ -33,9 +33,9 @@ flowchart LR
 
 ## Sprint Tackles
 
-- Input: a sprinting character's movement direction and a fresh Z keypress (Shift held); or a joystick flick.
+- Input: a sprinting character's movement direction and a fresh Z keypress (Shift held), or a joystick flick that starts at or beyond the run ring.
 - `trackStick()` records raw offsets over the last `FLICK_MS` (250 ms) and keeps the last offset before the window as a baseline for a held stick. Using raw offsets means a further outward push still registers when the drawn knob is at the edge.
-- `touchend` and `pointerup` record the release coordinates before `flickDirection()` evaluates the gesture. Equal offsets retain their arrival time so a stationary release cannot refresh an expired push. The endpoint must reach 95% of the radius. Compared with an observation within 250 ms before arrival, the same push must gain at least 20% of the radius at four radii per second or faster. Speed uses the change in distance from the center, so even fast steering at constant pull does not count. Moving more than 8% of the radius inward from any tracked position in the window or its baseline vetoes the flick.
+- `touchend` and `pointerup` record the release coordinates before `flickDirection()` evaluates the gesture. Equal offsets retain their arrival time so a stationary release cannot refresh an expired push. The endpoint must reach 95% of the radius. A qualifying earlier observation must be within 250 ms before arrival and at or beyond `radius * JOYSTICK_RUN_ZONE` (65% of the radius). From that observation, the push must gain at least 20% of the radius at four radii per second or faster. Speed uses the change in distance from the center, so even fast steering at constant pull does not count. Moving more than 8% of the radius inward from any tracked position in the window or its baseline vetoes the flick.
 - On a matching flick, `Scene` calls `onFlick(direction)` with the normalized release direction, and `Game` calls `startTackle(direction, true)`. A fast flick can precede the first sprint frame and requires available, unexhausted stamina.
 - `Scene` uses `readyFlick()` for both the slide icon and release. It combines `flickDirection()` with the same `Game.canTackle()` guard that authorizes the slide. The 52 px slide SVG is centered in the base and drawn after the knob. While the knob is in the run zone, the scene also checks each animation frame so the icon clears on expiry or a change in tackle availability without a new pointer event.
 - Output: a 280 ms feet-first slide drawn for 700 ms with its dust, and, on contact in a room that allows tackling, a fallen player with a 1.2 second stun.
@@ -46,11 +46,11 @@ flowchart LR
 - Room peers render the slide and the knockdown from the mesh messages. The recipient checks the hit position against its own position. The same stun and speaker-drop path serves both a tackle hit and a legacy hammer hit.
 - `Game.startTackle()` plays the slide and the hit path plays the impact once on contact. `receiveTackle()` plays the corresponding effect after validating the sender or the hit, using the existing block check. The listener hears their own slide and any hit on them at the center.
 - `GardenAudio.playTackle()` in `src/audio/engine.ts` makes a quarter-second slide from cached pink noise through a sweeping band-pass filter and a low, falling triangle tone for impact. It uses the same distance gain and pan functions as speakers with an eight-tile reach. `playEffect()` routes it through the master and limiter and disconnects the temporary nodes when they end.
-- Example input — A 52 px joystick held in the run zone. Steps — Push right from 40 to 56 px in 40 ms and release within 250 ms. Result — `flickDirection()` returns `{ x: 1, y: 0 }` and the player slides right. [Joystick Flick Tackle cases](../../testing/test-cases/app/10-garden.md#joystick-flick-tackle)
+- Example input — A joystick with a 52 px radius held 40 px right of center, about 77% of the radius. Steps — Push right from 40 to 56 px in 40 ms and release within 250 ms. Result — `flickDirection()` returns `{ x: 1, y: 0 }` and the player slides right. [Joystick Flick Tackle cases](../../testing/test-cases/app/10-garden.md#joystick-flick-tackle)
 
 ```mermaid
 flowchart LR
-    Release[Current joystick position] --> Flick{Fast outward push to the edge and tackle allowed}
+    Release[Current joystick position] --> Flick{Fast outward push from the run ring or beyond and tackle allowed}
     Flick -- Ready while held --> Icon[Show slide icon in the base]
     Flick -- Released and ready --> Dive
     Flick -- Released and unavailable --> Stop[Stop moving]

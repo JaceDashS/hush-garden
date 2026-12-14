@@ -137,10 +137,24 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 
 ### Outward Push
 
-- Input — A joystick in the walk zone or held in the run zone for one second.
-- Steps — Push outward at least 20% of the stick radius at four radii per second or faster, reach at least 95% radius, and release within 250 ms. Repeat with the final movement represented only by the release coordinates.
-- Result — The character tackles in the release direction and spends 30 stamina if available.
-- Test — `tests/domain.test.ts`, "a recent outward push tackles from walking or after holding a run".
+- Input — A joystick with a 100 px radius, held in the run zone.
+- Steps — Push from 70 to 95 px in 50 ms and release. Repeat after holding at 100 px, moving to 105 px and pushing to 125 px in 40 ms. Repeat from 85 to 105 px in 40 ms with the final movement recorded only on release.
+- Result — Each release tackles in its direction and spends 30 stamina if available.
+- Test — `tests/domain.test.ts`, "a recent outward push tackles only from the run ring or beyond".
+
+### Push From The Center
+
+- Input — A centered joystick with a 100 px radius.
+- Steps — Push straight from 0 to 100 px in 30 ms and release at the edge.
+- Result — The slide icon stays hidden and the release only stops movement.
+- Test: `tests/domain.test.ts`, "a quick push from the center to the edge does not tackle".
+
+### Run Ring Boundary
+
+- Input — A joystick with a 100 px radius.
+- Steps — Push from 60, 64, or 65 px to 95 px in 30 ms and release. Separately, drag from 40 to 90 to 95 px before releasing.
+- Result — Only the push starting at 65 px tackles. The other pushes start inside the ring or gain too little once past it.
+- Test — `tests/domain.test.ts`, "tackle requires the outward push to start at or beyond the run ring" and "a recent outward push tackles only from the run ring or beyond".
 
 ### Steering And Slow Pushes
 
