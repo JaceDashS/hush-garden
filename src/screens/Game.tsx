@@ -129,6 +129,8 @@ type Link = "consent" | "entering" | "online" | "lost" | "replaced" | "adminClos
 const LIFT_KEY_CODE = "KeyF";
 /** The key for the nearest object's interaction (sit, stand, water, switch the light). */
 const ACTION_KEY_CODE = "KeyG";
+/** Shortest gap between two lantern brightness messages to a room while the slider is dragged. */
+const BRIGHTNESS_SEND_MS = 120;
 /** How often the garden checks the clock for the time of day. */
 const DAYLIGHT_REFRESH_MS = 30_000;
 const SAVE_DELAY_MS = 350;
@@ -2233,11 +2235,37 @@ export function Game({
     if (editing && !canEditHeldStructure && !canEditHeldSpeaker) setEditing(false);
   }, [editing, canEditHeldStructure, canEditHeldSpeaker]);
 
+  /**
+   * Sends a room structure edit. Dragging the brightness slider fires many edits, so brightness-only changes go out
+   * at most every BRIGHTNESS_SEND_MS, always ending with the last value; anything else is sent at once.
+   */
+  const brightnessSend = useRef<{ at: number; timer: ReturnType<typeof setTimeout> | null; pending: (() => void) | null }>({ at: 0, timer: null, pending: null });
+  const sendStructureEdit = (kind: CarriedStructure["kind"], id: string, edits: StructureEdits) => {
+    const send = () => roomSocket.current?.editStructure(kind, id, edits);
+    const gate = brightnessSend.current;
+    const brightnessOnly = edits.brightness !== undefined && edits.lit === undefined && edits.flipped === undefined;
+    if (gate.timer) { clearTimeout(gate.timer); gate.timer = null; }
+    gate.pending = null;
+    const wait = gate.at + BRIGHTNESS_SEND_MS - Date.now();
+    if (!brightnessOnly || wait <= 0) {
+      gate.at = Date.now();
+      send();
+      return;
+    }
+    gate.pending = send;
+    gate.timer = setTimeout(() => {
+      gate.timer = null;
+      gate.at = Date.now();
+      gate.pending?.();
+      gate.pending = null;
+    }, wait);
+  };
+
   const saveHeldStructure = (edits: StructureEdits) => {
     if (!canEditHeldStructure || !carriedStructure || !sameStructure(carriedStructureRef.current, carriedStructure) || acting.current) return;
     const { kind, id } = carriedStructure;
     if (isRoom) {
-      roomSocket.current?.editStructure(kind, id, edits);
+      sendStructureEdit(kind, id, edits);
     } else {
       const { name, lit, brightness, flipped } = edits;
       const current = gardenRef.current;

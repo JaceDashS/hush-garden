@@ -830,3 +830,9 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Input — A player on the web in the test garden.
 - Steps — Build a speaker and press G three times; discard it, build a structure and press G twice.
 - Result — The hold buttons read Put down (F) and Edit (G). Each G press opens the side panel editor if it is closed and closes it if it is open, for the speaker and the structure alike; the Edit button disappears while the editor is open. Checked in Orca's browser 2026-12-15.
+
+### Live Lantern Brightness And Editor Buttons
+
+- Input — The test garden at night with a held chair, then the same item changed to a lantern.
+- Steps — Open Edit; press Flip horizontally; change the kind to lantern; press Turn off and Turn on; drag the brightness slider right without releasing, then release.
+- Result — Chairs and lanterns show buttons, not switches. Flip and the light change at once. The held lantern's light grows while the slider is still held (pool radius 124 → 157 → 192 px in Orca's browser 2026-12-15) and stays at the released value. In a room the brightness messages are sent at most every 120 ms with the last value last.
