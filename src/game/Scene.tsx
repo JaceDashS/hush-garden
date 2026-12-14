@@ -67,6 +67,7 @@ export interface StructurePlacement {
 export interface CarriedStructureLook {
   kind: "chair" | DecorationKind;
   lit: boolean;
+  brightness?: number;
   flipped?: true;
 }
 
@@ -217,9 +218,12 @@ const place = (point: Point) => {
 };
 const depth = (point: Point) => Math.round((point.x + point.y) * 10);
 /** Height of a placed lantern's light pool centre above its ground point: a little above the ground, below the lamp. */
-const LANTERN_LIGHT_ABOVE_GROUND = 14;
+const LIGHT_ABOVE_GROUND = 14;
 /** The same for a lantern held overhead, which lights the ground around the carrier. */
-const CARRIED_LANTERN_LIGHT_ABOVE_GROUND = 60;
+const CARRIED_LIGHT_ABOVE_GROUND = 60;
+const LANTERN_LIGHT_COLOR = "#ffd27a";
+const CAMPFIRE_LIGHT_COLOR = "#ff9f4a";
+const CAMPFIRE_LIGHT_STRENGTH = 1.2;
 
 function StructureName({ name }: { name: string }) {
   return (
@@ -724,15 +728,25 @@ export function Scene({ me, actors, speakers, chairs, decorations, heldStructure
   const camera = place(me);
   const lights: LightSpot[] = [];
   if (daylight && daylight.lanternGlow > 0) {
+    const addLight = (point: Point, aboveGround: number, strength: number, color: string) => {
+      const at = place(point);
+      lights.push({ left: Math.round(at.left), top: Math.round(at.top - aboveGround), strength, color });
+    };
     for (const decoration of decorations ?? []) {
       if (decoration.kind !== "lantern" || !isLanternLit(decoration) || heldStructureKeys?.has(`decoration:${decoration.id}`)) continue;
-      const at = place(decoration);
-      lights.push({ left: Math.round(at.left), top: Math.round(at.top - LANTERN_LIGHT_ABOVE_GROUND) });
+      addLight(decoration, LIGHT_ABOVE_GROUND, decoration.brightness ?? 1, LANTERN_LIGHT_COLOR);
+    }
+    for (const speaker of speakers) {
+      if (speaker.id === carriedId || heldIds?.has(speaker.id) || mutedSpeakerIds?.has(speaker.id) ||
+          lookOf(speaker.sound) !== "campfire") continue;
+      addLight(speaker, LIGHT_ABOVE_GROUND, CAMPFIRE_LIGHT_STRENGTH, CAMPFIRE_LIGHT_COLOR);
     }
     for (const actor of actors) {
-      if (actor.carryingStructure?.kind !== "lantern" || !actor.carryingStructure.lit || actor.carrying) continue;
-      const at = place(actor);
-      lights.push({ left: Math.round(at.left), top: Math.round(at.top - CARRIED_LANTERN_LIGHT_ABOVE_GROUND) });
+      if (actor.carrying === "campfire") {
+        addLight(actor, CARRIED_LIGHT_ABOVE_GROUND, CAMPFIRE_LIGHT_STRENGTH, CAMPFIRE_LIGHT_COLOR);
+      } else if (!actor.carrying && actor.carryingStructure?.kind === "lantern" && actor.carryingStructure.lit) {
+        addLight(actor, CARRIED_LIGHT_ABOVE_GROUND, actor.carryingStructure.brightness ?? 1, LANTERN_LIGHT_COLOR);
+      }
     }
   }
   const cover = coverArea(camera, size, Math.max(coarseZoom - 0.05, 0.05));

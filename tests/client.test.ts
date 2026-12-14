@@ -822,7 +822,7 @@ test("room socket parses structure actions and keeps older servers without them"
     room,
     members: [{ peerId: "p2", name: "B", character: "cat", carryingStructure: { kind: "decoration", id: "l1" } }, { peerId: "p3", name: "C", character: "cat", carryingStructure: { kind: "statue", id: "x" } }],
     speakers: [],
-    decorations: [{ id: "l1", kind: "lantern", x: 4, y: 4, lit: false }, { id: "p1", kind: "planter", x: 5, y: 5, lit: false }],
+    decorations: [{ id: "l1", kind: "lantern", x: 4, y: 4, lit: false, brightness: 1.56 }, { id: "p1", kind: "planter", x: 5, y: 5, lit: false, brightness: 2 }],
     structureActions: true,
     structureDiscard: true,
     structureBuild: true,
@@ -838,7 +838,7 @@ test("room socket parses structure actions and keeps older servers without them"
   assert.equal(hello.chairFlip, true);
   assert.deepEqual(hello.members[0].carryingStructure, { kind: "decoration", id: "l1" });
   assert.equal(hello.members[1].carryingStructure, undefined, "unknown structure kinds are dropped");
-  assert.deepEqual(hello.decorations, [{ id: "l1", kind: "lantern", x: 4, y: 4, lit: false }, { id: "p1", kind: "planter", x: 5, y: 5 }], "only lanterns keep lit:false");
+  assert.deepEqual(hello.decorations, [{ id: "l1", kind: "lantern", x: 4, y: 4, lit: false, brightness: 1.6 }, { id: "p1", kind: "planter", x: 5, y: 5 }], "only lanterns keep light settings");
   const old = parseRoomServerMessage(JSON.stringify({ t: "roomHello", peerId: "me", room, members: [], speakers: [], blocks: {} }));
   assert.ok(old && old.t === "roomHello");
   assert.equal(old.structureActions, undefined, "older servers do not advertise structure actions");

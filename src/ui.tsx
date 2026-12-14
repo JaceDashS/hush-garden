@@ -165,20 +165,26 @@ const THUMB = 26;
  * `log` spreads frequencies by octave; `format` formats values; `bare` hides the label row for compact controls.
  * `accessibilityStep` sets the increment and decrement in value units when provided.
  */
-export function Slider({ label, value, min, max, onChange, log, format = (v) => String(Math.round(v)), testID, bare, vertical = false, accessibilityStep }: { label: string; value: number; min: number; max: number; onChange: (value: number) => void; log?: boolean; format?: (value: number) => string; testID?: string; bare?: boolean; vertical?: boolean; accessibilityStep?: number }) {
+export function Slider({ label, value, min, max, onChange, log, format = (v) => String(Math.round(v)), testID, bare, vertical = false, accessibilityStep, commitOnRelease = false }: { label: string; value: number; min: number; max: number; onChange: (value: number) => void; log?: boolean; format?: (value: number) => string; testID?: string; bare?: boolean; vertical?: boolean; accessibilityStep?: number; commitOnRelease?: boolean }) {
   const [width, setWidth] = useState(1);
+  const [draft, setDraft] = useState<number | null>(null);
   const lock = useDragLock();
   const left = useRef(0);
+  const gesture = useRef(0);
   const track = useRef<React.ComponentRef<typeof View>>(null);
-  const latest = useRef({ width, min, max, log, onChange, lock, vertical });
-  latest.current = { width, min, max, log, onChange, lock, vertical };
+  const latest = useRef({ width, min, max, log, onChange, lock, vertical, commitOnRelease, accessibilityStep });
+  latest.current = { width, min, max, log, onChange, lock, vertical, commitOnRelease, accessibilityStep };
   const toRatio = (v: number) => (log ? Math.log(v / min) / Math.log(max / min) : (v - min) / (max - min));
-  const fromPage = (pageX: number) => {
+  const fromPage = (pageX: number, commit = false) => {
     const s = latest.current;
     // The thumb's centre travels between THUMB / 2 from each end, so it is never cut off at 0 or 100 %.
     const position = (pageX - left.current - THUMB / 2) / Math.max(1, s.width - THUMB);
     const ratio = Math.max(0, Math.min(1, s.vertical ? 1 - position : position));
-    s.onChange(s.log ? s.min * Math.pow(s.max / s.min, ratio) : s.min + (s.max - s.min) * ratio);
+    const raw = s.log ? s.min * Math.pow(s.max / s.min, ratio) : s.min + (s.max - s.min) * ratio;
+    const step = s.commitOnRelease ? s.accessibilityStep : undefined;
+    const next = step ? Math.min(s.max, s.min + Math.round((raw - s.min) / step) * step) : raw;
+    if (s.commitOnRelease && !commit) setDraft(next);
+    else s.onChange(next);
   };
   const responder = useRef(
     PanResponder.create({
@@ -188,17 +194,37 @@ export function Slider({ label, value, min, max, onChange, log, format = (v) => 
       onPanResponderGrant: (event) => {
         const pageX = latest.current.vertical ? event.nativeEvent.pageY : event.nativeEvent.pageX;
         latest.current.lock(true);
+        const currentGesture = ++gesture.current;
         track.current?.measureInWindow((x, y) => {
+          if (currentGesture !== gesture.current) return;
           left.current = latest.current.vertical ? y : x;
           fromPage(pageX);
         });
       },
       onPanResponderMove: (event) => fromPage(latest.current.vertical ? event.nativeEvent.pageY : event.nativeEvent.pageX),
-      onPanResponderRelease: () => latest.current.lock(false),
-      onPanResponderTerminate: () => latest.current.lock(false),
+      onPanResponderRelease: (event) => {
+        latest.current.lock(false);
+        if (!latest.current.commitOnRelease) return;
+        const currentGesture = ++gesture.current;
+        const pageX = latest.current.vertical ? event.nativeEvent.pageY : event.nativeEvent.pageX;
+        track.current?.measureInWindow((x, y) => {
+          if (currentGesture !== gesture.current) return;
+          left.current = latest.current.vertical ? y : x;
+          fromPage(pageX, true);
+          setDraft(null);
+        });
+      },
+      onPanResponderTerminate: () => {
+        if (latest.current.commitOnRelease) {
+          gesture.current++;
+          setDraft(null);
+        }
+        latest.current.lock(false);
+      },
     }),
   ).current;
-  const ratio = Math.max(0, Math.min(1, toRatio(value)));
+  const displayed = draft ?? value;
+  const ratio = Math.max(0, Math.min(1, toRatio(displayed)));
   const stepBy = (direction: number) => {
     if (accessibilityStep !== undefined) {
       onChange(Math.max(min, Math.min(max, value + direction * accessibilityStep)));
@@ -212,7 +238,7 @@ export function Slider({ label, value, min, max, onChange, log, format = (v) => 
       {!bare && (
         <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
           <T size={12.5} tone="muted" weight="700">{label}</T>
-          <T size={12.5} weight="700">{format(value)}</T>
+          <T size={12.5} weight="700">{format(displayed)}</T>
         </View>
       )}
       <View
@@ -220,7 +246,7 @@ export function Slider({ label, value, min, max, onChange, log, format = (v) => 
         testID={testID}
         accessibilityRole="adjustable"
         accessibilityLabel={label}
-        accessibilityValue={{ text: format(value) }}
+        accessibilityValue={{ text: format(displayed) }}
         accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
         onAccessibilityAction={(event) => stepBy(event.nativeEvent.actionName === "increment" ? 1 : -1)}
         onLayout={(event) => setWidth(Math.max(1, vertical ? event.nativeEvent.layout.height : event.nativeEvent.layout.width))}

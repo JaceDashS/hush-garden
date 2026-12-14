@@ -774,6 +774,20 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Steps — Hold the lantern, put it down, switch it off and on, then choose the evening and noon previews.
 - Result — A held or placed lit lantern clears a warm oval in the dark tint; its buttons stay bright; switching it off removes the pool; the evening pool is faint and noon shows no tint and no pool.
 
+### Lantern Brightness
+
+- Input — A held lantern in the night preview and layouts with missing, fractional, invalid or out-of-range brightness.
+- Steps — Drag and release the brightness slider, put the lantern down and reload the layout. In a room, edit the value and inspect the layout broadcast.
+- Result — The label previews the percentage and the pool scales on release. The value persists in tenths from 0.1 to 3 and omits the default of 1. A room edit requires the holder's edit access and broadcasts the normalized value.
+- Test: `tests/domain.test.ts` covers normalization, saved values and pool scaling. `tests/client.test.ts` covers decoration snapshots. Platform `services/api/scripts/test-hush-garden-rooms.ts` covers edit permissions, normalization and broadcasts.
+
+### Campfire Light At Night
+
+- Input — An unmuted speaker with the campfire source in the night preview.
+- Steps — Carry, place and mute the speaker, then choose the noon preview.
+- Result — A steady orange pool follows the carrier, stays at the placement point, disappears when muted and is absent at noon.
+- Test: `tests/domain.test.ts` covers pool scaling for strength 1.2.
+
 ### Room Follows The Host
 
 - Input — A host in `Asia/Seoul` and a player in `Europe/Berlin` in one room at 21:00 Seoul time.

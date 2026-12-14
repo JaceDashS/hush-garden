@@ -1,10 +1,10 @@
 import React, { useImperativeHandle, useRef, useState } from "react";
 import { Pressable, ScrollView, Switch, View } from "react-native";
-import { BUILDABLE_STRUCTURES, STRUCTURE_NAME_MAX_LENGTH, cleanStructureName, isLanternLit, type BuildableStructure, type Chair, type Decoration, type StructureEdits } from "../domain/chairs";
+import { BUILDABLE_STRUCTURES, STRUCTURE_NAME_MAX_LENGTH, cleanStructureName, isLanternLit, normalizeLanternBrightness, type BuildableStructure, type Chair, type Decoration, type StructureEdits } from "../domain/chairs";
 import { ChairArt } from "../game/ChairArt";
 import { DecorationArt } from "../game/DecorationArt";
 import { useT } from "../i18n";
-import { Btn, Input, T, colors } from "../ui";
+import { Btn, Input, Slider, T, colors } from "../ui";
 
 export interface StructureEditorHandle {
   commitName: () => void;
@@ -67,10 +67,23 @@ export function StructureEditor({ ref, item, canName, canFlipChair, canChangeKin
       )}
       {canName && <Input label={t("structure.name")} value={name} placeholder={typeName} maxLength={STRUCTURE_NAME_MAX_LENGTH} onChangeText={setName} onSubmit={commitName} onBlur={commitName} testID="structure-name" />}
       {decoration?.kind === "lantern" && (
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <T>{t("structure.lanternLight")}</T>
-          <Switch accessibilityLabel={t("structure.lanternLight")} value={isLanternLit(decoration)} onValueChange={(lit) => onChange({ name: appliedName.current, lit })} testID="structure-lantern-light" />
-        </View>
+        <>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <T>{t("structure.lanternLight")}</T>
+            <Switch accessibilityLabel={t("structure.lanternLight")} value={isLanternLit(decoration)} onValueChange={(lit) => onChange({ name: appliedName.current, lit })} testID="structure-lantern-light" />
+          </View>
+          <Slider
+            label={t("structure.lanternBrightness")}
+            min={0.1}
+            max={3}
+            value={decoration.brightness ?? 1}
+            accessibilityStep={0.1}
+            commitOnRelease
+            format={(value) => `${Math.round(value * 100)}%`}
+            onChange={(value) => onChange({ name: appliedName.current, brightness: normalizeLanternBrightness(value) })}
+            testID="structure-lantern-brightness"
+          />
+        </>
       )}
       {canFlipChair && !("kind" in item) && (
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>

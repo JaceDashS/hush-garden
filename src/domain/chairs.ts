@@ -32,6 +32,7 @@ export interface Chair extends Point {
 export interface StructureEdits {
   name: string;
   lit?: boolean;
+  brightness?: number;
   flipped?: boolean;
 }
 
@@ -56,6 +57,8 @@ export interface Decoration extends Point {
   ownerKey?: string;
   /** 꺼진 랜턴만 false를 가진다. 생략하면 켜진 것이어서 예전에 저장한 정원도 그대로 밝다. */
   lit?: false;
+  /** Lantern brightness from 0.1 to 3. The default of 1 is omitted. */
+  brightness?: number;
 }
 
 /** 의자와 장식 중 손에 들고 옮길 수 있는 구조물이다. 와이어에서는 장식 종류를 `decoration`으로 묶는다. */
@@ -108,6 +111,23 @@ export function sameStructure(a: CarriedStructure | null | undefined, b: Carried
 /** A lantern is lit unless it was switched off. */
 export function isLanternLit(decoration: Decoration): boolean {
   return decoration.kind !== "lantern" || decoration.lit !== false;
+}
+
+/** Clamps a lantern's brightness to 10%–300% in 10% steps. */
+export function normalizeLanternBrightness(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.round(Math.min(3, Math.max(0.1, value)) * 10) / 10
+    : 1;
+}
+
+/** Adjusts one lantern, omitting brightness when it returns to 100%. */
+export function setLanternBrightness(decorations: readonly Decoration[], id: string, value: number): Decoration[] {
+  const brightness = normalizeLanternBrightness(value);
+  return decorations.map((item) => {
+    if (item.id !== id || item.kind !== "lantern") return item;
+    const { brightness: _was, ...rest } = item;
+    return brightness === 1 ? rest : { ...rest, brightness };
+  });
 }
 
 /** Switches one lantern, keeping `lit` only for one that is off. */
@@ -220,11 +240,12 @@ export function normalizeDecorations(value: unknown): Decoration[] {
   const decorations = new Map<string, Decoration>();
   for (const item of Array.isArray(value) ? value : []) {
     if (!item || typeof item !== "object") continue;
-    const { id, kind, x, y, ownerKey, lit, name: rawName } = item as Record<string, unknown>;
+    const { id, kind, x, y, ownerKey, lit, brightness: rawBrightness, name: rawName } = item as Record<string, unknown>;
     if (typeof id !== "string" || !VALID_ID.test(id) || decorations.has(id)) continue;
     if (!DECORATION_KINDS.includes(kind as DecorationKind)) continue;
     if (typeof x !== "number" || !Number.isFinite(x) || typeof y !== "number" || !Number.isFinite(y)) continue;
     const name = cleanStructureName(rawName);
+    const brightness = normalizeLanternBrightness(rawBrightness);
     decorations.set(id, {
       id,
       kind: kind as DecorationKind,
@@ -232,6 +253,7 @@ export function normalizeDecorations(value: unknown): Decoration[] {
       ...(typeof ownerKey === "string" ? { ownerKey } : {}),
       ...(name ? { name } : {}),
       ...(kind === "lantern" && lit === false ? { lit: false as const } : {}),
+      ...(kind === "lantern" && brightness !== 1 ? { brightness } : {}),
     });
     if (decorations.size === MAX_DECORATIONS) break;
   }

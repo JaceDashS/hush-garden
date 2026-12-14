@@ -15,7 +15,7 @@ import { MAX_OSCILLATORS, MAX_PAN, MAX_SPEAKERS, NATURE_SOURCES, REACH, WAVES, a
 import { FLICK_MS, GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, SCREEN_PX_PER_TILE, TACKLE_START_MAX, flickDirection, joystickToInput, keysToInput, nextZoom, step, stickStage, toGarden, toScreen, trackStick, updateMovementKey, type StickTrack } from "../src/domain/world.ts";
 import { TACKLE_EFFECT_MS, TACKLE_MS, slidePose, tackleDust, tackleTarget } from "../src/domain/tackle.ts";
 import { PARACHUTE_HEIGHT, PARACHUTE_LAND_MS, PARACHUTE_MS, parachuteAt } from "../src/domain/spawn.ts";
-import { coverArea, daylightAt, daylightNow, minutesOfDay } from "../src/domain/daylight.ts";
+import { coverArea, daylightAt, daylightNow, lightPool, minutesOfDay } from "../src/domain/daylight.ts";
 import {
   EMPTY_LOCAL_SEAT,
   MAX_CHAIRS,
@@ -30,9 +30,11 @@ import {
   moveStructure,
   normalizeChairs,
   normalizeDecorations,
+  normalizeLanternBrightness,
   normalizeSeats,
   randomStructureKind,
   readCarriedStructure,
+  setLanternBrightness,
   renameStructure,
   requestRoomSit,
   seatApproachAt,
@@ -1061,6 +1063,28 @@ test("room seat state machine handles pending sit, cancel-before-ack, denied, an
     { chairId: "c1", peerId: "p1" },
     { chairId: "c3", peerId: "p3" },
   ]);
+});
+
+test("lantern brightness normalizes and persists only when different from the default", () => {
+  for (const input of [undefined, null, "2", NaN, Infinity, -Infinity]) {
+    assert.equal(normalizeLanternBrightness(input), 1);
+  }
+  const lantern = { id: "lamp", kind: "lantern", x: 4, y: 4, lit: false } as const;
+  const planter = { id: "plant", kind: "planter", x: 5, y: 5 } as const;
+  assert.deepEqual(normalizeDecorations([{ ...lantern, brightness: -2 }]), [{ ...lantern, brightness: 0.1 }]);
+  assert.deepEqual(normalizeDecorations([{ ...lantern, brightness: 100 }]), [{ ...lantern, brightness: 3 }]);
+  assert.deepEqual(normalizeDecorations([{ ...lantern, brightness: 0.99 }, { ...planter, brightness: 2 }]), [lantern, planter]);
+  const adjusted = setLanternBrightness([lantern, planter], lantern.id, 1.56);
+  assert.deepEqual(adjusted, [{ ...lantern, brightness: 1.6 }, planter]);
+  assert.deepEqual(setLanternBrightness(adjusted, lantern.id, 1), [lantern, planter]);
+});
+
+test("light pools scale with strength and darkness with capped opacity", () => {
+  assert.deepEqual(lightPool(1, 1), { radiusScale: 1, clear: 0.92, warm: 0.32 });
+  assert.deepEqual(lightPool(0.25, 1), { radiusScale: 0.5, clear: 0.46, warm: 0.08 });
+  assert.deepEqual(lightPool(3, 1), { radiusScale: Math.sqrt(3), clear: 1, warm: 0.6 });
+  assert.deepEqual(lightPool(3, 0), { radiusScale: Math.sqrt(3), clear: 0, warm: 0 });
+  assert.deepEqual(lightPool(1.2, 0.5), { radiusScale: Math.sqrt(1.2), clear: 0.5, warm: 0.192 });
 });
 
 test("structure helpers move, switch and identify carried chairs and decorations", () => {

@@ -69,6 +69,7 @@ import {
   chairFacing,
   changeStructureKind,
   isLanternLit,
+  setLanternBrightness,
   moveStructure,
   randomStructureKind,
   renameStructure,
@@ -117,7 +118,7 @@ function structureLiftTarget(held: CarriedStructure, chairs: readonly Chair[], d
     return point && { point, look: { kind: "chair", lit: true, flipped: point.flipped } satisfies CarriedStructureLook, belowFeet: 1 };
   }
   const point = decorations.find((item) => item.id === held.id);
-  return point && { point, look: { kind: point.kind, lit: isLanternLit(point) }, belowFeet: 2 };
+  return point && { point, look: { kind: point.kind, lit: isLanternLit(point), brightness: point.brightness }, belowFeet: 2 };
 }
 const NO_CHAIRS: readonly Chair[] = [];
 const NO_DECORATIONS: readonly Decoration[] = [];
@@ -2210,7 +2211,7 @@ export function Game({
     if (isRoom) {
       roomSocket.current?.editStructure(kind, id, edits);
     } else {
-      const { name, lit, flipped } = edits;
+      const { name, lit, brightness, flipped } = edits;
       const current = gardenRef.current;
       let next: MyGarden;
       if (kind === "chair") {
@@ -2218,7 +2219,8 @@ export function Game({
         next = { ...current, chairs: flipped === undefined ? renamed : setChairFlipped(renamed, id, flipped) };
       } else {
         const renamed = renameStructure(current.decorations ?? NO_DECORATIONS, id, name);
-        next = { ...current, decorations: lit === undefined ? renamed : setLanternLit(renamed, id, lit) };
+        const switched = lit === undefined ? renamed : setLanternLit(renamed, id, lit);
+        next = { ...current, decorations: brightness === undefined ? switched : setLanternBrightness(switched, id, brightness) };
       }
       gardenRef.current = next;
       onGarden(next);
@@ -2517,7 +2519,7 @@ export function Game({
       return chair ? { kind: "chair", lit: true, flipped: chair.flipped } : undefined;
     }
     const item = decorationById.get(held.id);
-    return item ? { kind: item.kind, lit: isLanternLit(item) } : undefined;
+    return item ? { kind: item.kind, lit: isLanternLit(item), brightness: item.brightness } : undefined;
   }, [chairById, decorationById]);
   const heldStructureKeys = useMemo(() => {
     const keys = new Set<string>();

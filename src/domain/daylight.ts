@@ -44,6 +44,16 @@ export interface Daylight {
   lanternGlow: number;
 }
 
+/** Scales a light pool's size, tint clearing and warm opacity by its strength and the darkness. */
+export function lightPool(strength: number, lanternGlow: number) {
+  const radiusScale = Math.sqrt(strength);
+  return {
+    radiusScale,
+    clear: Math.min(1, 0.92 * radiusScale) * lanternGlow,
+    warm: Math.min(0.6, 0.32 * Math.min(strength, 2) * lanternGlow),
+  };
+}
+
 /** Key moments of the day as [minute, tint, shade]; values between keys blend linearly and wrap at midnight. */
 const KEYS: readonly (readonly [number, string, number])[] = [
   [0, "#0e1533", 0.68],
