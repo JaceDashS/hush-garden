@@ -668,6 +668,13 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Result — The character lowers the structure from overhead to the new ground position. The floor copy and its action bubbles appear only after the animation. With reduced motion, the structure appears at its destination immediately.
 - Test — Local web checks covered the three structure types in a private garden and an observer watching a lantern placement in a shared room.
 
+### Edit A Held Structure
+
+- Input — A held chair, planter or lantern in a private garden or a room supporting structure editing.
+- Steps — Open Edit after the lift or creation. Set a name, switch off the lantern if present, and save. Put it down and reload or join as another participant. Open the editor again and cancel a draft change.
+- Result — The character keeps carrying the object on save. The placed label and lantern light state match the saved values after reload or room join. Cancelling preserves the previous settings.
+- Test — Web checks confirmed all three names survived a private garden reload and a room participant received the saved lantern settings before it was put down.
+
 ### Lift And Discard
 
 - Input — An empty-handed player near a chair, planter or lantern.

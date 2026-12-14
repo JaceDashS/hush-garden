@@ -811,12 +811,14 @@ test("room socket parses structure actions and keeps older servers without them"
     structureActions: true,
     structureDiscard: true,
     structureBuild: true,
+    structureEdit: true,
     blocks: {},
   }));
   assert.ok(hello && hello.t === "roomHello");
   assert.equal(hello.structureActions, true);
   assert.equal(hello.structureDiscard, true);
   assert.equal(hello.structureBuild, true);
+  assert.equal(hello.structureEdit, true);
   assert.deepEqual(hello.members[0].carryingStructure, { kind: "decoration", id: "l1" });
   assert.equal(hello.members[1].carryingStructure, undefined, "unknown structure kinds are dropped");
   assert.deepEqual(hello.decorations, [{ id: "l1", kind: "lantern", x: 4, y: 4, lit: false }, { id: "p1", kind: "planter", x: 5, y: 5 }], "only lanterns keep lit:false");
@@ -825,9 +827,10 @@ test("room socket parses structure actions and keeps older servers without them"
   assert.equal(old.structureActions, undefined, "older servers do not advertise structure actions");
   assert.equal(old.structureDiscard, undefined);
   assert.equal(old.structureBuild, undefined);
+  assert.equal(old.structureEdit, undefined);
 
   assert.deepEqual(parseRoomServerMessage(JSON.stringify({ t: "structureHeld", playerId: "p2", kind: "chair", id: "c1" })), { t: "structureHeld", playerId: "p2", kind: "chair", id: "c1" });
-  const build = { t: "structureHeld", playerId: "p2", kind: "decoration", id: "l2", built: { id: "l2", kind: "lantern", x: 4, y: 5, ownerKey: "owner" } };
+  const build = { t: "structureHeld", playerId: "p2", kind: "decoration", id: "l2", built: { id: "l2", kind: "lantern", x: 4, y: 5, ownerKey: "owner", name: "Path light" } };
   assert.deepEqual(parseRoomServerMessage(JSON.stringify(build)), build);
   assert.deepEqual(parseRoomServerMessage(JSON.stringify({ ...build, kind: "chair", id: "c2" })), { t: "structureHeld", playerId: "p2", kind: "chair", id: "c2" });
   assert.deepEqual(parseRoomServerMessage(JSON.stringify({ t: "structureReleased", playerId: "p2", kind: "chair", id: "c1", x: 3, y: 4 })), { t: "structureReleased", playerId: "p2", kind: "chair", id: "c1", x: 3, y: 4 });

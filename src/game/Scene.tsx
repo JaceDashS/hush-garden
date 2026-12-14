@@ -214,6 +214,16 @@ const place = (point: Point) => {
 };
 const depth = (point: Point) => Math.round((point.x + point.y) * 10);
 
+function StructureName({ name }: { name: string }) {
+  return (
+    <View style={{ position: "absolute", left: 0, right: 0, bottom: "100%", alignItems: "center" }}>
+      <View style={{ maxWidth: 112, borderRadius: 9, paddingHorizontal: 7, backgroundColor: "rgba(255,250,242,0.88)" }}>
+        <T size={10.5} weight="700" tone="muted" lines={1}>{name}</T>
+      </View>
+    </View>
+  );
+}
+
 const STAMINA_FADE_MS = 450;
 
 function ToyHammerArt({ progress, facing }: { progress: number; facing: 1 | -1 }) {
@@ -767,6 +777,7 @@ export function Scene({ me, actors, speakers, chairs, decorations, heldStructure
           const at = place(chair);
           return (
             <View key={chair.id} testID={`chair-${chair.id}`} pointerEvents="none" style={{ position: "absolute", left: at.left - CHAIR_SIZE.width / 2, top: at.top - CHAIR_SIZE.height + 5, zIndex: depth(chair) }}>
+              {!!chair.name && <StructureName name={chair.name} />}
               <ChairArt />
             </View>
           );
@@ -779,6 +790,7 @@ export function Scene({ me, actors, speakers, chairs, decorations, heldStructure
           const lit = isLanternLit(decoration);
           return (
             <View key={decoration.id} testID={`decoration-${decoration.id}`} pointerEvents="none" style={{ position: "absolute", left: at.left - itemSize.width / 2, top: at.top - itemSize.height + 6, zIndex: depth(decoration) }}>
+              {!!decoration.name && <StructureName name={decoration.name} />}
               <DecorationArt kind={decoration.kind} lit={lit} wet={watered !== undefined} />
               {watered !== undefined && <WaterDrops key={watered} reducedMotion={reducedEmoteMotion} />}
             </View>

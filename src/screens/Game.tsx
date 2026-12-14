@@ -53,6 +53,7 @@ import { BuildMenu } from "../components/BuildMenu";
 import { BubbleMenu, type BubbleItem } from "../components/BubbleMenu";
 import { SOUND_KEY_CODE, SoundButton } from "../components/SoundButton";
 import { SpeakerEditor } from "../components/SpeakerEditor";
+import { StructureEditor } from "../components/StructureEditor";
 import { clearPatch, startPatch, usePatchState } from "../audio/patchSession";
 import { API_ORIGIN, TEST_GARDEN } from "../config";
 import { actionDuration, actionKindOf, liftTravel, type ActionName, type GroundSpot } from "../domain/actions";
@@ -65,6 +66,7 @@ import {
   WATERED_MS,
   isLanternLit,
   moveStructure,
+  renameStructure,
   sameStructure,
   setLanternLit,
   applyLocalSeatAck,
@@ -97,7 +99,7 @@ import { isNotificationWindowBackground, sendNearbyChatNotification } from "../n
 import type { Settings } from "../settings";
 import { Btn, GearIcon, IconBtn, Input, Modal, T, colors } from "../ui";
 
-type Panel = null | "settings" | "presets" | "login" | "room";
+type Panel = null | "settings" | "presets" | "login" | "room" | "structure";
 type ActionLook = NonNullable<Actor["action"]>["look"];
 type GardenPlayer = RemotePlayer & { seatApproach?: SeatApproach };
 
@@ -260,6 +262,7 @@ export function Game({
   const [roomStructureActions, setRoomStructureActions] = useState(false);
   const [roomStructureDiscard, setRoomStructureDiscard] = useState(false);
   const [roomStructureBuild, setRoomStructureBuild] = useState(false);
+  const [roomStructureEdit, setRoomStructureEdit] = useState(false);
   const [wateredAt, setWateredAt] = useState<Record<string, number>>({});
   const lastWaterAt = useRef(0);
   const markWatered = useCallback((id: string) => {
@@ -394,6 +397,7 @@ export function Game({
   const placed = online ? publicSpeakers : garden.speakers;
   const chairs = (isRoom ? roomChairs : garden.chairs) ?? NO_CHAIRS;
   const decorations = (isRoom ? roomDecorations : garden.decorations) ?? NO_DECORATIONS;
+  const heldStructureItem = (carriedStructure?.kind === "chair" ? chairs : decorations).find((item) => item.id === carriedStructure?.id);
   const mySeatedChairId = isRoom ? localSeat.seatedChairId : privateSeatChairId;
   const myPendingChairId = isRoom ? localSeat.pendingSitChairId : null;
   const chairById = useMemo(() => new Map(chairs.map((chair) => [chair.id, chair])), [chairs]);
@@ -846,7 +850,7 @@ export function Game({
       const stick = joystick.current;
       // Landing under the parachute holds the character still, like a stun.
       const stunned = now < stunUntilRef.current || now < mySpawnAt.current + PARACHUTE_LAND_MS;
-      const input = acting.current || stunned ? { x: 0, y: 0 } : stick.x || stick.y ? stick : keysToInput(keys.current);
+      const input = acting.current || stunned || panelRef.current === "structure" ? { x: 0, y: 0 } : stick.x || stick.y ? stick : keysToInput(keys.current);
       const dive = tackle.current;
       if (dive && (stunned || now >= dive.until)) tackle.current = null;
       const diving = dive && !stunned && previous < dive.until ? dive : null;
@@ -1243,6 +1247,7 @@ export function Game({
           setRoomDecorations(message.decorations);
           setRoomStructureDiscard(message.structureDiscard === true);
           setRoomStructureBuild(message.structureBuild === true);
+          setRoomStructureEdit(message.structureEdit === true);
           setRoomSeatsSupported(message.seats !== undefined);
           setRoomStructureActions(message.structureActions === true);
           pendingStructure.current = null;
@@ -1897,6 +1902,7 @@ export function Game({
     setRoomDecorations(undefined);
     setRoomStructureDiscard(false);
     setRoomStructureBuild(false);
+    setRoomStructureEdit(false);
     setRoomStructureActions(false);
     pendingStructure.current = null;
     setCarriedStructure(null);
@@ -2138,6 +2144,27 @@ export function Game({
 
   const structureActionsOn = !online || (isRoom && roomStructureActions);
   const canEditStructure = (item: { ownerKey?: string }) => canEditOthers || (isRoom && signedIn && !!ownerKey && item.ownerKey === ownerKey);
+  const canEditHeldStructure = !!heldStructureItem && canEditStructure(heldStructureItem) && (!online || (isRoom && roomStructureEdit));
+  useEffect(() => {
+    if (panel === "structure" && !canEditHeldStructure) setPanel(null);
+  }, [canEditHeldStructure, panel]);
+
+  const saveHeldStructure = (name: string, lit?: boolean) => {
+    if (!canEditHeldStructure || !carriedStructure || !sameStructure(carriedStructureRef.current, carriedStructure) || acting.current) return;
+    setPanel(null);
+    const { kind, id } = carriedStructure;
+    if (isRoom) {
+      roomSocket.current?.editStructure(kind, id, name, lit);
+    } else {
+      const current = gardenRef.current;
+      if (kind === "chair") {
+        onGarden({ ...current, chairs: renameStructure(current.chairs ?? NO_CHAIRS, id, name) });
+      } else {
+        const renamed = renameStructure(current.decorations ?? NO_DECORATIONS, id, name);
+        onGarden({ ...current, decorations: lit === undefined ? renamed : setLanternLit(renamed, id, lit) });
+      }
+    }
+  };
 
   /** 의자나 장식을 머리 위로 든다. 방에서는 서버가 허락한 뒤에 든다. */
   const liftStructure = (target: CarriedStructure) => {
@@ -2548,9 +2575,11 @@ export function Game({
           open
           direction="right"
           role="none"
+          wrap={!wide}
           reducedMotion={reducedMotion}
           items={[
             { key: "put", label: t("hold.putDown") + fKey, testID: "structure-put-down", variant: "mint", onPress: () => putDownStructure() },
+            ...(canEditHeldStructure ? [{ key: "edit", label: t("hold.edit"), testID: "structure-edit", onPress: () => setPanel("structure") }] : []),
             ...(!isRoom || roomStructureDiscard ? [{
               key: "discard",
               label: t(carriedStructure.kind === "chair" ? "build.removeChair" : "build.removeDecoration"),
@@ -2961,6 +2990,11 @@ export function Game({
       <Modal hidden={panel !== "settings"} onClose={() => setPanel(null)}>
         {settingsCard}
       </Modal>
+      {panel === "structure" && canEditHeldStructure && heldStructureItem && (
+        <Modal onClose={() => setPanel(null)}>
+          <StructureEditor key={heldStructureItem.id} item={heldStructureItem} onCancel={() => setPanel(null)} onSave={saveHeldStructure} />
+        </Modal>
+      )}
       {panel === "login" && (
         <Modal onClose={() => setPanel(null)}>
           <LoginCard client={client} onLoggedIn={afterLogin} onClose={() => setPanel(null)} />

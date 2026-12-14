@@ -109,6 +109,7 @@ export function parseRoomServerMessage(text: string): RoomServerMessage | null {
         ...(m.structureActions === true ? { structureActions: true } : {}),
         ...(m.structureDiscard === true ? { structureDiscard: true } : {}),
         ...(m.structureBuild === true ? { structureBuild: true } : {}),
+        ...(m.structureEdit === true ? { structureEdit: true } : {}),
         ownerKey: typeof m.ownerKey === "string" ? m.ownerKey : undefined,
         blocks: toBlocks(m.blocks),
       };
@@ -319,6 +320,10 @@ export class RoomSocket {
 
   discardStructure(kind: StructureKind, id: string): void {
     this.sendJson({ t: "discardStructure", kind, id });
+  }
+
+  editStructure(kind: StructureKind, id: string, name: string, lit?: boolean): void {
+    this.sendJson({ t: "editStructure", kind, id, name, lit });
   }
 
   water(id: string): void {

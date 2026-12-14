@@ -2,16 +2,19 @@ import { clampToGarden, toScreen, type Point } from "./world";
 
 export const MAX_CHAIRS = 24;
 export const MAX_DECORATIONS = 24;
+export const STRUCTURE_NAME_MAX_LENGTH = 24;
 export const DECORATION_KINDS = ["planter", "lantern"] as const;
 export type DecorationKind = (typeof DECORATION_KINDS)[number];
 
 export interface Chair extends Point {
   id: string;
+  name?: string;
   ownerKey?: string;
 }
 
 export interface Decoration extends Point {
   id: string;
+  name?: string;
   kind: DecorationKind;
   ownerKey?: string;
   /** 꺼진 랜턴만 false를 가진다. 생략하면 켜진 것이어서 예전에 저장한 정원도 그대로 밝다. */
@@ -115,15 +118,32 @@ export const EMPTY_LOCAL_SEAT: LocalSeatState = {
 
 const VALID_ID = /^[a-zA-Z0-9_-]{1,64}$/;
 
+export function cleanStructureName(value: unknown): string {
+  return typeof value === "string"
+    ? value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, STRUCTURE_NAME_MAX_LENGTH)
+    : "";
+}
+
+export function renameStructure<T extends { id: string; name?: string }>(items: readonly T[], id: string, name: string): T[] {
+  return items.map((item) => {
+    if (item.id !== id) return item;
+    const renamed = { ...item };
+    if (name) renamed.name = name;
+    else delete renamed.name;
+    return renamed;
+  });
+}
+
 /** Reads chair layouts from local storage and from the room socket. */
 export function normalizeChairs(value: unknown): Chair[] {
   const chairs = new Map<string, Chair>();
   for (const item of Array.isArray(value) ? value : []) {
     if (!item || typeof item !== "object") continue;
-    const { id, x, y, ownerKey } = item as Record<string, unknown>;
+    const { id, x, y, ownerKey, name: rawName } = item as Record<string, unknown>;
     if (typeof id !== "string" || !VALID_ID.test(id) || chairs.has(id)) continue;
     if (typeof x !== "number" || !Number.isFinite(x) || typeof y !== "number" || !Number.isFinite(y)) continue;
-    chairs.set(id, { id, ...clampToGarden({ x, y }), ...(typeof ownerKey === "string" ? { ownerKey } : {}) });
+    const name = cleanStructureName(rawName);
+    chairs.set(id, { id, ...clampToGarden({ x, y }), ...(typeof ownerKey === "string" ? { ownerKey } : {}), ...(name ? { name } : {}) });
     if (chairs.size === MAX_CHAIRS) break;
   }
   return [...chairs.values()];
@@ -134,15 +154,17 @@ export function normalizeDecorations(value: unknown): Decoration[] {
   const decorations = new Map<string, Decoration>();
   for (const item of Array.isArray(value) ? value : []) {
     if (!item || typeof item !== "object") continue;
-    const { id, kind, x, y, ownerKey, lit } = item as Record<string, unknown>;
+    const { id, kind, x, y, ownerKey, lit, name: rawName } = item as Record<string, unknown>;
     if (typeof id !== "string" || !VALID_ID.test(id) || decorations.has(id)) continue;
     if (!DECORATION_KINDS.includes(kind as DecorationKind)) continue;
     if (typeof x !== "number" || !Number.isFinite(x) || typeof y !== "number" || !Number.isFinite(y)) continue;
+    const name = cleanStructureName(rawName);
     decorations.set(id, {
       id,
       kind: kind as DecorationKind,
       ...clampToGarden({ x, y }),
       ...(typeof ownerKey === "string" ? { ownerKey } : {}),
+      ...(name ? { name } : {}),
       ...(kind === "lantern" && lit === false ? { lit: false as const } : {}),
     });
     if (decorations.size === MAX_DECORATIONS) break;

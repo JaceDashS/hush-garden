@@ -27,6 +27,7 @@ import {
   normalizeDecorations,
   normalizeSeats,
   readCarriedStructure,
+  renameStructure,
   requestRoomSit,
   seatApproachAt,
   sameStructure,
@@ -984,6 +985,10 @@ test("structure helpers move, switch and identify carried chairs and decorations
   assert.deepEqual(setLanternLit(off, "l1", true)[0], { id: "l1", kind: "lantern", x: 4, y: 4 }, "switching on drops the stored flag");
   assert.deepEqual(setLanternLit(decorations, "p1", false)[1], decorations[1], "planters have no light");
   assert.deepEqual(normalizeDecorations([{ id: "l2", kind: "lantern", x: 4, y: 4, lit: false }])[0].lit, false, "lantern state survives a reload");
+  const renamed = renameStructure(off, "l1", "Reading lamp");
+  assert.equal(normalizeDecorations(renamed)[0].name, "Reading lamp", "the edited name survives a reload");
+  assert.equal(setLanternLit(renamed, "l1", true)[0].name, "Reading lamp", "changing the light preserves the name");
+  assert.equal(renameStructure(renamed, "l1", "")[0].name, undefined, "clearing the name restores the default label");
   const moved = moveStructure([{ id: "c1", x: 4, y: 4 }], "c1", { x: -10, y: 7 });
   assert.equal(moved[0].y, 7);
   assert.ok(moved[0].x > 0, "a structure is put down inside the garden");
