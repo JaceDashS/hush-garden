@@ -56,14 +56,14 @@ test("settings fall back to defaults and keep valid values", () => {
 
 test("tackle start settings default, clamp, and snap to five percent steps", () => {
   assert.equal(normalizeSettings({}).tackleStart, 0.65);
-  assert.equal(normalizeSettings({ tackleStart: 0.95 }).tackleStart, 0.9);
-  assert.equal(normalizeSettings({ tackleStart: 0.9 }).tackleStart, 0.9);
+  assert.equal(normalizeSettings({ tackleStart: 2.5 }).tackleStart, 2);
   assert.equal(normalizeSettings({ tackleStart: -1 }).tackleStart, 0);
   assert.equal(normalizeSettings({ tackleStart: 0.33 }).tackleStart, 0.35);
+  assert.equal(normalizeSettings({ tackleStart: 1.33 }).tackleStart, 1.35);
   for (const invalid of ["x", Number.NaN, Number.POSITIVE_INFINITY]) {
     assert.equal(normalizeSettings({ tackleStart: invalid }).tackleStart, 0.65);
   }
-  for (const tackleStart of [0, 0.65, 0.9]) {
+  for (const tackleStart of [0, 0.65, 1.35, 2]) {
     const stored = JSON.parse(JSON.stringify({ character: "bunny", tackleStart }));
     assert.equal(resolveLoadedSettings(stored).settings.tackleStart, tackleStart);
   }

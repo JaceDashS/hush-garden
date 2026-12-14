@@ -26,7 +26,7 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 ## Sprint Tackles
 
 - With touch or mouse, push outward quickly to the edge (at least 95% of the radius) and release within 250 ms to slide in the release direction. The push must start at or beyond the player's tackle start distance and gain at least 20% of the radius at four radii per second or faster. The default is 65%, at the dashed run ring. At 0%, a quick drag straight from the center can tackle. Steering at the same distance, pushing slowly, holding steady and easing back only stop movement on release. A mouse release can occur outside the garden or the window. Exhausted stamina blocks the flick.
-- Above 75% tackle start distance, push past the drawn joystick edge to gain the required distance. [Sprint Tackles Design](../../design/app/10-garden.md#sprint-tackles)
+- Above 75% tackle start distance, aim past the drawn joystick edge to gain the required distance. At 200%, the push starts at least two radii from the center and gains at least another 20% of a radius. [Sprint Tackles Design](../../design/app/10-garden.md#sprint-tackles)
 - A slide icon appears in the center of the joystick base only while releasing would tackle. The knob keeps its walk or run look and the run ring stays dashed. The icon disappears when the gesture expires, the stick leaves a qualifying position or the character can no longer tackle. Ending or cancelling the drag hides the joystick.
 - Keyboard: hold Shift to run and press Z while running. Walking, standing, exhaustion and cancelled touches do not trigger a tackle. There is no Run button: a long joystick pull runs.
 - Starting a tackle spends 30 of the character's 100 stamina immediately, even on a miss. With less than 30 left, it spends the remainder and leaves the character exhausted.
@@ -141,7 +141,7 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - Entering the public garden sends a random device id (kept on the device; per tab in a browser). If the app was killed without closing its connection and comes back, the server replaces the character left behind at once. When a newer visit from the same id takes over, this one shows a notice and does not reconnect.
 - Escape opens the settings and closes them, or any other open panel, again (web and desktop).
 - Settings hold everything else: master volume, nature sound download, character, language, character name, nearby chat cue, tackle start distance, presets (private garden), account (public garden) and leaving the garden.
-- Under Controls, Tackle start distance ranges from 0% to 90% of the joystick radius in 5% steps. The default is 65%, and the choice is saved on the device. The slider changes only the joystick tackle gesture. Walk and run keep the same zones and dashed run ring, and the keyboard shortcut stays Shift + Z.
+- Under Controls, Tackle start distance ranges from 0% to 200% of the joystick radius in 5% steps. The default is 65%, and the choice is saved on the device. The slider changes only the joystick tackle gesture. Walk and run keep the same zones and dashed run ring, and the keyboard shortcut stays Shift + Z.
 
 ## Languages
 

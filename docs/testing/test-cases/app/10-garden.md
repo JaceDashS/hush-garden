@@ -159,8 +159,8 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 ### Tackle Start Setting
 
 - Input — A joystick with a 100 px radius and stored settings with a missing, invalid or out-of-range tackle start distance.
-- Steps — Load settings and check the default, limits and 5% steps. In Settings > Controls, set Tackle start distance to 0% and release after a 0 to 100 px push in 30 ms. At 75%, try starting just inside the threshold and at the threshold. At 90%, try pushes from 85 to 110 px in 50 ms, 90 to 100 px in 20 ms and 90 to 110 px in 50 ms. Reopen the app to check that the setting is retained.
-- Result — Missing or invalid values load as 65%. Numeric values snap to the nearest allowed step from 0% to 90%. At 0%, the slide icon appears for the center push and releasing tackles. At 75%, starting at the threshold and pushing far enough qualifies. At 90%, only the 90 to 110 px push qualifies. The slider selection stays saved on the device.
+- Steps — Load settings and check the default, limits and 5% steps. In Settings > Controls, set Tackle start distance to 0% and release after a 0 to 100 px push in 30 ms. At 75%, try starting just inside the threshold and at the threshold. At 200%, try pushes from 195 to 230 px in 50 ms, 200 to 210 px in 20 ms, and 200 to 220 or 230 px in 50 ms. Reopen the app to check that the setting is retained.
+- Result — Missing or invalid values load as 65%. Numeric values snap to the nearest allowed step from 0% to 200%. Accessibility increment and decrement move 5 percentage points. At 0%, the slide icon appears for the center push and releasing tackles. At 75%, starting at the threshold and pushing far enough qualifies. At 200%, the pushes from 200 to 220 or 230 px qualify. The slider selection stays saved on the device.
 - Test: `tests/client.test.ts`, "tackle start settings default, clamp, and snap to five percent steps" covers normalization. `tests/domain.test.ts`, "the configured tackle start distance controls which outward pushes qualify" covers gesture thresholds.
 
 ### Steering And Slow Pushes

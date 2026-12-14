@@ -216,9 +216,10 @@ test("the configured tackle start distance controls which outward pushes qualify
   assert.equal(push(70, 95, 30, 0.75), null);
   assert.equal(push(74, 95, 30, 0.75), null);
   assert.deepEqual(push(75, 95, 50, 0.75), { x: 1, y: 0 });
-  assert.equal(push(85, 110, 50, TACKLE_START_MAX), null);
-  assert.equal(push(90, 100, 20, TACKLE_START_MAX), null);
-  assert.deepEqual(push(90, 110, 50, TACKLE_START_MAX), { x: 1, y: 0 });
+  assert.equal(push(195, 230, 50, TACKLE_START_MAX), null);
+  assert.equal(push(200, 210, 20, TACKLE_START_MAX), null);
+  assert.deepEqual(push(200, 220, 50, TACKLE_START_MAX), { x: 1, y: 0 });
+  assert.deepEqual(push(200, 230, 50, TACKLE_START_MAX), { x: 1, y: 0 });
 });
 
 test("steering a held run without increasing the pull never tackles", () => {

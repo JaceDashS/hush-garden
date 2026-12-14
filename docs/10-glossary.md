@@ -194,7 +194,7 @@
 An in app writing dialog that posts a public comment with the canonical product identity. Opening it keeps the current app screen in place.
 
 ## Flick
-- Definition: Releasing the joystick near its outer edge within 250 ms of a fast outward push that starts at or beyond the player's tackle start distance. The default is the run ring. A flick starts a slide tackle in the release direction.
+- Definition: Releasing the joystick at or beyond 95% of its radius within 250 ms of a fast outward push. The push starts at or beyond the player's tackle start distance, which ranges from 0% to 200% of the radius and defaults to 65% at the run ring. A flick starts a slide tackle in the release direction.
 - Code: `trackStick()`, `flickDirection()`, `FLICK_MS` in `src/domain/world.ts`; `onFlick` in `src/game/Scene.tsx`
 - Avoid: "swipe" (a swipe does not need the joystick)
 

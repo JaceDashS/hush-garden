@@ -109,7 +109,7 @@ const FLICK_INWARD_TOLERANCE = 0.08;
 
 /** Allowed tackle start distances as shares of the joystick radius. */
 export const TACKLE_START_MIN = 0;
-export const TACKLE_START_MAX = 0.9;
+export const TACKLE_START_MAX = 2;
 export const TACKLE_START_STEP = 0.05;
 export const TACKLE_START_DEFAULT = JOYSTICK_RUN_ZONE;
 

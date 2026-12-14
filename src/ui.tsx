@@ -147,8 +147,9 @@ const THUMB = 26;
 /**
  * Slider with its label and value above. `vertical` puts the maximum at the top.
  * `log` spreads frequencies by octave; `format` formats values; `bare` hides the label row for compact controls.
+ * `accessibilityStep` sets the increment and decrement in value units when provided.
  */
-export function Slider({ label, value, min, max, onChange, log, format = (v) => String(Math.round(v)), testID, bare, vertical = false }: { label: string; value: number; min: number; max: number; onChange: (value: number) => void; log?: boolean; format?: (value: number) => string; testID?: string; bare?: boolean; vertical?: boolean }) {
+export function Slider({ label, value, min, max, onChange, log, format = (v) => String(Math.round(v)), testID, bare, vertical = false, accessibilityStep }: { label: string; value: number; min: number; max: number; onChange: (value: number) => void; log?: boolean; format?: (value: number) => string; testID?: string; bare?: boolean; vertical?: boolean; accessibilityStep?: number }) {
   const [width, setWidth] = useState(1);
   const lock = useDragLock();
   const left = useRef(0);
@@ -183,6 +184,10 @@ export function Slider({ label, value, min, max, onChange, log, format = (v) => 
   ).current;
   const ratio = Math.max(0, Math.min(1, toRatio(value)));
   const stepBy = (direction: number) => {
+    if (accessibilityStep !== undefined) {
+      onChange(Math.max(min, Math.min(max, value + direction * accessibilityStep)));
+      return;
+    }
     const next = Math.max(0, Math.min(1, ratio + direction * 0.05));
     onChange(log ? min * Math.pow(max / min, next) : min + (max - min) * next);
   };
