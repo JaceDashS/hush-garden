@@ -806,3 +806,9 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Input — The test garden after "download the nature sounds again" failed or was declined, and the private garden in the same state.
 - Steps — Hold a speaker, open Edit and choose Rain, then Campfire with the night preview. Repeat the first step in the private garden.
 - Result — In the test garden the pictures are selectable, the note says nature sources stay silent until downloaded, the character holds the rain cloud and then the campfire, no nature sound plays, and the campfire still lights the ground. In the private garden the pictures stay locked with the download message. Checked in Orca's browser 2026-12-15 for Rain.
+
+### Light Stays On While Lifting
+
+- Input — The test garden at night with a placed lit lantern and a placed sounding campfire speaker.
+- Steps — Stand by the campfire, press G, then F; repeat at the lantern.
+- Result — Both lights stay on through the whole lift and put down. Checked in Orca's browser 2026-12-15 by sampling the lights every 100 ms.

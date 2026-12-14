@@ -223,6 +223,8 @@ const depth = (point: Point) => Math.round((point.x + point.y) * 10);
 const LIGHT_ABOVE_GROUND = 14;
 /** The same for a lantern held overhead, which lights the ground around the carrier. */
 const CARRIED_LIGHT_ABOVE_GROUND = 60;
+/** Light height while an object is being lifted or put down: between the ground and overhead. */
+const MOVING_LIGHT_ABOVE_GROUND = 37;
 const LANTERN_LIGHT_COLOR = "#ffd27a";
 const CAMPFIRE_LIGHT_COLOR = "#ff9f4a";
 
@@ -744,6 +746,17 @@ export function Scene({ me, actors, speakers, chairs, decorations, heldStructure
       if (strength > 0) addLight(speaker, LIGHT_ABOVE_GROUND, strength, CAMPFIRE_LIGHT_COLOR);
     }
     for (const actor of actors) {
+      // 들거나 내려놓는 동작 중에도 켜진 랜턴과 캠프파이어는 꺼지지 않게, 캐릭터 위 중간 높이에서 계속 비춘다.
+      const moving = actor.action?.look;
+      if (moving !== undefined) {
+        if (moving === "campfire") {
+          const strength = campfireLightStrength(actor.carryingLoudness ?? 0);
+          if (strength > 0) addLight(actor, MOVING_LIGHT_ABOVE_GROUND, strength, CAMPFIRE_LIGHT_COLOR);
+        } else if (typeof moving === "object" && moving.kind === "lantern" && moving.lit) {
+          addLight(actor, MOVING_LIGHT_ABOVE_GROUND, moving.brightness ?? 1, LANTERN_LIGHT_COLOR);
+        }
+        continue;
+      }
       if (actor.carrying === "campfire") {
         const strength = campfireLightStrength(actor.carryingLoudness ?? 0);
         if (strength > 0) addLight(actor, CARRIED_LIGHT_ABOVE_GROUND, strength, CAMPFIRE_LIGHT_COLOR);

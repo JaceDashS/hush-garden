@@ -276,6 +276,8 @@ Each structure has a nearby action. Only the nearest structure within reach show
 
 When Lift is available, its green button appears on the left of the action row. The F shortcut still performs the structure's primary action, such as sitting, watering or switching the light.
 
+A lit lantern or a sounding campfire keeps lighting the night while it is being lifted or put down; its light stays around the character until the object settles.
+
 A player can carry one structure at a time. An occupied chair cannot be lifted or removed, and a chair being carried cannot be used as a seat. Standing, being knocked or leaving the room clears occupancy. Disconnecting returns a carried chair or decoration to its last placed position or its creation spot if it has never been put down. An older server continues to offer the interactions it supports. Private seating and watering are transient. Speaker presets affect speakers, and garden reset clears placed structures.
 
 Making a chair, planter or lantern plays the character's speaker-making animation with the selected object. When it ends, the character holds the structure overhead. Put down remains in the action bubbles and places the structure at the chosen spot. The top-left trash button has a localized Discard structure label and tooltip, plays the character's discard animation, and removes the structure when the animation ends. In rooms, discarding requires room support and server permission.
