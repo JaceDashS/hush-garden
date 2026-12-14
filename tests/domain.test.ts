@@ -28,8 +28,10 @@ import {
   normalizeSeats,
   readCarriedStructure,
   requestRoomSit,
+  seatApproachAt,
   sameStructure,
   setLanternLit,
+  startSeatApproach,
 } from "../src/domain/chairs.ts";
 import { bubbleWindow } from "../src/domain/bubbles.ts";
 
@@ -896,6 +898,24 @@ test("decorations normalize cleanly, keep old garden payload compatibility, and 
   const afterReset = resetGarden();
   assert.equal(afterReset.chairs, undefined);
   assert.equal(afterReset.decorations, undefined);
+});
+
+test("a seat approach walks from the current position and settles only at the chair", () => {
+  const from = { x: 5, y: 3 };
+  const chair = { x: 4, y: 3 };
+  const start = 1_000;
+  const approach = startSeatApproach(from, chair, start);
+  assert.equal(approach.facing, -1);
+  assert.deepEqual(seatApproachAt(approach, start), { ...from, lift: 0, walking: true, done: false });
+  const midpoint = seatApproachAt(approach, start + approach.walkMs / 2);
+  assert.equal(midpoint.x, 4.5);
+  assert.equal(midpoint.lift, 0);
+  assert.deepEqual(seatApproachAt(approach, start + approach.walkMs), { ...chair, lift: 0, walking: false, done: false });
+  const settled = seatApproachAt(approach, start + approach.walkMs + 75);
+  assert.equal(settled.lift, 0.5);
+  assert.deepEqual(seatApproachAt(approach, start + 1_000), { ...chair, lift: 1, walking: false, done: true });
+  const alreadyAtChair = startSeatApproach(chair, chair, start);
+  assert.deepEqual(seatApproachAt(alreadyAtChair, start), { ...chair, lift: 0, walking: false, done: false });
 });
 
 test("room seat state machine handles pending sit, cancel-before-ack, denied, and authoritative release", () => {

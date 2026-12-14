@@ -15,7 +15,7 @@ import { NO_TOUCH_SCROLL, T, colors } from "../ui";
 import { CHARACTER_FEET, CHARACTER_SIZE, Character } from "./characters";
 import { ImageCharacter, SheetLoading, useSheet } from "./imageCharacter";
 import { FxView, PropView } from "./props";
-import { isLanternLit, type Chair, type Decoration, type DecorationKind } from "../domain/chairs";
+import { isLanternLit, seatApproachAt, type Chair, type Decoration, type DecorationKind, type SeatApproach } from "../domain/chairs";
 import { CHAIR_SIZE, ChairArt } from "./ChairArt";
 import { DECORATION_SIZES, DecorationArt } from "./DecorationArt";
 import type { ActiveEmote } from "../domain/emotes";
@@ -45,6 +45,7 @@ export interface Actor {
   facing?: 1 | -1;
   walking?: boolean;
   seated?: boolean;
+  seatApproach?: SeatApproach;
   muted?: boolean;
   grayscale?: boolean;
   grayscaleProp?: boolean;
@@ -436,12 +437,24 @@ function ActorView({ actor, onInspect, reducedEmoteMotion }: { actor: Actor; onI
   const action = actor.action;
   const bonk = actor.bonk;
   const spawnedAt = actor.spawnedAt;
+  const seatApproach = reducedEmoteMotion ? undefined : actor.seatApproach;
   useEffect(() => {
     if (!action && !bonk && !spawnedAt) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), ACTION_FRAME_MS);
     return () => clearInterval(timer);
   }, [action, bonk, spawnedAt]);
+  useEffect(() => {
+    if (!seatApproach) return;
+    let frame = 0;
+    const tick = () => {
+      const time = Date.now();
+      setNow(time);
+      if (!seatApproachAt(seatApproach, time).done) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [seatApproach]);
   const drop = spawnedAt ? parachuteAt(now - spawnedAt) : null;
   const falling = !!drop && !drop.landed;
   const sheet = useSheet(actor.custom);
@@ -452,13 +465,21 @@ function ActorView({ actor, onInspect, reducedEmoteMotion }: { actor: Actor; onI
   const impactDuration = bonk?.role === "tackle" ? TACKLE_EFFECT_MS : bonk?.role === "knockdown" ? STUN_MS : BONK_MS;
   const bonkProgress = bonk ? Math.max(0, Math.min(1, (now - bonk.startedAt) / impactDuration)) : null;
   const bonkStunProgress = bonk?.role === "hit" ? Math.max(0, Math.min(1, (now - bonk.startedAt) / STUN_MS)) : null;
-  const at = place(actor);
+  const seat = seatApproach ? seatApproachAt(seatApproach, now) : undefined;
+  const position = actor.id === "me" ? actor : seat ?? actor;
+  const at = place(position);
+  const pose = seat && !seat.done && seatApproach ? {
+    ...actor,
+    walking: seat.walking,
+    seated: seat.lift >= 0.5,
+    facing: seat.walking ? seatApproach.facing : 1 as const,
+  } : actor;
   // While lifting or putting down, the name rises and sinks with the speaker instead of jumping.
   const lifting = action && (action.name === "lift" || action.name === "putDown") && moment;
   const headroom = lifting ? CARRY_HEIGHT * Math.max(0, Math.min(1, moment.prop.y / CARRY.y)) : actor.carrying || actor.carryingStructure || action ? CARRY_HEIGHT : 0;
-  const seatLift = actor.seated ? 11 : 0;
+  const seatLift = 11 * (seat?.lift ?? (actor.seated ? 1 : 0));
   return (
-    <View pointerEvents={onInspect ? "box-none" : "none"} style={{ position: "absolute", left: at.left - 90, top: at.top - CHARACTER_SIZE.height - 44 - LABEL_HEIGHT - headroom - seatLift, width: 180, alignItems: "center", zIndex: depth(actor) + (actor.seated ? 1 : 0) }}>
+    <View testID={seat && !seat.done ? `seating-actor-${actor.id}` : undefined} pointerEvents={onInspect ? "box-none" : "none"} style={{ position: "absolute", left: at.left - 90, top: at.top - CHARACTER_SIZE.height - 44 - LABEL_HEIGHT - headroom - seatLift, width: 180, alignItems: "center", zIndex: depth(position) + (seatLift > 0 ? 1 : 0) }}>
       <View pointerEvents="none" style={{ width: 180, height: 40, alignItems: "center" }}>
         <View style={{ position: "absolute", bottom: 0, width: 218, flexDirection: "row", alignItems: "flex-end", justifyContent: "center", gap: 4 }}>
           {!!actor.custom && !sheet.ready && !actor.bubble && <SheetLoading />}
@@ -480,7 +501,7 @@ function ActorView({ actor, onInspect, reducedEmoteMotion }: { actor: Actor; onI
       <View style={drop ? { transformOrigin: `${CHARACTER_SIZE.width / 2}px ${CANOPY_BOX.top + 30}px`, transform: [{ translateY: -drop.height }, { rotate: `${drop.sway}deg` }] } : undefined}>
         {!!drop && <ParachuteArt canopy={drop.canopy} opacity={drop.opacity} />}
         <GrayscaleContext.Provider value={!!actor.grayscale}>
-          <ActorBody actor={actor} moment={moment} progress={progress} sheet={sheet} bonkProgress={bonkProgress} bonkStunProgress={bonkStunProgress} />
+          <ActorBody actor={pose} moment={moment} progress={progress} sheet={sheet} bonkProgress={bonkProgress} bonkStunProgress={bonkStunProgress} />
         </GrayscaleContext.Provider>
         {onInspect && (
           <Pressable
@@ -507,6 +528,7 @@ const ActorMemo = React.memo(ActorView, (a, b) =>
   a.actor.facing === b.actor.facing &&
   a.actor.walking === b.actor.walking &&
   a.actor.seated === b.actor.seated &&
+  a.actor.seatApproach === b.actor.seatApproach &&
   a.actor.muted === b.actor.muted &&
   a.actor.grayscale === b.actor.grayscale &&
   a.actor.grayscaleProp === b.actor.grayscaleProp &&

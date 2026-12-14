@@ -72,11 +72,14 @@ import {
   applyLocalStandAck,
   cancelOrStandRoomSeat,
   requestRoomSit,
+  seatApproachAt,
+  startSeatApproach,
   type CarriedStructure,
   type Chair,
   type Decoration,
   type DecorationKind,
   type LocalSeatState,
+  type SeatApproach,
 } from "../domain/chairs";
 import { addSpeaker, applyPreset, deletePreset, moveSpeaker, removeSpeaker, resetGarden, savePreset, updateSpeaker, type MyGarden } from "../domain/garden";
 import { MAX_SPEAKERS, audibleCount, defaultSound, lookOf, type Speaker, type SpeakerSound } from "../domain/sound";
@@ -96,6 +99,7 @@ import { Btn, GearIcon, IconBtn, Input, Modal, T, colors } from "../ui";
 
 type Panel = null | "settings" | "presets" | "login" | "room";
 type ActionLook = NonNullable<Actor["action"]>["look"];
+type GardenPlayer = RemotePlayer & { seatApproach?: SeatApproach };
 
 function structureLiftTarget(held: CarriedStructure, chairs: readonly Chair[], decorations: readonly Decoration[]) {
   if (held.kind === "chair") {
@@ -272,7 +276,11 @@ export function Game({
     }, WATERED_MS);
   }, []);
   const reducedMotion = useReducedEmoteMotion();
-  const [others, setOthers] = useState<Record<string, RemotePlayer>>({});
+  const reducedMotionRef = useRef(reducedMotion);
+  reducedMotionRef.current = reducedMotion;
+  const [seatApproach, setSeatApproach] = useState<SeatApproach>();
+  const seatApproachRef = useRef<SeatApproach | undefined>(undefined);
+  const [others, setOthers] = useState<Record<string, GardenPlayer>>({});
   const [motion, setMotion] = useState<Record<string, { facing: 1 | -1; walking: boolean }>>({});
   const [remoteActions, setRemoteActions] = useState<Record<string, Actor["action"]>>({});
   const [bonks, setBonks] = useState<Record<string, { role: ImpactRole; startedAt: number }>>({});
@@ -591,7 +599,26 @@ export function Game({
     }, duration);
   }, []);
 
+  const clearSeatApproach = useCallback(() => {
+    seatApproachRef.current = undefined;
+    setSeatApproach(undefined);
+  }, []);
+
+  const approachChair = useCallback((chair: Chair) => {
+    const spot = { x: chair.x, y: chair.y };
+    const approach = reducedMotionRef.current ? undefined : startSeatApproach(meRef.current, spot, Date.now());
+    seatApproachRef.current = approach;
+    setSeatApproach(approach);
+    if (!approach) {
+      meRef.current = spot;
+      setMe(spot);
+    }
+    setFacing(1);
+    setWalking(false);
+  }, []);
+
   const standUp = useCallback(() => {
+    clearSeatApproach();
     if (isRoom) {
       const { next, standChairId } = cancelOrStandRoomSeat(localSeatRef.current);
       if (next !== localSeatRef.current) {
@@ -613,7 +640,7 @@ export function Game({
       privateSeatRef.current = null;
       setPrivateSeatChairId(null);
     }
-  }, [isRoom]);
+  }, [clearSeatApproach, isRoom]);
 
   const sitOnChair = useCallback((chair: Chair) => {
     const now = Date.now();
@@ -635,12 +662,8 @@ export function Game({
     }
     privateSeatRef.current = chair.id;
     setPrivateSeatChairId(chair.id);
-    const spot = { x: chair.x, y: chair.y };
-    meRef.current = spot;
-    setMe(spot);
-    setFacing(1);
-    setWalking(false);
-  }, [closeBuildMenu, closeEmotePicker, flash, isRoom, roomSeatsSupported]);
+    approachChair(chair);
+  }, [approachChair, closeBuildMenu, closeEmotePicker, flash, isRoom, roomSeatsSupported]);
 
   const canTackle = useCallback((now: number, flick: boolean) => {
     const { exhausted, stamina, sprinting } = staminaRef.current;
@@ -833,6 +856,23 @@ export function Game({
           : !!privateSeatRef.current;
         if (seatedOrPending) standUp();
       }
+      const approach = seatApproachRef.current;
+      if (approach) {
+        const seatId = isRoom ? localSeatRef.current.seatedChairId : privateSeatRef.current;
+        const chairs = isRoom ? roomChairsRef.current : gardenRef.current.chairs;
+        if (!seatId || !chairs?.some((chair) => chair.id === seatId)) {
+          standUp();
+        } else {
+          const sample = seatApproachAt(approach, now);
+          const finished = sample.done || reducedMotionRef.current;
+          const position = finished ? approach.to : { x: sample.x, y: sample.y };
+          if (position.x !== meRef.current.x || position.y !== meRef.current.y) {
+            meRef.current = position;
+            setMe(position);
+          }
+          if (finished) clearSeatApproach();
+        }
+      }
       if (active !== wasWalking) {
         wasWalking = active;
         setWalking(active);
@@ -933,7 +973,7 @@ export function Game({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [audio, isLocalTest, isRoom, standUp, triggerBonkEffect]);
+  }, [audio, clearSeatApproach, isLocalTest, isRoom, standUp, triggerBonkEffect]);
 
   const play = useCallback((name: ActionName, look: ActionLook, after: () => void, ground?: GroundSpot, spot?: Point) => {
     acting.current = true;
@@ -1218,6 +1258,7 @@ export function Game({
           }
           roomSeatsRef.current = initialSeats;
           setRoomSeats(initialSeats);
+          clearSeatApproach();
           localSeatRef.current = EMPTY_LOCAL_SEAT;
           setLocalSeat(EMPTY_LOCAL_SEAT);
           const center = GARDEN_SIZE / 2;
@@ -1376,17 +1417,18 @@ export function Game({
             const { next, accepted } = applyLocalSeatAck(localSeatRef.current, message.id);
             localSeatRef.current = next;
             setLocalSeat(next);
-            if (accepted && chair) {
-              const spot = { x: chair.x, y: chair.y };
-              meRef.current = spot;
-              setMe(spot);
-              setFacing(1);
-              setWalking(false);
-            }
+            if (accepted && chair) approachChair(chair);
           } else {
             delete targets.current[message.playerId];
             if (chair) {
-              setOthers((cur) => (cur[message.playerId] ? { ...cur, [message.playerId]: { ...cur[message.playerId], x: chair.x, y: chair.y } } : cur));
+              const now = Date.now();
+              const animate = !reducedMotionRef.current;
+              setOthers((cur) => {
+                const player = cur[message.playerId];
+                if (!player) return cur;
+                const seatApproach = animate ? startSeatApproach(player, chair, now) : undefined;
+                return { ...cur, [player.id]: { ...player, x: chair.x, y: chair.y, seatApproach } };
+              });
             }
             setMotion((cur) => ({ ...cur, [message.playerId]: { facing: 1, walking: false } }));
           }
@@ -1407,6 +1449,14 @@ export function Game({
             if (rebroadcastPos) {
               mesh.current?.broadcast({ t: "move", ...meRef.current });
             }
+          } else {
+            const now = Date.now();
+            setOthers((cur) => {
+              const player = cur[message.playerId];
+              if (!player?.seatApproach) return cur;
+              const { x, y } = reducedMotionRef.current ? player : seatApproachAt(player.seatApproach, now);
+              return { ...cur, [player.id]: { ...player, x, y, seatApproach: undefined } };
+            });
           }
           break;
         }
@@ -1630,7 +1680,7 @@ export function Game({
           break;
       }
     },
-    [flash, handleMeshMessage, markWatered, play, playRemote, setCarriedStructure, t],
+    [approachChair, clearSeatApproach, flash, handleMeshMessage, markWatered, play, playRemote, setCarriedStructure, t],
   );
 
   // --- Legacy public garden connection -----------------------------------------------------------------------
@@ -1794,6 +1844,7 @@ export function Game({
       setRoomSeats({});
       localSeatRef.current = EMPTY_LOCAL_SEAT;
       setLocalSeat(EMPTY_LOCAL_SEAT);
+      clearSeatApproach();
       privateSeatRef.current = null;
       setPrivateSeatChairId(null);
       pendingStructure.current = null;
@@ -1809,7 +1860,7 @@ export function Game({
       setPlaying(false);
       void hidePlayback();
     },
-    [audio, closeBuildMenu, setCarriedStructure],
+    [audio, clearSeatApproach, closeBuildMenu, setCarriedStructure],
   );
 
   const connect = useCallback(async () => {
@@ -1823,6 +1874,7 @@ export function Game({
     setRoomSeats({});
     localSeatRef.current = EMPTY_LOCAL_SEAT;
     setLocalSeat(EMPTY_LOCAL_SEAT);
+    clearSeatApproach();
     setRoomSeatsSupported(false);
     setRoomDecorations(undefined);
     setRoomStructureDiscard(false);
@@ -1938,7 +1990,7 @@ export function Game({
       setLink(settingsRef.current.consent ? "lost" : "consent");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, isRoom, receive, receiveRoom]);
+  }, [clearSeatApproach, client, isRoom, receive, receiveRoom]);
 
   useEffect(() => {
     if (online && (isRoom || settings.consent)) void connect();
@@ -2363,6 +2415,7 @@ export function Game({
         facing: seatedChair ? 1 : motion[player.id]?.facing,
         walking: seatedChair ? false : motion[player.id]?.walking,
         seated: !!seatedChair,
+        seatApproach: seatedChair ? player.seatApproach : undefined,
         muted: player.muted,
         grayscale: blocked,
         grayscaleProp: blocked || (!!held && mutedSpeakerIds.has(held.id)),
@@ -2376,8 +2429,8 @@ export function Game({
     const myChair = mySeatedChairId ? chairById.get(mySeatedChairId) : undefined;
     list.push({
       id: "me",
-      x: myChair ? myChair.x : me.x,
-      y: myChair ? myChair.y : me.y,
+      x: myChair && !seatApproach ? myChair.x : me.x,
+      y: myChair && !seatApproach ? myChair.y : me.y,
       name: isLocalTest ? testName : myName,
       label: isLocalTest ? testPlace : place || "…",
       bubble: bubbles.me?.text,
@@ -2387,6 +2440,7 @@ export function Game({
       facing: myChair ? 1 : facing,
       walking: myChair ? false : walking,
       seated: !!myChair,
+      seatApproach: myChair ? seatApproach : undefined,
       muted: !playing,
       stamina: staminaUi,
       bonk: bonks.me,
@@ -2397,7 +2451,7 @@ export function Game({
       action,
     });
     return list;
-  }, [others, remoteActions, placed, motion, bubbles, bonks, spawns, me, myName, place, facing, walking, playing, staminaUi, settings.character, settings.customCharacter, carried, action, isLocalTest, testName, testPlace, roomBlocks, mutedSpeakerIds, emotes, seatByPeer, chairById, mySeatedChairId, structureLook, carriedStructure]);
+  }, [others, remoteActions, placed, motion, bubbles, bonks, spawns, me, myName, place, facing, walking, playing, staminaUi, settings.character, settings.customCharacter, carried, action, isLocalTest, testName, testPlace, roomBlocks, mutedSpeakerIds, emotes, seatByPeer, chairById, mySeatedChairId, seatApproach, structureLook, carriedStructure]);
 
   const liftable = useMemo(() => {
     if (carryId || carriedStructure || action || mySeatedChairId || myPendingChairId) return null;

@@ -617,9 +617,16 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 
 - Input — An empty-handed player in a private garden or a room.
 - Steps — Toggle the nonmodal Build structure dropdown with B or click, navigate with Up/Down/Enter/Escape, place a chair, planter, and garden lantern, sit on the chair (F or button), move to stand up, verify occupied removal rejection and room seat races/cancel-before-ack/late-join, apply a speaker preset, and reset the garden.
-- Result — The dropdown anchors below the top-left button without blocking the scene, closes on emote picker/chat/ground gesture/other panels, and returns focus to the Build button. Sitting snaps the character onto the chair art, blocks tackles/lifting, stands on movement, and cancels pending sits cleanly before rebroadcasting position on authoritative release. Planter and lantern persist offline, sync separately from chairs in rooms, survive speaker presets, and clear on garden reset.
+- Result — The dropdown anchors below the top-left button without blocking the scene, closes on emote picker/chat/ground gesture/other panels, and returns focus to the Build button. Sitting eases the character onto the chair, blocks tackles/lifting, stands on movement, and cancels pending sits cleanly before rebroadcasting position on authoritative release. Planter and lantern persist offline, sync separately from chairs in rooms, survive speaker presets, and clear on garden reset.
 - Test: `tests/domain.test.ts` covers decoration normalization, old payload compatibility, speaker-only presets, garden reset, structure helpers (`setLanternLit`, `isLanternLit`, `moveStructure`, `readCarriedStructure`, `sameStructure`), and the room seat state machine (`requestRoomSit`, `cancelOrStandRoomSeat`, `applyLocalSeatAck`, `applyLocalSeatDenied`, `applyLocalStandAck`). `tests/client.test.ts` covers `roomHello` capability detection (`chairs`, `decorations`, `seats`, `structureActions`), member `carryingStructure`, `decorations` with `lit`, `seat`, `stand`, `sitDenied`, `structureHeld`, `structureReleased`, `structureDenied` and `watered` decoding. Platform `services/api/scripts/test-hush-garden-rooms.ts` covers simultaneous guests, late join, occupied removal rejection, carrying/sitting mutual exclusion, block invariants, leave/kick/reconnect release, and decoration permissions/limits.
 - [Design](../../../design/app/10-garden.md#building-structures).
+
+### Approach And Sit
+
+- Input — A chair within reach and the character standing a short distance away.
+- Steps — Sit with F or the action bubble. Observe the approach and seated pose from both screens in a room. Try again and move before reaching the seat.
+- Result — The character walks toward the chair and settles into the seated pose. The local camera follows smoothly. Moving resumes from the current position and frees the chair. With reduced motion, the seated pose appears immediately.
+- Test — `tests/domain.test.ts` checks the start, intermediate and final animation positions.
 
 ### Nearby Structure Actions
 

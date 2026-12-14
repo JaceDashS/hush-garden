@@ -274,7 +274,7 @@ Making a chair, planter or lantern plays the character's speaker-making animatio
 
 Lifting a placed chair or decoration plays the same pose and timing as lifting a speaker, with the selected object rising from the ground. Rooms advertise in-hand building and discarding support separately.
 
-Room seating waits for the server and displays a pending state followed by an occupied or unavailable message when it fails. An accepted seat puts the character in the seated pose, including custom sprites. Seated players cannot tackle or lift. On web, F performs the nearby primary action.
+Room seating waits for the server and displays a pending state followed by an occupied or unavailable message when it fails. On acceptance, the character takes a short step toward the chair and settles onto the seat. Nearby participants see the same transition for built-in and custom characters. Movement interrupts the approach and releases the chair. With reduced motion, the character takes the seated pose immediately. Seated players cannot tackle or lift. On web, F performs the nearby primary action.
 
 - Input — A player opens Build structure with B, chooses Chair, and presses F beside it.
 - Steps — Walk away to stand up, then place a Planter and apply a speaker preset.

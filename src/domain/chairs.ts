@@ -1,4 +1,4 @@
-import { clampToGarden, type Point } from "./world";
+import { clampToGarden, toScreen, type Point } from "./world";
 
 export const MAX_CHAIRS = 24;
 export const MAX_DECORATIONS = 24;
@@ -64,6 +64,41 @@ export function moveStructure<T extends Point & { id: string }>(items: readonly 
 export interface SeatAssignment {
   chairId: string;
   peerId: string;
+}
+
+const SEAT_SETTLE_MS = 150;
+
+export interface SeatApproach {
+  from: Point;
+  to: Point;
+  startedAt: number;
+  walkMs: number;
+  facing: 1 | -1;
+}
+
+export function startSeatApproach(from: Point, to: Point, startedAt: number): SeatApproach {
+  const start = toScreen(from);
+  const end = toScreen(to);
+  const travel = Math.hypot(end.x - start.x, end.y - start.y);
+  return {
+    from, to, startedAt,
+    walkMs: travel < 2 ? 0 : Math.max(180, Math.min(450, Math.round(travel * 5))),
+    facing: end.x < start.x - 2 ? -1 : 1,
+  };
+}
+
+export function seatApproachAt(approach: SeatApproach, now: number) {
+  const elapsed = Math.max(0, now - approach.startedAt);
+  const travel = approach.walkMs ? Math.min(1, elapsed / approach.walkMs) : 1;
+  const settle = Math.max(0, Math.min(1, (elapsed - approach.walkMs) / SEAT_SETTLE_MS));
+  const eased = travel * travel * (3 - 2 * travel);
+  return {
+    x: approach.from.x + (approach.to.x - approach.from.x) * eased,
+    y: approach.from.y + (approach.to.y - approach.from.y) * eased,
+    lift: settle * settle * (3 - 2 * settle),
+    walking: travel < 1,
+    done: settle === 1,
+  };
 }
 
 export interface LocalSeatState {
