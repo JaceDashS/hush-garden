@@ -50,6 +50,7 @@ import { dismissToast, showMessage, showToast } from "../toasts";
 import { loadNotices, showNotices } from "../api/notices";
 import { GardenStatus } from "../components/GardenStatus";
 import { BuildMenu } from "../components/BuildMenu";
+import { TrashIcon } from "../components/TrashIcon";
 import { EditorPanel } from "../components/EditorPanel";
 import { BubbleMenu, type BubbleItem } from "../components/BubbleMenu";
 import { SOUND_KEY_CODE, SoundButton } from "../components/SoundButton";
@@ -119,6 +120,7 @@ function structureLiftTarget(held: CarriedStructure, chairs: readonly Chair[], d
 }
 const NO_CHAIRS: readonly Chair[] = [];
 const NO_DECORATIONS: readonly Decoration[] = [];
+const INITIAL_BUILD_BUTTON_WIDTH = 76;
 type Link = "consent" | "entering" | "online" | "lost" | "replaced" | "adminClosed";
 
 const SAVE_DELAY_MS = 350;
@@ -328,6 +330,7 @@ export function Game({
   const tackle = useRef<{ direction: Point; startedAt: number; until: number; hit: boolean } | null>(null);
   const changeSpeakersRef = useRef<(next: Speaker[], changedId?: string) => void>(() => undefined);
   const [buildOpen, setBuildOpen] = useState(false);
+  const [buildButtonWidth, setBuildButtonWidth] = useState(INITIAL_BUILD_BUTTON_WIDTH);
   const buildOpenRef = useRef(false);
   const buildAvailable = useRef(false);
   const buildMenu = useRef<React.ComponentRef<typeof View>>(null);
@@ -2231,19 +2234,23 @@ export function Game({
 
   const discardHeldStructure = () => {
     const held = carriedStructureRef.current;
-    if (!held || acting.current) return;
-    if (isRoom) {
-      if (roomStructureDiscard) {
-        setEditing(false);
-        roomSocket.current?.discardStructure(held.kind, held.id);
+    if (!held || acting.current || (isRoom && !roomStructureDiscard)) return;
+    const socket = roomSocket.current;
+    const target = structureLiftTarget(held, chairs, decorations);
+    if (!target) return;
+    setEditing(false);
+    play("discard", target.look, () => {
+      if (!sameStructure(carriedStructureRef.current, held)) return;
+      if (isRoom) {
+        if (roomSocket.current === socket) socket?.discardStructure(held.kind, held.id);
+        return;
       }
-      return;
-    }
-    setCarriedStructure(null);
-    const current = gardenRef.current;
-    onGarden(held.kind === "chair"
-      ? { ...current, chairs: current.chairs?.filter((chair) => chair.id !== held.id) }
-      : { ...current, decorations: current.decorations?.filter((item) => item.id !== held.id) });
+      setCarriedStructure(null);
+      const current = gardenRef.current;
+      onGarden(held.kind === "chair"
+        ? { ...current, chairs: current.chairs?.filter((chair) => chair.id !== held.id) }
+        : { ...current, decorations: current.decorations?.filter((item) => item.id !== held.id) });
+    });
   };
 
   /** 한 걸음 앞에 내려놓거나, 넘어질 때는 지정된 위치에 바로 떨어뜨린다. */
@@ -2633,12 +2640,6 @@ export function Game({
           items={[
             { key: "put", label: t("hold.putDown") + fKey, testID: "structure-put-down", variant: "mint", onPress: () => putDownStructure() },
             ...(!editing && canEditHeldStructure ? [{ key: "edit", label: t("hold.edit"), testID: "structure-edit", onPress: () => setEditing(true) }] : []),
-            ...(!isRoom || roomStructureDiscard ? [{
-              key: "discard",
-              label: t(carriedStructure.kind === "chair" ? "build.removeChair" : "build.removeDecoration"),
-              testID: carriedStructure.kind === "chair" ? "remove-chair" : "remove-decoration",
-              onPress: discardHeldStructure,
-            }] : []),
           ]}
         />
       ),
@@ -2761,6 +2762,8 @@ export function Game({
     }
   }, [canOpenBuild, closeBuildMenu, buildOpen]);
   const buildLabel = t("top.create") + (Platform.OS === "web" ? " (B)" : "");
+  const discardLabel = t(carried ? "top.discard" : "top.discardStructure");
+  const discardDisabled = !!action || (!carried && isRoom && !roomStructureDiscard);
   const setBuildTrigger = useCallback((node: React.ComponentRef<typeof View> | null) => {
     buildTrigger.current = node;
     if (node && Platform.OS === "web") {
@@ -2769,6 +2772,10 @@ export function Game({
       element.setAttribute("aria-keyshortcuts", "B");
     }
   }, [buildLabel]);
+  const setDiscardTrigger = useCallback((node: React.ComponentRef<typeof View> | null) => {
+    buildTrigger.current = node;
+    if (node && Platform.OS === "web") (node as unknown as HTMLElement).title = discardLabel;
+  }, [discardLabel]);
 
   const canOpenEmotes = showComposer && !panel && !askNature && !selectedMember;
   emotesAvailable.current = canOpenEmotes;
@@ -2887,9 +2894,21 @@ export function Game({
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, top: insets.top + 8, paddingHorizontal: 10, gap: 6, zIndex: 30 }}>
           <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
             <View pointerEvents="box-none" style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 6 }}>
-              {(canCreate || carried) && link === "online" && (
-                carried
-                  ? <Btn small variant="danger" title={t("top.discard")} disabled={!!action} onPress={discard} testID="speaker-discard" />
+              {(canCreate || carried || carriedStructure) && link === "online" && (
+                carried || carriedStructure
+                  ? (
+                    <Btn
+                      small
+                      variant="danger"
+                      buttonRef={setDiscardTrigger}
+                      title={discardLabel}
+                      disabled={discardDisabled}
+                      style={{ width: buildButtonWidth }}
+                      onPress={carried ? discard : discardHeldStructure}
+                      testID={carried ? "speaker-discard" : "structure-discard"}
+                      renderIcon={(open, color) => <TrashIcon open={open} color={color} instant={reducedMotion || discardDisabled} />}
+                    />
+                  )
                   : (
                     <View pointerEvents="box-none" style={{ position: "relative", zIndex: 40 }}>
                       <Btn
@@ -2900,6 +2919,14 @@ export function Game({
                         expanded={buildOpen && canOpenBuild}
                         disabled={!!action || !!carryId || !!carriedStructure}
                         onPress={() => { chatInput.current?.blur(); toggleBuildMenu(); }}
+                        onLayout={({ nativeEvent }) => {
+                          // React Native Web rounds layout.width to an integer.
+                          const webTarget = Platform.OS === "web"
+                            ? (nativeEvent as typeof nativeEvent & { target?: HTMLElement }).target
+                            : undefined;
+                          const measured = webTarget?.getBoundingClientRect().width ?? nativeEvent.layout.width;
+                          if (measured > 0) setBuildButtonWidth(measured);
+                        }}
                         testID="structure-create"
                       />
                       <BuildMenu

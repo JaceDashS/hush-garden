@@ -325,6 +325,7 @@ stateDiagram-v2
 - `lift` and `putDown` carry a `GroundSpot`: where the speaker stands, worked out by `groundSpotFor()` in the scene, so the first frame of a lift and the last of a put down sit on the drawn speaker. The held speaker is drawn at scale 1 (`CARRY`). The frames ease in and out and start and end in the neutral pose. The name label rises with the speaker.
 - Put down plays the `putDown` action, which is `lift` played backwards (`actionAt()` reads `lift` at `duration - t`), and when it ends stores the character position plus one step toward the facing side, clamped to the garden.
 - When the held speaker disappears from the stored list (another editor removed it), the hands become free.
+- [Handling Speakers spec](../../specs/app/10-garden.md#handling-speakers) and [Top Bar And Settings](#top-bar-and-settings).
 - Scenario: The character stands next to a speaker → lift → walk 4 tiles right → edit, raise the noise volume, close → put down → the speaker stands one step in front of the character with the new volume, and only now has its stored position changed.
 
 ## Speaker Actions
@@ -384,7 +385,23 @@ stateDiagram-v2
 ## Top Bar And Settings
 
 - Code: `src/screens/Game.tsx` (top bar, M key), `src/components/SoundButton.tsx` → `SoundButton`, `SOUND_KEY_CODE`; `src/components/Panels.tsx` → `SettingsCard`; `src/ui.tsx` → `IconBtn`, `GearIcon`, `SpeakerIcon`, `Slider` (`bare`).
-- The top bar is one row: the make or discard button on the left for players who may edit, a flexible status pill in the centre on screens at least 820 px wide; it shrinks into remaining space without overlapping either side (garden, visitors when online, speakers heard), the sound button and the gear button on the right. Messages and notices are toasts from the top of the screen ([Toasts And Platform Notices](#toasts-and-platform-notices)).
+- The top bar starts with Build or the discard button. A flexible status pill in the centre on screens at least 820 px wide shrinks into remaining space without overlapping either side. The sound and gear buttons sit on the right. Messages and notices are toasts from the top of the screen ([Toasts And Platform Notices](#toasts-and-platform-notices)).
+- Input — The held item, action state, Build button layout, pointer or press state, and reduced-motion preference.
+- Output — `Game` records the natural Build width from `onLayout` and uses it for the danger-style discard button. On web it measures the border box directly to preserve fractional pixels. The Build label stays "Build"; the B shortcut appears only in its tooltip. Before the first layout it uses 76 px. The focused button supports keyboard activation and has the localized label in its accessibility name and web tooltip.
+- `Btn` in `src/ui.tsx` passes the active press or hover state and text color to `src/components/TrashIcon.tsx`. It uses the paths from Lucide's `trash-2` icon (exported as `trash`) with the lid and handle grouped. Only that group rotates, pivoting at the left endpoint over 150 ms with cubic ease-out. Reduced motion applies the target angle immediately. A disabled button sets a closed angle immediately.
+
+```mermaid
+flowchart LR
+    A[Build button layout] --> B[Record its width]
+    B --> C[Reuse width for discard while holding]
+    C --> D[Hover or press opens lid]
+    D --> E[Pointer leave or release closes lid]
+```
+
+- Input — A player in the private garden holds a lantern.
+- Steps — Hover the top-left trash button, then move the pointer away.
+- Result — Only the lid rotates, and the button keeps the measured Build width throughout.
+- [Discard button width and motion tests](../../testing/test-cases/app/10-garden.md#discard-button-width).
 - The sound button calls the same `togglePlay()` as the lock screen controls: it starts or pauses the audio context, so on and off always match the media notification. The M key is matched by `event.code` (`KeyM`), so it works with a Korean or other keyboard layout; it is ignored while typing, with Ctrl, Alt or Meta, and on key repeat. The key handler is set up once and reaches the current toggle through a ref.
 - The button keeps a 44 px layout footprint. Wide screens use mouse hover to extend its absolute container left; leaving closes after 250 ms, held while dragging through `DragLockContext`. Compact screens use an explicit expanded state: first press opens, subsequent presses toggle audio, and an outside pointer press closes. Web listens for outside pointer presses only while expanded; native uses a transparent dismiss layer. Escape also closes the web dropdown. No shortcut hint is rendered.
 - On compact screens (below 820 px), Game passes `compact` and omits GardenStatus. Input: viewport width, volume, button presses and outside presses. Output: one bordered white capsule grows from 44 to 214 px tall over 240 ms with cubic ease out and clipped overflow. The fixed-size slider fades and moves down 12 px as the capsule uncovers it; the icon remains at the top. Closing reverses the animation, and reopening interrupts it from its current value.
@@ -392,14 +409,13 @@ stateDiagram-v2
 - Spec: [Top Bar And Settings](../../specs/app/10-garden.md#top-bar-and-settings). Architecture: [Overview](../../architecture/10-overview.md).
 - The settings card holds master volume, language, character name, chat cue, tackle start distance, account (public garden), presets (private garden) and leaving the garden.
 - The Controls slider shows `Settings.tackleStart` as a whole percentage. Slider changes and `normalizeSettings()` both use `normalizeTackleStart()` to clamp to 0–200% and snap to 5% steps. Slider accessibility actions move one 5% step at a time. Missing or invalid values use 120%. Saved values such as 65% retain their setting under the existing storage key.
-- Scenario: A guest in the public garden at a width of at least 820 px → no speaker button on the left; the centre shows the garden, the visitor count and the speakers heard; the sound button and the gear are on the right; the gear opens settings with a login button.
 
 ## Languages
 
 - Input: a text key, the chosen language and values for the `{name}` parts.
 - Output: the text to show.
 - Code: `src/domain/text.ts` → `TEXTS`, `translate()`, `LANGUAGES`, `LANGUAGE_NAMES`, `normalizeLanguage()`, `languageForLocale()`; `src/i18n.tsx` → `LanguageProvider`, `useT()`, `useLanguage()`; `src/settings.ts` → `Settings.language`, `deviceLanguage()`.
-- Every text has a key and an entry in Korean, English and Japanese. Screens call `useT()` and ask by key. Errors and notices are kept as keys and translated when drawn, so they follow a language change.
+- Every text has a key and an entry in Korean, English, Japanese and Chinese. Screens call `useT()` and ask by key. Errors and notices are kept as keys and translated when drawn, so they follow a language change.
 - A stored language is kept; without one the device language is used when the app has it, otherwise English.
 - Scenario: A device set to Japanese opens the app for the first time → Japanese; the player picks English in settings → every screen switches at once and stays English on the next start.
 
@@ -529,7 +545,7 @@ flowchart LR
 - Lift animation — `Game` feeds the chair or decoration into the speaker lift timeline locally and on `structureHeld`. `Scene` uses the same pose, frame timing and prop travel while rendering the chosen art from its ground position to the carry position. The held controls appear when the action ends.
 - Movement — The action timer releases the movement lock when the animation ends. The game reactivates its mounted guard whenever effects restart so an open garden can finish its actions after Fast Refresh.
 - Put-down animation — The local action and positioned `structureReleased` events use the reversed lift timeline. `Scene` projects the destination relative to the character each frame and enlarges the carried art to ground size. `heldStructureKeys` hides the ground copy and its actions until the animation finishes. Reduced motion shows the placed object immediately.
-- Discard — The held controls send `discardStructure` in rooms advertising `structureDiscard`. The server checks the carry and broadcasts the removed object and released hands. The offline action removes the item from the saved garden and clears the carry.
+- Discard — The [top-left trash button](#top-bar-and-settings) plays the character's discard action with the held structure's art. When the action ends, the offline game removes the item from the saved garden and clears the carry. In rooms advertising `structureDiscard`, it sends `discardStructure`. The server checks the carry and broadcasts removal and release. If the carry or room connection changes during the action, the old discard request is dropped.
 - Editing — `StructureEditor` uses the speaker editor's panel. It commits the name on submit, blur or close and sends switch changes immediately. In private and Test Gardens, `changeStructureKind()` updates the appropriate collections and carry together, preserving the id, position and name. The picture for a different kind is disabled when its collection is full. The new kind uses its default attributes.
 - Room editing — In rooms advertising `structureEdit`, the editor sends `editStructure` and the server broadcasts the updated layout. Chair orientation also requires `chairFlip`. The kind chooser is hidden in rooms because discard releases and deletes the original before a separate placement can be checked for permissions or capacity. Placement can fail independently and assigns ownership to the builder.
 - Watering and lanterns — `waterPlanter()` marks the planter in `wateredAt` for `WATERED_MS`, and `Scene` draws `PlanterArt` wet with `WaterDrops` (static under reduced motion). `toggleLantern()` uses `setLanternLit()`; `isLanternLit()` reads a missing `lit` as on, and `LanternArt` draws its glow and light pool only when lit.

@@ -110,8 +110,8 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - While a speaker is lifted or put down, its sound and its waves move along the ground with it, by how far it has moved sideways toward or away from the character; raising it overhead does not move them.
 - Lifting starts on the speaker exactly where it stands and putting down ends exactly where it will stand, so neither moment jumps. The speaker keeps its full size while held and while moving. Put down plays the lift animation backwards and places the speaker one step in front of the character.
 - Edit opens the sound controls in the same panel used for structures. It slides in from the right on wide screens or up from the bottom on narrow screens, and slides back out when closed. The garden resizes with the panel. With reduced motion the change is immediate. A speaker can be edited only while it is held; putting it down or discarding it closes the controls.
-- Make: the top left button "make a speaker" plays the character's making animation; when it ends, a new speaker with the default sound is in the character's hands.
-- Discard: while holding, the top left button becomes "discard speaker". It plays the character's discarding animation; when it ends, the speaker is gone.
+- Make — Choose Speaker from Build to play the character's making animation. When it ends, a new speaker with the default sound is in the character's hands.
+- Discard — While holding a speaker, Build becomes a trash button with a localized Discard speaker label and tooltip. Activating it plays the character's discard animation and removes the speaker when the animation ends. See [Handling Speakers design](../../design/app/10-garden.md#handling-speakers).
 - Each of the ten characters has its own making animation and its own discarding animation, twenty in all. For example the chick lays an egg that hatches into a speaker and pecks a speaker to crumbs; the penguin slides away on its belly and comes back pushing one, and slaps one away over the ice.
 - The character cannot walk or start another action while an animation plays.
 - In the public garden only players who may edit see these buttons. Other players see the result (a speaker appearing, moving or disappearing), not the holding or the animations.
@@ -133,7 +133,7 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 
 ## Top Bar And Settings
 
-- Top left: the speaker button (make, or discard while holding), for players who may edit.
+- Top left — Build opens the creation menu. When the player holds a speaker or structure, a centered trash icon replaces Build at the same width and height as the Build button. The icon lid opens on hover or while pressed on touch devices. Reduced motion switches the lid position immediately. The lid stays closed while the button is disabled. The button has a localized accessibility label and a web tooltip for the held item.
 - Top centre: the garden name, the number of visitors in the public garden, and the number of speakers heard.
 - Top right: a sound button, then a settings icon.
 - Below 820 px, the first click or tap on the sound button smoothly extends its own container downward to reveal a vertical master volume slider. A subsequent press toggles sound; pressing outside folds it back. On wider screens, mouse hover extends the container left to reveal the horizontal slider, and pressing toggles sound. The M key still toggles sound on web and desktop, without a shortcut hint. Its picture shows waves while sound is on and a cross while it is off.
@@ -276,7 +276,7 @@ When Lift is available, its green button appears on the left of the action row. 
 
 A player can carry one structure at a time. An occupied chair cannot be lifted or removed, and a chair being carried cannot be used as a seat. Standing, being knocked or leaving the room clears occupancy. Disconnecting returns a carried chair or decoration to its last placed position or its creation spot if it has never been put down. An older server continues to offer the interactions it supports. Private seating and watering are transient. Speaker presets affect speakers, and garden reset clears placed structures.
 
-Making a chair, planter or lantern plays the character's speaker-making animation with the selected object. The character ends holding it overhead. Put down places it at the chosen spot, and Remove discards it from the character's hands. Both actions appear after the animation.
+Making a chair, planter or lantern plays the character's speaker-making animation with the selected object. When it ends, the character holds the structure overhead. Put down remains in the action bubbles and places the structure at the chosen spot. The top-left trash button has a localized Discard structure label and tooltip, plays the character's discard animation, and removes the structure when the animation ends. In rooms, discarding requires room support and server permission.
 
 Edit opens the same right-side panel or bottom sheet used for speakers. In private and Test Gardens, the pictures at the top let the player change the kind while keeping the object's name and position. Choices whose collection is full are disabled, and a converted lantern starts lit or a converted chair faces its usual direction. Rooms offer the name and applicable switches under the existing edit permissions. Kind changes are available in private and Test Gardens.
 

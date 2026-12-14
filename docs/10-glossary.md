@@ -158,7 +158,7 @@
 - Code: `GardenAudio.spectrum()`
 
 ## Holding
-- Definition: Having a speaker, chair or decoration in the character's hands, overhead. One thing at a time is held. A speaker is lifted or made into the hands and leaves them by being put down or discarded; a chair or decoration is lifted and put down. Only a held speaker can be edited.
+- Definition: Having one speaker, chair or decoration in the character's hands, overhead. An item can be lifted or made into the hands, then put down or discarded. Editing a speaker or structure requires holding it.
 - Code: `carryId`, `lift()`, `putDown()`, `CARRY`; `carriedStructure`, `liftStructure()`, `putDownStructure()` for chairs and decorations
 - UI text: 들기, 내려놓기, 편집
 - Avoid: "edit mode", "select" (they no longer exist).

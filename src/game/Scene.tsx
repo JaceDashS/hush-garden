@@ -418,7 +418,7 @@ function ActorBody({ actor, moment, progress, sheet, bonkProgress, bonkStunProgr
   const look = action!.look;
   const creatingStructure = action!.name === "create" && typeof look !== "string";
   const placingStructure = action!.name === "putDown" && typeof look !== "string";
-  const carryProgress = placingStructure ? 1 - progress : creatingStructure ? 1 : progress;
+  const carryProgress = placingStructure ? 1 - progress : action!.name === "lift" ? progress : 1;
   return (
     <View testID={creatingStructure ? `creating-structure-${actor.id}` : placingStructure ? `placing-structure-${actor.id}` : undefined} style={[{ width: CHARACTER_SIZE.width, height: CHARACTER_SIZE.height }, hitTransform]}>
       {actor.custom ? (

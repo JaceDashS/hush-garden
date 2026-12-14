@@ -47,7 +47,7 @@ A second visitor can be any WebSocket client: `POST /hush-garden/enter` with `{"
 - A rule (movement, loudness, limits, presets, chat range): `src/domain/`, with a test in `tests/domain.test.ts`.
 - A sound limit: change `LIMITS` in `src/domain/sound.ts` and the same limit in the platform `services/api/src/services/hushGarden/rules.ts`; the server value is the one enforced.
 - Art: `src/game/sprites.tsx`.
-- Text: every screen text is a key in `src/domain/text.ts` with a Korean, an English and a Japanese entry; screens read it with `useT()` from `src/i18n.tsx`. A new text needs all three entries, which a test checks.
+- Screen text uses keys in `src/domain/text.ts` with Korean, English, Japanese and Chinese entries. Screens read them with `useT()` from `src/i18n.tsx`. Tests check that every language has every key.
 
 ## Example
 

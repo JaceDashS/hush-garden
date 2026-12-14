@@ -486,7 +486,7 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 
 ## Make A Speaker
 - Input: make a speaker pressed with free hands, for each of the ten characters; and with 24 speakers in the garden.
-- Result: the character plays its own making animation for 1 to 2 seconds without walking; at the end a default speaker is overhead with the arms up and the body back to normal; the top left button reads discard. With 24 speakers nothing is made and a notice says the garden holds 24.
+- Result: the character plays its own making animation for 1 to 2 seconds without walking. At the end a default speaker is overhead with the arms up and the body back to normal, and the top-left button shows a trash icon labeled Discard speaker. With 24 speakers nothing is made and a notice says the garden holds 24.
 - Test: "making a speaker ends with it held overhead, for every character", "an action glides between keyframes and shows its effects only briefly". Browser check 2026-11-12 in slow motion: fox, penguin, chick, panda, bunny, cat, bear, frog and pig.
 
 ## Discard A Speaker
@@ -726,6 +726,20 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ### Lift And Discard
 
 - Input — An empty-handed player near a chair, planter or lantern.
-- Steps — Inspect the nearby actions, lift the object, watch the animation, and select Remove after the object reaches the carry position.
-- Result — The object rises from the ground while the character plays the speaker lift pose. Remove is absent before and during the lift. Once held, Remove clears the player's hands and removes the object. In a room the layout updates for everyone, and the server rejects a discard request from a player who does not hold the object.
+- Steps — Lift the object. When the lift finishes, check the held action bubbles and activate the top-left trash button labeled Discard structure.
+- Result — The held bubbles offer Put down and Edit where permitted. The trash button plays the character's discard animation, clears the player's hands, removes the object and returns to Build. In a room that supports structure discard, the layout updates for everyone. The trash button is disabled in rooms without that capability.
 - Test — `services/api/scripts/test-hush-garden-rooms.ts` covers room discard ownership and carry release.
+
+### Discard Button Width
+
+- Input — An empty-handed player in a private garden, with Build visible.
+- Steps — Measure the laid-out Build button (its label is Build; the B shortcut is only in the tooltip). Carry a speaker and measure the trash button, then repeat with a structure.
+- Result — Both trash buttons match Build's measured width and height. The icon is centered.
+- [Top Bar And Settings design](../../../design/app/10-garden.md#top-bar-and-settings).
+
+### Discard Lid Motion
+
+- Input — A held speaker or structure, with reduced motion off.
+- Steps — Move a mouse pointer over the trash button and then away. Repeat while pressing and releasing on a touch device. Repeat with reduced motion enabled and while the button is disabled.
+- Result — Only the lid and handle tilt around the left hinge. They open and close over about 150 ms with ease-out. Reduced motion switches the angle immediately. The lid remains closed and stationary while disabled.
+- [Top Bar And Settings design](../../../design/app/10-garden.md#top-bar-and-settings).

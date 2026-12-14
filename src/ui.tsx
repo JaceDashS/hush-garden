@@ -1,6 +1,6 @@
 /** Shared pastel UI parts. */
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
-import { PanResponder, Platform, Pressable, Text, TextInput, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { PanResponder, Platform, Pressable, Text, TextInput, View, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import Svg, { Circle, Line, Path, Rect } from "react-native-svg";
 
 export const colors = {
@@ -37,9 +37,22 @@ export function T({ children, size = 14, weight = "500", tone = "ink", style, li
   return <Text selectable={false} numberOfLines={lines} style={[{ fontSize: size, fontWeight: weight, color: colors[tone], lineHeight: Math.round(size * 1.4) }, style]}>{children}</Text>;
 }
 
-export function Btn({ title, onPress, variant = "plain", disabled, small, testID, style, buttonRef, expanded }: { title: string; onPress: () => void; variant?: "primary" | "plain" | "mint" | "danger"; disabled?: boolean; small?: boolean; testID?: string; style?: StyleProp<ViewStyle>; buttonRef?: React.Ref<React.ComponentRef<typeof Pressable>>; expanded?: boolean }) {
+export function Btn({ title, onPress, variant = "plain", disabled, small, testID, style, buttonRef, expanded, onLayout, renderIcon }: {
+  title: string;
+  onPress: () => void;
+  variant?: "primary" | "plain" | "mint" | "danger";
+  disabled?: boolean;
+  small?: boolean;
+  testID?: string;
+  style?: StyleProp<ViewStyle>;
+  buttonRef?: React.Ref<React.ComponentRef<typeof Pressable>>;
+  expanded?: boolean;
+  onLayout?: PressableProps["onLayout"];
+  renderIcon?: (active: boolean, color: string) => React.ReactNode;
+}) {
   const fill = { primary: colors.accent, plain: colors.white, mint: colors.mint, danger: colors.white }[variant];
   const edge = { primary: colors.accentDeep, plain: colors.panelEdge, mint: colors.mintDeep, danger: colors.danger }[variant];
+  const tone = variant === "danger" ? "danger" : "ink";
   return (
     <Pressable
       ref={buttonRef}
@@ -50,9 +63,12 @@ export function Btn({ title, onPress, variant = "plain", disabled, small, testID
       testID={testID}
       disabled={disabled}
       onPress={onPress}
+      onLayout={onLayout}
       style={({ pressed }) => [{ minHeight: small ? 34 : 44, paddingHorizontal: small ? 12 : 18, borderRadius: 999, backgroundColor: fill, borderWidth: 2, borderColor: edge, borderBottomWidth: pressed ? 2 : 4, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.5 : 1 }, style]}
     >
-      <T size={small ? 13 : 15} weight="700" tone={variant === "danger" ? "danger" : "ink"}>{title}</T>
+      {renderIcon
+        ? ({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => renderIcon(!disabled && (pressed || hovered === true), colors[tone])
+        : <T size={small ? 13 : 15} weight="700" tone={tone}>{title}</T>}
     </Pressable>
   );
 }
