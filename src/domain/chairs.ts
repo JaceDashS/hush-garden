@@ -5,6 +5,7 @@ export const MAX_DECORATIONS = 24;
 export const STRUCTURE_NAME_MAX_LENGTH = 24;
 export const DECORATION_KINDS = ["planter", "lantern"] as const;
 export type DecorationKind = (typeof DECORATION_KINDS)[number];
+export type BuildableStructure = "chair" | DecorationKind;
 
 export interface Chair extends Point {
   id: string;

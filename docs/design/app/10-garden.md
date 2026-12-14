@@ -513,9 +513,9 @@ flowchart LR
 ## Building Structures
 
 - Input — Build choices and nearby actions for speakers, chairs, planters and lanterns.
-- Output — `BuildMenu` renders a vertical series of individually animated bubbles with SVG previews. The shared `BubbleMenu` also renders contextual and emote choices. It uses the stagger timings from `src/domain/bubbles.ts`, observes reduced motion, and disables its choices as soon as it closes.
+- Output — `BuildMenu` renders an animated category page for Structures and Speaker and a second page with the available structures. The shared `BubbleMenu` also renders contextual and emote choices. It observes reduced motion and disables its choices as soon as it closes.
 - Code — `src/components/BuildMenu.tsx`, `src/components/BubbleMenu.tsx`, `src/screens/Game.tsx`, `src/domain/chairs.ts`, `src/domain/garden.ts`, `src/api/roomSocket.ts` and `src/game/Scene.tsx`. `ChairArt.tsx` and `DecorationArt.tsx` supply the carried object and garden art.
-- Creation — The scene uses the existing character-specific `create` timing and effects with the selected structure art. Offline the action ends in a carry. In rooms advertising `structureBuild`, a single `structureHeld` event includes the new object and carries it for the builder and observers. Late joiners receive the carried state in the room snapshot.
+- Creation — For structures, `StructureEditor` drafts the initial properties. Confirming puts those properties directly into the new object and starts the existing character-specific `create` animation. Offline the action ends in a carry. In rooms advertising `structureBuild`, a single `structureHeld` event includes the configured object and carries it for the builder and observers. Late joiners receive the carried state in the room snapshot.
 - Capability detection: in room mode, Chair is shown when `roomHello` includes `chairs`, decorations (`planter`, `lantern`) are shown when `roomHello` includes `decorations`, and room seating is enabled when `roomHello` includes `seats`. Decorations stay separate from `chairs` on the wire so older clients never render them as chairs.
 - Seating state machine: in rooms, clicking Sit sends `sit` and displays a pending state until `seat` acknowledges it (or `sitDenied` reports `occupied`/`unavailable`). Moving or pressing Stand clears the local seat immediately, sends an ordered WS `stand`, ignores any late `seat` acceptance for a cancelled request until `stand` returns, and rebroadcasts the player's latest coordinates after authoritative `stand`. Seated players ignore stale P2P `move`/`helloPos` frames. Private garden seating is transient.
 - Seating animation: `seatApproachAt` eases the character from the current position to the chair, then raises the character into the seated pose. The camera follows the approach locally and observers animate from the last rendered peer position. Movement interrupts the approach at the current position. Reduced motion and late-join snapshots show the final pose immediately.
@@ -533,10 +533,13 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    A["Build structure (B)"] --> B[Speaker]
-    A --> C[Chair]
-    A --> D["Planter / Garden lantern"]
-    C --> E["Sit (F) -> Pending -> Ack"]
+    A["Build (B)"] --> B[Speaker]
+    A --> C[Structures]
+    C --> D["Chair / Planter / Garden lantern"]
+    D --> H["Configure and confirm"]
+    H --> I["Create and carry"]
+    I --> J[Put down]
+    J -- Chair --> E["Sit (F)"]
     E --> F[Seated on chair]
     F --> G["Move / Stand (F) / Knock -> Stand + Rebroadcast"]
 ```

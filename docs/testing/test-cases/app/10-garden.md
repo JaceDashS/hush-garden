@@ -622,7 +622,7 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ## Building Structures
 
 - Input — An empty-handed player in a private garden or a room.
-- Steps — Toggle the nonmodal Build structure dropdown with B or click, navigate with Up/Down/Enter/Escape, place a chair, planter, and garden lantern, sit on the chair (F or button), move to stand up, verify occupied removal rejection and room seat races/cancel-before-ack/late-join, apply a speaker preset, and reset the garden.
+- Steps — Open Build with B or click, navigate with Up/Down/Enter/Escape, choose Structures and configure a chair, planter, and garden lantern. Place them, sit on the chair (F or button), move to stand up, verify occupied removal rejection and room seat races/cancel-before-ack/late-join, apply a speaker preset, and reset the garden.
 - Result — The dropdown anchors below the top-left button without blocking the scene, closes on emote picker/chat/ground gesture/other panels, and returns focus to the Build button. Sitting eases the character onto the chair, blocks tackles/lifting, stands on movement, and cancels pending sits cleanly before rebroadcasting position on authoritative release. Planter and lantern persist offline, sync separately from chairs in rooms, survive speaker presets, and clear on garden reset.
 - Test: `tests/domain.test.ts` covers decoration normalization, old payload compatibility, speaker-only presets, garden reset, structure helpers (`setLanternLit`, `isLanternLit`, `moveStructure`, `readCarriedStructure`, `sameStructure`), and the room seat state machine (`requestRoomSit`, `cancelOrStandRoomSeat`, `applyLocalSeatAck`, `applyLocalSeatDenied`, `applyLocalStandAck`). `tests/client.test.ts` covers `roomHello` capability detection (`chairs`, `decorations`, `seats`, `structureActions`), member `carryingStructure`, `decorations` with `lit`, `seat`, `stand`, `sitDenied`, `structureHeld`, `structureReleased`, `structureDenied` and `watered` decoding. Platform `services/api/scripts/test-hush-garden-rooms.ts` covers simultaneous guests, late join, occupied removal rejection, carrying/sitting mutual exclusion, block invariants, leave/kick/reconnect release, and decoration permissions/limits.
 - [Design](../../../design/app/10-garden.md#building-structures).
@@ -657,8 +657,8 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ### Make And Carry
 
 - Input — A player with empty hands in a private garden or a room with building enabled.
-- Steps — Choose a chair, planter or lantern. Wait for the animation. Put one object down and remove another while holding it. Observe the room from another participant's screen.
-- Result — The character plays the speaker-making animation and ends holding the selected object overhead. Put down and Remove become available when the animation completes. The other participant sees the same creation and carry, and the object appears on the ground when placed.
+- Steps — Open Build. Choose Speaker to confirm it still starts directly. Reopen Build and select Structures, then choose a structure and cancel. Choose again, set a name or change the orientation or light, and confirm. Wait for the animation, then put the object down. Observe from another participant's screen.
+- Result — Cancelling returns to structure selection without adding an object. On confirmation the character plays the creation animation and ends holding the configured object overhead. The other participant sees the same creation and carry. The configuration stays applied after placement.
 
 ### Move While Carrying A Structure
 

@@ -264,7 +264,9 @@ The icon appears briefly above the character and beside any active chat bubble. 
 
 ## Building Structures
 
-Build structure opens a nonmodal vertical list of individual choice bubbles below the top-left button. The bubbles show art previews and labels for Speaker, Chair, Planter and Garden lantern. They animate in sequence and accept input only while open. Reduced motion shows them immediately. On web, B toggles the menu outside text fields, Up/Down/Enter/Escape navigate and select, focus returns to the Build button on select or Escape, and keyboard movement pauses while choosing. Ground gestures, chat focus, other panels and the emote picker dismiss the menu.
+Build opens an anchored dropdown with Structures and Speaker. Speaker starts the speaker creation animation. Structures opens a second list with Chair, Planter and Garden lantern. Choose a structure to configure its name and available options before building it. Cancelling returns to the structure list. The animation starts after confirmation and ends with the character holding the configured object.
+
+The choice bubbles animate in sequence. Reduced motion shows them immediately. On web, B toggles the menu outside text fields, Up and Down move focus, Enter selects, and Escape goes back one level or closes the first menu. Ground gestures, chat focus, other panels and the emote picker dismiss the dropdown.
 
 Each structure has a nearby action. Only the nearest structure within reach shows its actions, as a row of separate bubbles below it, so close structures never stack buttons. Players can carry and tune speakers, sit on chairs, water planters and switch garden lanterns on or off. Sitting and watering are available to guests. Lifting, moving, removing and changing a lantern follow existing room edit permissions. Watering briefly shows droplets to the participants. Lantern state is kept with the layout and shared with late arrivals.
 
@@ -280,7 +282,7 @@ Lifting a placed chair or decoration plays the same pose and timing as lifting a
 
 Room seating waits for the server and displays a pending state followed by an occupied or unavailable message when it fails. On acceptance, the character takes a short step toward the chair and settles onto the seat. Nearby participants see the same transition for built-in and custom characters. Movement interrupts the approach and releases the chair. With reduced motion, the character takes the seated pose immediately. Seated players cannot tackle or lift. On web, F performs the nearby primary action.
 
-- Input — A player opens Build structure with B, chooses Chair, and presses F beside it.
-- Steps — Walk away to stand up, then place a Planter and apply a speaker preset.
+- Input — A player opens Build with B and chooses Structures, then Chair.
+- Steps — Configure and build the chair, put it down, sit with F, then walk away. Build and place a planter and apply a speaker preset.
 - Result — The dropdown closes cleanly on selection, the character sits on the chair and stands immediately on movement, and the chair and planter survive the speaker preset change.
 - [Design](../../design/app/10-garden.md#building-structures).

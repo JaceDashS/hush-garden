@@ -79,9 +79,9 @@ import {
   seatApproachAt,
   startSeatApproach,
   type CarriedStructure,
+  type BuildableStructure,
   type Chair,
   type Decoration,
-  type DecorationKind,
   type LocalSeatState,
   type SeatApproach,
   type StructureEdits,
@@ -102,7 +102,8 @@ import { isNotificationWindowBackground, sendNearbyChatNotification } from "../n
 import type { Settings } from "../settings";
 import { Btn, GearIcon, IconBtn, Input, Modal, T, colors } from "../ui";
 
-type Panel = null | "settings" | "presets" | "login" | "room" | "structure";
+type Panel = null | "settings" | "presets" | "login" | "room" | "structure" | "build-structure";
+type BuildPage = "categories" | "structures";
 type ActionLook = NonNullable<Actor["action"]>["look"];
 type GardenPlayer = RemotePlayer & { seatApproach?: SeatApproach };
 
@@ -321,6 +322,9 @@ export function Game({
   const changeSpeakersRef = useRef<(next: Speaker[], changedId?: string) => void>(() => undefined);
   const [buildOpen, setBuildOpen] = useState(false);
   const buildOpenRef = useRef(false);
+  const [buildPage, setBuildPageState] = useState<BuildPage>("categories");
+  const buildPageRef = useRef<BuildPage>("categories");
+  const [buildDraft, setBuildDraft] = useState<BuildableStructure | null>(null);
   const buildAvailable = useRef(false);
   const buildMenu = useRef<React.ComponentRef<typeof View>>(null);
   const buildTrigger = useRef<React.ComponentRef<typeof View>>(null);
@@ -334,6 +338,10 @@ export function Game({
   const [emoteCooling, setEmoteCooling] = useState(false);
   const [emotes, setEmotes] = useState<Record<string, ActiveEmote>>({});
   const lastEmoteSentAt = useRef(0);
+  const setBuildPage = useCallback((page: BuildPage) => {
+    buildPageRef.current = page;
+    setBuildPageState(page);
+  }, []);
   const closeBuildMenu = useCallback((restoreFocus = false) => {
     if (!buildOpenRef.current) return;
     buildOpenRef.current = false;
@@ -351,10 +359,18 @@ export function Game({
       closeBuildMenu(true);
     } else if (buildAvailable.current) {
       closeEmotePicker();
+      setBuildPage("categories");
       buildOpenRef.current = true;
       setBuildOpen(true);
     }
-  }, [closeBuildMenu, closeEmotePicker]);
+  }, [closeBuildMenu, closeEmotePicker, setBuildPage]);
+  const cancelBuildDraft = useCallback(() => {
+    setBuildDraft(null);
+    setPanel(null);
+    setBuildPage("structures");
+    buildOpenRef.current = true;
+    setBuildOpen(true);
+  }, [setBuildPage]);
   const toggleEmotePicker = useCallback(() => {
     if (emoteOpenRef.current) {
       closeEmotePicker(true);
@@ -738,7 +754,9 @@ export function Game({
       if (event.key === "Escape" && !event.repeat) {
         event.preventDefault();
         clear();
-        if (buildOpenRef.current) closeBuildMenu(true);
+        if (panelRef.current === "build-structure") cancelBuildDraft();
+        else if (buildOpenRef.current && buildPageRef.current === "structures") setBuildPage("categories");
+        else if (buildOpenRef.current) closeBuildMenu(true);
         else if (emoteOpenRef.current) closeEmotePicker(true);
         else setPanel((open) => (open ? null : typing ? open : "settings"));
         return;
@@ -839,7 +857,7 @@ export function Game({
       document.removeEventListener("visibilitychange", clear);
       clear();
     };
-  }, [closeBuildMenu, closeEmotePicker, isRoom, standUp, startTackle, toggleBuildMenu, toggleEmotePicker]);
+  }, [cancelBuildDraft, closeBuildMenu, closeEmotePicker, isRoom, setBuildPage, standUp, startTackle, toggleBuildMenu, toggleEmotePicker]);
 
   useEffect(() => {
     let frame = 0;
@@ -853,7 +871,8 @@ export function Game({
       const stick = joystick.current;
       // Landing under the parachute holds the character still, like a stun.
       const stunned = now < stunUntilRef.current || now < mySpawnAt.current + PARACHUTE_LAND_MS;
-      const input = acting.current || stunned || panelRef.current === "structure" ? { x: 0, y: 0 } : stick.x || stick.y ? stick : keysToInput(keys.current);
+      const editingStructure = panelRef.current === "structure" || panelRef.current === "build-structure";
+      const input = acting.current || stunned || editingStructure ? { x: 0, y: 0 } : stick.x || stick.y ? stick : keysToInput(keys.current);
       const dive = tackle.current;
       if (dive && (stunned || now >= dive.until)) tackle.current = null;
       const diving = dive && !stunned && previous < dive.until ? dive : null;
@@ -2115,9 +2134,14 @@ export function Game({
     }, groundSpotFor(meRef.current, spot, facing), spot);
   };
 
-  const buildStructure = (kind: "chair" | DecorationKind) => {
-    closeBuildMenu(true);
-    if (!canCreate || acting.current || carryIdRef.current || carriedStructureRef.current || Date.now() < stunUntilRef.current) return;
+  const selectStructureToBuild = (kind: BuildableStructure) => {
+    closeBuildMenu();
+    setBuildDraft(kind);
+    setPanel("build-structure");
+  };
+
+  const buildStructure = (kind: BuildableStructure, { name, lit, flipped }: StructureEdits) => {
+    if (!canCreate || linkRef.current !== "online" || acting.current || carryIdRef.current || carriedStructureRef.current || Date.now() < stunUntilRef.current) return;
     if (pendingHold.current || pendingStructure.current || (online && !roomStructureBuild)) return;
     const isChair = kind === "chair";
     const current = gardenRef.current;
@@ -2127,23 +2151,27 @@ export function Game({
     if (!existing) return;
     const limit = isChair ? MAX_CHAIRS : MAX_DECORATIONS;
     if (existing.length >= limit) return flash(isChair ? "build.chairLimit" : "build.decorationLimit", { n: limit });
+    const connection = roomSocket.current;
+    if (isRoom && !connection) return;
+    setBuildDraft(null);
+    setPanel(null);
     if (mySeatedChairId || myPendingChairId) standUp();
-    const item = { id: newId(), ...clampToGarden(meRef.current) };
+    const item = { id: newId(), ...clampToGarden(meRef.current), ...(name ? { name } : {}) };
+    const chair: Chair = { ...item, ...(flipped ? { flipped: true } : {}) };
+    const decoration: Decoration | undefined = isChair ? undefined : { ...item, kind, ...(kind === "lantern" && lit === false ? { lit: false } : {}) };
     const held: CarriedStructure = { kind: isChair ? "chair" : "decoration", id: item.id };
-    if (isRoom) {
-      const connection = roomSocket.current;
-      if (!connection) return;
+    if (isRoom && connection) {
       pendingStructure.current = held;
-      if (isChair) connection.placeChair(item, true);
-      else connection.placeDecoration({ ...item, kind }, true);
+      if (decoration) connection.placeDecoration(decoration, true);
+      else connection.placeChair(chair, true);
       return;
     }
-    play("create", { kind, lit: true }, () => {
+    play("create", { kind, lit: lit !== false, flipped: chair.flipped }, () => {
       const latest = gardenRef.current;
       if (Date.now() >= stunUntilRef.current) setCarriedStructure(held);
-      onGarden(isChair
-        ? { ...latest, chairs: [...(latest.chairs ?? NO_CHAIRS), item] }
-        : { ...latest, decorations: [...(latest.decorations ?? NO_DECORATIONS), { ...item, kind }] });
+      onGarden(decoration
+        ? { ...latest, decorations: [...(latest.decorations ?? NO_DECORATIONS), decoration] }
+        : { ...latest, chairs: [...(latest.chairs ?? NO_CHAIRS), chair] });
     });
   };
 
@@ -2716,7 +2744,7 @@ export function Game({
       });
       return () => cancelAnimationFrame(frame);
     }
-  }, [canOpenBuild, closeBuildMenu, buildOpen]);
+  }, [canOpenBuild, closeBuildMenu, buildOpen, buildPage]);
   const buildLabel = t("top.create") + (Platform.OS === "web" ? " (B)" : "");
   const setBuildTrigger = useCallback((node: React.ComponentRef<typeof View> | null) => {
     buildTrigger.current = node;
@@ -2860,14 +2888,16 @@ export function Game({
                       />
                       <BuildMenu
                         open={buildOpen && canOpenBuild}
+                        page={buildPage}
                         reducedMotion={reducedMotion}
                         maxWidth={Math.min(260, Math.max(180, width - 20))}
                         menuRef={buildMenu}
                         showChair={!online || (roomStructureBuild && roomChairs !== undefined)}
                         showDecorations={!online || (roomStructureBuild && roomDecorations !== undefined)}
                         onBuildSpeaker={create}
-                        onBuildChair={() => buildStructure("chair")}
-                        onBuildDecoration={buildStructure}
+                        onShowStructures={() => setBuildPage("structures")}
+                        onSelectStructure={selectStructureToBuild}
+                        onBack={() => setBuildPage("categories")}
                       />
                     </View>
                   )
@@ -3002,7 +3032,12 @@ export function Game({
       </Modal>
       {panel === "structure" && canEditHeldStructure && heldStructureItem && (
         <Modal onClose={() => setPanel(null)}>
-          <StructureEditor key={heldStructureItem.id} item={heldStructureItem} canFlipChair={!online || roomChairFlip} onCancel={() => setPanel(null)} onSave={saveHeldStructure} />
+          <StructureEditor key={heldStructureItem.id} kind={"kind" in heldStructureItem ? heldStructureItem.kind : "chair"} item={heldStructureItem} canFlipChair={!online || roomChairFlip} onCancel={() => setPanel(null)} onSave={saveHeldStructure} />
+        </Modal>
+      )}
+      {panel === "build-structure" && buildDraft && (
+        <Modal onClose={cancelBuildDraft}>
+          <StructureEditor key={buildDraft} kind={buildDraft} canName={!online || roomStructureEdit} canFlipChair={!online || roomChairFlip} onCancel={cancelBuildDraft} onSave={(edits) => buildStructure(buildDraft, edits)} />
         </Modal>
       )}
       {panel === "login" && (
