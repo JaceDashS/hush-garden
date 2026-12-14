@@ -6,7 +6,7 @@ import { CARRY, NEUTRAL, actionAt, actionDuration, actionKindOf, type ActionMome
 import type { CharacterKind } from "../domain/characters";
 import { CHAT_RANGE } from "../domain/chat";
 import { defaultSpeakerName } from "../domain/garden";
-import { lookOf, type SourceLook, type Speaker } from "../domain/sound";
+import { lookOf, loudnessOf, type SourceLook, type Speaker } from "../domain/sound";
 import { PARACHUTE_HEIGHT, parachuteAt } from "../domain/spawn";
 import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, slidePose, tackleDust, type ImpactRole } from "../domain/tackle";
 import { JOYSTICK_RUN_ZONE, TILE_HEIGHT, TILE_WIDTH, flickDirection, joystickToInput, nextZoom, stickStage, toScreen, trackStick, type Point, type StickTrack } from "../domain/world";
@@ -22,7 +22,7 @@ import type { ActiveEmote } from "../domain/emotes";
 import { EmoteOverlay, useReducedEmoteMotion } from "./EmoteOverlay";
 import { GrayscaleContext } from "./GardenSvg";
 import { DaylightLayer, type LightSpot } from "./Daylight";
-import { coverArea, type Daylight } from "../domain/daylight";
+import { campfireLightStrength, coverArea, type Daylight } from "../domain/daylight";
 import { GROUND_OFFSET_X, Ground, SPEAKER_SIZE, SoundShadow, SourceArt, TREES, TREE_SIZE, Tree, shadowSize } from "./sprites";
 
 export interface Actor {
@@ -35,6 +35,8 @@ export interface Actor {
   label: string;
   /** Noise colour of the speaker the character holds overhead, if it carries one. */
   carrying?: SourceLook;
+  /** Loudness (0 to 1) of the speaker carried overhead, which sets how brightly a carried campfire lights the ground. */
+  carryingLoudness?: number;
   /** 머리 위로 들고 있는 의자나 장식의 모습이다. */
   carryingStructure?: CarriedStructureLook;
   action?: { name: ActionName; startedAt: number; look: SourceLook | CarriedStructureLook; ground?: GroundSpot; placement?: StructurePlacement };
@@ -223,7 +225,6 @@ const LIGHT_ABOVE_GROUND = 14;
 const CARRIED_LIGHT_ABOVE_GROUND = 60;
 const LANTERN_LIGHT_COLOR = "#ffd27a";
 const CAMPFIRE_LIGHT_COLOR = "#ff9f4a";
-const CAMPFIRE_LIGHT_STRENGTH = 1.2;
 
 function StructureName({ name }: { name: string }) {
   return (
@@ -739,11 +740,13 @@ export function Scene({ me, actors, speakers, chairs, decorations, heldStructure
     for (const speaker of speakers) {
       if (speaker.id === carriedId || heldIds?.has(speaker.id) || mutedSpeakerIds?.has(speaker.id) ||
           lookOf(speaker.sound) !== "campfire") continue;
-      addLight(speaker, LIGHT_ABOVE_GROUND, CAMPFIRE_LIGHT_STRENGTH, CAMPFIRE_LIGHT_COLOR);
+      const strength = campfireLightStrength(loudnessOf(speaker.sound));
+      if (strength > 0) addLight(speaker, LIGHT_ABOVE_GROUND, strength, CAMPFIRE_LIGHT_COLOR);
     }
     for (const actor of actors) {
       if (actor.carrying === "campfire") {
-        addLight(actor, CARRIED_LIGHT_ABOVE_GROUND, CAMPFIRE_LIGHT_STRENGTH, CAMPFIRE_LIGHT_COLOR);
+        const strength = campfireLightStrength(actor.carryingLoudness ?? 0);
+        if (strength > 0) addLight(actor, CARRIED_LIGHT_ABOVE_GROUND, strength, CAMPFIRE_LIGHT_COLOR);
       } else if (!actor.carrying && actor.carryingStructure?.kind === "lantern" && actor.carryingStructure.lit) {
         addLight(actor, CARRIED_LIGHT_ABOVE_GROUND, actor.carryingStructure.brightness ?? 1, LANTERN_LIGHT_COLOR);
       }

@@ -139,3 +139,15 @@ export function coverArea(camera: { left: number; top: number }, view: { width: 
   const top = Math.floor((camera.top - height / 2) / grid) * grid;
   return { left, top, width: width + grid, height: height + grid };
 }
+
+/** A campfire at full volume lights like a lantern at this brightness. */
+export const CAMPFIRE_MAX_LIGHT = 2;
+
+/**
+ * How brightly a campfire speaker lights the night, from its loudness (its loudest part, 0 to 1): silent gives no
+ * light and full volume gives CAMPFIRE_MAX_LIGHT, in proportion between.
+ */
+export function campfireLightStrength(loudness: number): number {
+  if (!Number.isFinite(loudness) || loudness <= 0) return 0;
+  return Math.round(Math.min(1, loudness) * CAMPFIRE_MAX_LIGHT * 100) / 100;
+}

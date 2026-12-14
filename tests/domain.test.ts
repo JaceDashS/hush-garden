@@ -15,7 +15,7 @@ import { MAX_OSCILLATORS, MAX_PAN, MAX_SPEAKERS, NATURE_SOURCES, REACH, WAVES, a
 import { FLICK_MS, GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, SCREEN_PX_PER_TILE, TACKLE_START_MAX, flickDirection, joystickToInput, keysToInput, nextZoom, step, stickStage, toGarden, toScreen, trackStick, updateMovementKey, type StickTrack } from "../src/domain/world.ts";
 import { TACKLE_EFFECT_MS, TACKLE_MS, slidePose, tackleDust, tackleTarget } from "../src/domain/tackle.ts";
 import { PARACHUTE_HEIGHT, PARACHUTE_LAND_MS, PARACHUTE_MS, parachuteAt } from "../src/domain/spawn.ts";
-import { coverArea, daylightAt, daylightNow, lightPool, minutesOfDay, roomMinutesOfDay } from "../src/domain/daylight.ts";
+import { CAMPFIRE_MAX_LIGHT, campfireLightStrength, coverArea, daylightAt, daylightNow, lightPool, minutesOfDay, roomMinutesOfDay } from "../src/domain/daylight.ts";
 import {
   EMPTY_LOCAL_SEAT,
   MAX_CHAIRS,
@@ -1176,4 +1176,14 @@ test("the daylight layer covers the whole view at any zoom and moves in coarse s
     }
   }
   assert.deepEqual(coverArea({ left: 10, top: 10 }, view, 1), coverArea({ left: 40, top: 40 }, view, 1));
+});
+
+test("a campfire lights the night in proportion to its loudness", () => {
+  assert.equal(campfireLightStrength(0), 0);
+  assert.equal(campfireLightStrength(-0.2), 0);
+  assert.equal(campfireLightStrength(Number.NaN), 0);
+  assert.equal(campfireLightStrength(0.5), CAMPFIRE_MAX_LIGHT / 2);
+  assert.equal(campfireLightStrength(1), CAMPFIRE_MAX_LIGHT);
+  assert.equal(campfireLightStrength(1.4), CAMPFIRE_MAX_LIGHT);
+  assert.ok(campfireLightStrength(0.3) < campfireLightStrength(0.7));
 });

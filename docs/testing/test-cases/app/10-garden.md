@@ -784,9 +784,9 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ### Campfire Light At Night
 
 - Input — An unmuted speaker with the campfire source in the night preview.
-- Steps — Carry, place and mute the speaker, then choose the noon preview.
-- Result — A steady orange pool follows the carrier, stays at the placement point, disappears when muted and is absent at noon.
-- Test: `tests/domain.test.ts` covers pool scaling for strength 1.2.
+- Steps — Carry, place and mute the speaker. Unmute it, lower its volume to 0, then raise it to half and full. Choose the noon preview.
+- Result — A steady orange pool follows the carrier, stays at the placement point and disappears when muted. At volume 0 there is no pool; half volume gives a lantern-sized pool and full volume a larger, brighter one. There is no pool at noon.
+- Test: `tests/domain.test.ts`, "a campfire lights the night in proportion to its loudness".
 
 ### Room Follows The Host
 
