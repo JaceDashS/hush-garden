@@ -2644,6 +2644,11 @@ export function Game({
   */
 
   const markers: Marker[] = [];
+  /** Closes the held object's editor the way Escape does, keeping a typed structure name. */
+  const closeHeldEditor = () => {
+    structureEditorRef.current?.commitName();
+    setEditing(false);
+  };
   /** Key hints on the web: F lifts and puts down, G interacts. */
   const liftKey = Platform.OS === "web" ? " (F)" : "";
   const actionKey = Platform.OS === "web" ? " (G)" : "";
@@ -2663,7 +2668,7 @@ export function Game({
   */
   if (carried && !action) {
     liftAction = putDown;
-    if (!editing && canEditHeldSpeaker) primaryAction = () => setEditing(true);
+    if (canEditHeldSpeaker) primaryAction = editing ? closeHeldEditor : () => setEditing(true);
     markers.push({
       id: "hold",
       x: me.x,
@@ -2680,7 +2685,7 @@ export function Game({
   }
   if (carriedStructure && !action) {
     liftAction = () => putDownStructure();
-    if (!editing && canEditHeldStructure) primaryAction = () => setEditing(true);
+    if (canEditHeldStructure) primaryAction = editing ? closeHeldEditor : () => setEditing(true);
     markers.push({
       id: "structure-hold",
       x: me.x,

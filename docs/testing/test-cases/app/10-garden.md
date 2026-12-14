@@ -828,5 +828,5 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ### Edit With G While Holding
 
 - Input — A player on the web in the test garden.
-- Steps — Build a structure and press G; close the editor, discard it, build a speaker and press G.
-- Result — The hold buttons read Put down (F) and Edit (G); G opens the structure editor and then the speaker editor in the side panel, and the Edit button disappears while the editor is open. Checked in Orca's browser 2026-12-15.
+- Steps — Build a speaker and press G three times; discard it, build a structure and press G twice.
+- Result — The hold buttons read Put down (F) and Edit (G). Each G press opens the side panel editor if it is closed and closes it if it is open, for the speaker and the structure alike; the Edit button disappears while the editor is open. Checked in Orca's browser 2026-12-15.
