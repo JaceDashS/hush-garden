@@ -101,31 +101,31 @@ export function RoomPanel({
                   onChange={(allowInteraction) => onUpdateSettings({ allowInteraction })}
                   testID="room-toggle-interaction"
                 />
-                <View style={{ gap: 6 }}>
-                  <T size={13} weight="700">{t("room.timeOfDay")}</T>
-                  <Chips
-                    label={t("room.timeOfDay")}
-                    options={TIME_MODES.map((value) => ({ value, label: t(`room.time.${value}`) }))}
-                    value={time.mode}
-                    onChange={setTimeMode}
-                    testID="room-time-mode"
-                  />
-                  {time.mode !== "host" && (
-                    <Slider
-                      label={t(time.mode === "running" ? "room.timeStart" : "room.timeValue")}
-                      min={0}
-                      max={LAST_TIME_STEP}
-                      value={time.minutes}
-                      accessibilityStep={TIME_STEP}
-                      commitOnRelease
-                      format={formatRoomTime}
-                      onChange={(minutes) => onUpdateSettings({ time: { mode: time.mode, minutes } })}
-                      testID="room-time-minutes"
-                    />
-                  )}
-                </View>
               </>
             )}
+            <View style={{ gap: 6 }}>
+              <T size={13} weight="700">{t("room.timeOfDay")}</T>
+              <Chips
+                label={t("room.timeOfDay")}
+                options={TIME_MODES.map((value) => ({ value, label: t(`room.time.${value}`) }))}
+                value={time.mode}
+                onChange={setTimeMode}
+                testID="room-time-mode"
+              />
+              {time.mode !== "host" && (
+                <Slider
+                  label={t(time.mode === "running" ? "room.timeStart" : "room.timeValue")}
+                  min={0}
+                  max={LAST_TIME_STEP}
+                  value={time.minutes}
+                  accessibilityStep={TIME_STEP}
+                  commitOnRelease
+                  format={formatRoomTime}
+                  onChange={(minutes) => onUpdateSettings({ time: { mode: time.mode, minutes } })}
+                  testID="room-time-minutes"
+                />
+              )}
+            </View>
             <SpeakerEditSetting value={editAccess} onChange={(speakerEditAccess) => onUpdateSettings({ speakerEditAccess })} />
           </View>
         )}
