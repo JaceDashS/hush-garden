@@ -125,6 +125,8 @@ const NO_DECORATIONS: readonly Decoration[] = [];
 const INITIAL_BUILD_BUTTON_WIDTH = 76;
 type Link = "consent" | "entering" | "online" | "lost" | "replaced" | "adminClosed";
 
+/** The key that lifts the nearest speaker or structure, matched by physical position like the other shortcuts. */
+const LIFT_KEY_CODE = "KeyG";
 /** How often the garden checks the clock for the time of day. */
 const DAYLIGHT_REFRESH_MS = 30_000;
 const SAVE_DELAY_MS = 350;
@@ -361,6 +363,8 @@ export function Game({
   const buildTrigger = useRef<React.ComponentRef<typeof View>>(null);
   /** F 키가 실행할 가장 가까운 대상의 주 동작이다. 앉기, 물 주기, 랜턴 켜기, 내려놓기 중 하나이다. */
   const primaryActionRef = useRef<(() => void) | null>(null);
+  /** Lifts the nearest liftable speaker or structure; the G key runs it. */
+  const liftActionRef = useRef<(() => void) | null>(null);
   const [emoteOpen, setEmoteOpen] = useState(false);
   const emoteOpenRef = useRef(false);
   const emotesAvailable = useRef(false);
@@ -834,6 +838,12 @@ export function Game({
           primaryActionRef.current();
           return;
         }
+      }
+      if (event.code === LIFT_KEY_CODE && !event.repeat && plainKey && !panelRef.current && !emoteOpenRef.current && liftActionRef.current) {
+        event.preventDefault();
+        clear();
+        liftActionRef.current();
+        return;
       }
       if (event.key === "Enter" && !event.repeat && plainKey) {
         if (
@@ -2619,7 +2629,9 @@ export function Game({
 
   const markers: Marker[] = [];
   const fKey = Platform.OS === "web" ? " (F)" : "";
+  const gKey = Platform.OS === "web" ? " (G)" : "";
   let primaryAction: (() => void) | null = null;
+  let liftAction: (() => void) | null = null;
   /*
   if (bonkable) {
     markers.push({
@@ -2702,14 +2714,15 @@ export function Game({
   }
 
   // 가까운 스피커, 의자, 장식 가운데 가장 가까운 하나에만 동작 말풍선을 띄워 버튼이 겹치지 않게 한다.
-  type NearTarget = { id: string; x: number; y: number; gap: number; items: BubbleItem[]; primary: (() => void) | null };
+  type NearTarget = { id: string; x: number; y: number; gap: number; items: BubbleItem[]; primary: (() => void) | null; lift?: () => void };
   const nearTargets: NearTarget[] = [];
   if (handsFree) {
     if (liftable) {
       nearTargets.push({
         id: `speaker-${liftable.id}`, x: liftable.x, y: liftable.y, gap: distance(liftable, me),
-        items: [{ key: "lift", label: t("near.lift"), testID: "speaker-lift", variant: "mint", onPress: () => lift(liftable) }],
+        items: [{ key: "lift", label: t("near.lift") + gKey, testID: "speaker-lift", variant: "mint", onPress: () => lift(liftable) }],
         primary: null,
+        lift: () => lift(liftable),
       });
     }
     for (const chair of chairs) {
@@ -2719,9 +2732,10 @@ export function Game({
       if (occupied) continue;
       const items: BubbleItem[] = [];
       const sit = canSitNow ? () => sitOnChair(chair) : null;
-      if (structureActionsOn && canEditStructure(chair)) items.push({ key: "lift", label: t("near.lift"), testID: "chair-lift", variant: "mint", onPress: () => liftStructure({ kind: "chair", id: chair.id }) });
-      if (sit) items.push({ key: "sit", label: t("seat.sit") + fKey, testID: "chair-sit", variant: "mint", onPress: sit });
-      if (items.length) nearTargets.push({ id: `chair-${chair.id}`, x: chair.x, y: chair.y, gap, items, primary: sit });
+      const liftChair = structureActionsOn && canEditStructure(chair) ? () => liftStructure({ kind: "chair", id: chair.id }) : undefined;
+      if (liftChair) items.push({ key: "lift", label: t("near.lift") + gKey, testID: "chair-lift", variant: "mint", onPress: liftChair });
+      if (sit) items.push({ key: "sit", label: t("seat.sit") + fKey, testID: "chair-sit", variant: "plain", onPress: sit });
+      if (items.length) nearTargets.push({ id: `chair-${chair.id}`, x: chair.x, y: chair.y, gap, items, primary: sit, lift: liftChair });
     }
     for (const item of decorations) {
       const gap = distance(item, me);
@@ -2729,21 +2743,23 @@ export function Game({
       const editable = canEditStructure(item);
       const items: BubbleItem[] = [];
       let primary: (() => void) | null = null;
-      if (structureActionsOn && editable) items.push({ key: "lift", label: t("near.lift"), testID: "decoration-lift", variant: "mint", onPress: () => liftStructure({ kind: "decoration", id: item.id }) });
+      const liftItem = structureActionsOn && editable ? () => liftStructure({ kind: "decoration", id: item.id }) : undefined;
+      if (liftItem) items.push({ key: "lift", label: t("near.lift") + gKey, testID: "decoration-lift", variant: "mint", onPress: liftItem });
       if (structureActionsOn && item.kind === "planter") {
         primary = () => waterPlanter(item);
-        items.push({ key: "water", label: t("structure.water") + fKey, testID: "planter-water", variant: "mint", onPress: primary });
+        items.push({ key: "water", label: t("structure.water") + fKey, testID: "planter-water", variant: "plain", onPress: primary });
       }
       if (structureActionsOn && item.kind === "lantern" && editable) {
         primary = () => toggleLantern(item);
-        items.push({ key: "light", label: t(isLanternLit(item) ? "structure.lightOff" : "structure.lightOn") + fKey, testID: "lantern-toggle", variant: "mint", onPress: primary });
+        items.push({ key: "light", label: t(isLanternLit(item) ? "structure.lightOff" : "structure.lightOn") + fKey, testID: "lantern-toggle", variant: "plain", onPress: primary });
       }
-      if (items.length) nearTargets.push({ id: `decoration-${item.id}`, x: item.x, y: item.y, gap, items, primary });
+      if (items.length) nearTargets.push({ id: `decoration-${item.id}`, x: item.x, y: item.y, gap, items, primary, lift: liftItem });
     }
   }
   const nearest = nearTargets.sort((a, b) => a.gap - b.gap)[0];
   if (nearest) {
     if (nearest.primary) primaryAction = nearest.primary;
+    if (nearest.lift) liftAction = nearest.lift;
     markers.push({
       id: "near-actions",
       x: nearest.x,
@@ -2765,6 +2781,7 @@ export function Game({
     });
   }
   primaryActionRef.current = primaryAction;
+  liftActionRef.current = liftAction;
 
   const heard = audibleCount(me, audibleSpeakers);
   const visibleChat = useMemo(

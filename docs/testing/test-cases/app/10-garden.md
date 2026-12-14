@@ -812,3 +812,9 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Input — The test garden at night with a placed lit lantern and a placed sounding campfire speaker.
 - Steps — Stand by the campfire, press G, then F; repeat at the lantern.
 - Result — Both lights stay on through the whole lift and put down. Checked in Orca's browser 2026-12-15 by sampling the lights every 100 ms.
+
+### Lift Shortcut And Button Colours
+
+- Input — A player on the web standing by a lantern, a chair, a planter and a speaker in turn.
+- Steps — Look at the action bubbles and press G at each.
+- Result — Lift (G) is green and the other actions (Turn off (F), Sit (F), Water (F)) are white. G lifts the object; with hands full or nothing nearby it does nothing.

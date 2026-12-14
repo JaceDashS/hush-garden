@@ -274,7 +274,7 @@ The choice bubbles animate in sequence. Reduced motion shows them immediately. O
 
 Each structure has a nearby action. Only the nearest structure within reach shows its actions, as a row of separate bubbles below it, so close structures never stack buttons. Players can carry and tune speakers, sit on chairs, water planters and switch garden lanterns on or off. Sitting and watering are available to guests. Lifting, moving, removing and changing a lantern follow existing room edit permissions. Watering briefly shows droplets to the participants. Lantern state is kept with the layout and shared with late arrivals.
 
-When Lift is available, its green button appears on the left of the action row. The F shortcut still performs the structure's primary action, such as sitting, watering or switching the light.
+When Lift is available, its green button appears on the left of the action row; the other actions (sit, water, switch the light) are white buttons. G lifts the nearest speaker or structure that shows Lift, and the F shortcut still performs the structure's primary action, such as sitting, watering or switching the light. On the web the buttons show their keys, Lift (G) and Turn off (F).
 
 A lit lantern or a sounding campfire keeps lighting the night while it is being lifted or put down; its light stays around the character until the object settles.
 
