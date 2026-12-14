@@ -798,3 +798,34 @@ test("room socket parses decorations, seats, and preserves capability absence fo
   assert.deepEqual(parseRoomServerMessage(JSON.stringify({ t: "sitDenied", id: "c1", reason: "occupied" })), { t: "sitDenied", id: "c1", reason: "occupied" });
   assert.deepEqual(parseRoomServerMessage(JSON.stringify({ t: "sitDenied", id: "c1", reason: "other" })), { t: "sitDenied", id: "c1", reason: "unavailable" });
 });
+
+test("room socket parses structure actions and keeps older servers without them", () => {
+  const room = { id: "r", code: "ABCDEF", name: "R", visibility: "public", hostPeerId: null, hostName: "", hostCountry: { code: "KR", name: "South Korea" }, playerCount: 1, maxPlayers: 8, allowInteraction: true, allowGuestEdit: false, createdAt: 1 };
+  const hello = parseRoomServerMessage(JSON.stringify({
+    t: "roomHello",
+    peerId: "me",
+    room,
+    members: [{ peerId: "p2", name: "B", character: "cat", carryingStructure: { kind: "decoration", id: "l1" } }, { peerId: "p3", name: "C", character: "cat", carryingStructure: { kind: "statue", id: "x" } }],
+    speakers: [],
+    decorations: [{ id: "l1", kind: "lantern", x: 4, y: 4, lit: false }, { id: "p1", kind: "planter", x: 5, y: 5, lit: false }],
+    structureActions: true,
+    blocks: {},
+  }));
+  assert.ok(hello && hello.t === "roomHello");
+  assert.equal(hello.structureActions, true);
+  assert.deepEqual(hello.members[0].carryingStructure, { kind: "decoration", id: "l1" });
+  assert.equal(hello.members[1].carryingStructure, undefined, "unknown structure kinds are dropped");
+  assert.deepEqual(hello.decorations, [{ id: "l1", kind: "lantern", x: 4, y: 4, lit: false }, { id: "p1", kind: "planter", x: 5, y: 5 }], "only lanterns keep lit:false");
+  const old = parseRoomServerMessage(JSON.stringify({ t: "roomHello", peerId: "me", room, members: [], speakers: [], blocks: {} }));
+  assert.ok(old && old.t === "roomHello");
+  assert.equal(old.structureActions, undefined, "older servers do not advertise structure actions");
+
+  assert.deepEqual(parseRoomServerMessage(JSON.stringify({ t: "structureHeld", playerId: "p2", kind: "chair", id: "c1" })), { t: "structureHeld", playerId: "p2", kind: "chair", id: "c1" });
+  assert.deepEqual(parseRoomServerMessage(JSON.stringify({ t: "structureReleased", playerId: "p2", kind: "chair", id: "c1", x: 3, y: 4 })), { t: "structureReleased", playerId: "p2", kind: "chair", id: "c1", x: 3, y: 4 });
+  assert.deepEqual(parseRoomServerMessage(JSON.stringify({ t: "structureReleased", playerId: "p2", kind: "chair", id: "c1", x: "3" })), { t: "structureReleased", playerId: "p2", kind: "chair", id: "c1" });
+  assert.deepEqual(parseRoomServerMessage(JSON.stringify({ t: "structureDenied", kind: "decoration", id: "d1", reason: "occupied" })), { t: "structureDenied", kind: "decoration", id: "d1", reason: "occupied" });
+  assert.deepEqual(parseRoomServerMessage(JSON.stringify({ t: "structureDenied", kind: "decoration", id: "d1", reason: "weird" })), { t: "structureDenied", kind: "decoration", id: "d1", reason: "unavailable" });
+  assert.equal(parseRoomServerMessage(JSON.stringify({ t: "structureHeld", playerId: "p2", kind: "tree", id: "c1" })), null);
+  assert.deepEqual(parseRoomServerMessage(JSON.stringify({ t: "watered", playerId: "p2", id: "p1" })), { t: "watered", playerId: "p2", id: "p1" });
+  assert.equal(parseRoomServerMessage(JSON.stringify({ t: "watered", id: "p1" })), null);
+});

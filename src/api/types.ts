@@ -1,4 +1,4 @@
-import type { Chair, Decoration, SeatAssignment } from "../domain/chairs";
+import type { CarriedStructure, Chair, Decoration, SeatAssignment, StructureKind } from "../domain/chairs";
 import type { CharacterKind } from "../domain/characters";
 import type { SourceLook, Speaker } from "../domain/sound";
 import type { SpeakerPreset } from "../domain/speakerPresets";
@@ -90,6 +90,8 @@ export interface RoomMember {
   joinedAt: number;
   isGuest: boolean;
   carrying?: string;
+  /** Chair or decoration this member carries, from servers that support structure actions. */
+  carryingStructure?: CarriedStructure;
   x?: number;
   y?: number;
 }
@@ -149,6 +151,8 @@ export interface RemotePlayer {
   muted?: boolean;
   /** Speaker id currently held by this player, if any. */
   carrying?: string;
+  /** Chair or decoration currently held by this player, if any. */
+  carryingStructure?: CarriedStructure;
   x: number;
   y: number;
 }
@@ -170,15 +174,24 @@ export type ServerMessage =
   | { t: "look"; id: string; character: CharacterKind; custom?: string }
   | { t: "error"; error: string };
 
+export type StructureDeniedReason = "held" | "occupied" | "busy" | "unavailable" | "forbidden";
+const STRUCTURE_DENIED_REASONS: readonly StructureDeniedReason[] = ["held", "occupied", "busy", "unavailable", "forbidden"];
+export const readStructureDeniedReason = (value: unknown): StructureDeniedReason =>
+  STRUCTURE_DENIED_REASONS.find((reason) => reason === value) ?? "unavailable";
+
 /** Messages exchanged over the P2P room signaling WebSocket. */
 export type RoomServerMessage =
-  | { t: "roomHello"; peerId: string; room: RoomDetail; members: RoomMember[]; speakers: Speaker[]; chairs?: Chair[]; decorations?: Decoration[]; seats?: SeatAssignment[]; ownerKey?: string; blocks: RoomBlocks }
+  | { t: "roomHello"; peerId: string; room: RoomDetail; members: RoomMember[]; speakers: Speaker[]; chairs?: Chair[]; decorations?: Decoration[]; seats?: SeatAssignment[]; structureActions?: boolean; ownerKey?: string; blocks: RoomBlocks }
   | { t: "blocksUpdated"; blocks: RoomBlocks }
   | { t: "chairs"; chairs: Chair[] }
   | { t: "decorations"; decorations: Decoration[] }
   | { t: "seat"; playerId: string; id: string }
   | { t: "stand"; playerId: string; id: string }
   | { t: "sitDenied"; id: string; reason: "occupied" | "unavailable" }
+  | { t: "structureHeld"; playerId: string; kind: StructureKind; id: string }
+  | { t: "structureReleased"; playerId: string; kind: StructureKind; id: string; x?: number; y?: number }
+  | { t: "structureDenied"; kind: StructureKind; id: string; reason: StructureDeniedReason }
+  | { t: "watered"; playerId: string; id: string }
   | { t: "peerJoined"; member: RoomMember }
   | { t: "peerLeft"; peerId: string; reason: "left" | "kicked" | "replaced" }
   | { t: "signal"; from: string; description?: unknown; candidate?: unknown }

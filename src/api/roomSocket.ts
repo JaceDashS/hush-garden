@@ -1,10 +1,10 @@
-import { normalizeChairs, normalizeDecorations, normalizeSeats, type Chair, type Decoration } from "../domain/chairs";
+import { normalizeChairs, normalizeDecorations, normalizeSeats, readCarriedStructure, type Chair, type Decoration, type StructureKind } from "../domain/chairs";
 import { normalizeCharacter, type CharacterKind } from "../domain/characters";
 import { normalizeSpeakers } from "../domain/garden";
 import { isCharacterId } from "../domain/imageCharacters";
 import type { Speaker } from "../domain/sound";
 import type { Point } from "../domain/world";
-import { SPEAKER_EDIT_ACCESS, type CountryInfo, type RoomBlocks, type RoomDetail, type RoomMember, type RoomServerMessage, type SpeakerEditAccess } from "./types";
+import { SPEAKER_EDIT_ACCESS, readStructureDeniedReason, type CountryInfo, type RoomBlocks, type RoomDetail, type RoomMember, type RoomServerMessage, type SpeakerEditAccess } from "./types";
 
 function stringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
@@ -84,6 +84,7 @@ function toRoomMember(raw: unknown): RoomMember | null {
     joinedAt: typeof v.joinedAt === "number" ? v.joinedAt : 0,
     isGuest: v.isGuest === true,
     ...(typeof v.carrying === "string" && v.carrying ? { carrying: v.carrying } : {}),
+    ...(readCarriedStructure(v.carryingStructure) ? { carryingStructure: readCarriedStructure(v.carryingStructure)! } : {}),
   };
 }
 
@@ -105,6 +106,7 @@ export function parseRoomServerMessage(text: string): RoomServerMessage | null {
         ...(Array.isArray(m.chairs) ? { chairs: normalizeChairs(m.chairs) } : {}),
         ...(Array.isArray(m.decorations) ? { decorations: normalizeDecorations(m.decorations) } : {}),
         ...(Array.isArray(m.seats) ? { seats: normalizeSeats(m.seats) } : {}),
+        ...(m.structureActions === true ? { structureActions: true } : {}),
         ownerKey: typeof m.ownerKey === "string" ? m.ownerKey : undefined,
         blocks: toBlocks(m.blocks),
       };
@@ -121,6 +123,24 @@ export function parseRoomServerMessage(text: string): RoomServerMessage | null {
       return typeof m.id === "string"
         ? { t: "sitDenied", id: m.id, reason: m.reason === "occupied" ? "occupied" : "unavailable" }
         : null;
+    case "structureHeld":
+    case "structureReleased": {
+      const carried = readCarriedStructure(m);
+      if (typeof m.playerId !== "string" || !carried) return null;
+      if (m.t === "structureHeld") return { t: "structureHeld", playerId: m.playerId, ...carried };
+      return {
+        t: "structureReleased",
+        playerId: m.playerId,
+        ...carried,
+        ...(typeof m.x === "number" && Number.isFinite(m.x) && typeof m.y === "number" && Number.isFinite(m.y) ? { x: m.x, y: m.y } : {}),
+      };
+    }
+    case "structureDenied": {
+      const carried = readCarriedStructure(m);
+      return carried ? { t: "structureDenied", ...carried, reason: readStructureDeniedReason(m.reason) } : null;
+    }
+    case "watered":
+      return typeof m.playerId === "string" && typeof m.id === "string" ? { t: "watered", playerId: m.playerId, id: m.id } : null;
     case "blocksUpdated":
       return { t: "blocksUpdated", blocks: toBlocks(m.blocks) };
     case "peerJoined": {
@@ -289,6 +309,23 @@ export class RoomSocket {
 
   stand(id?: string): void {
     this.sendJson({ t: "stand", ...(id ? { id } : {}) });
+  }
+
+  liftStructure(kind: StructureKind, id: string): void {
+    this.sendJson({ t: "liftStructure", kind, id });
+  }
+
+  /** Puts the carried structure down at `spot`, or where it stood when `spot` is missing. */
+  placeStructure(kind: StructureKind, id: string, spot?: Point): void {
+    this.sendJson({ t: "placeStructure", kind, id, ...(spot ? { x: spot.x, y: spot.y } : {}) });
+  }
+
+  water(id: string): void {
+    this.sendJson({ t: "water", id });
+  }
+
+  setLantern(id: string, lit: boolean): void {
+    this.sendJson({ t: "setLantern", id, lit });
   }
 
   deleteSpeaker(id: string): void {

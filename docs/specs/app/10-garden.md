@@ -253,6 +253,8 @@ Tapping another character opens Character info with that character's name, regio
 
 Open emotes using the plus button with a smile near chat or E on a keyboard. The keyboard shortcut applies while playing outside text fields. In the picker, use Left or Right to choose between joy, sweat, surprise, sadness and heart. Enter sends the focused option and Escape closes the picker. Either returns keyboard focus to the plus button. Starting a scene gesture, focusing chat or opening another panel dismisses the picker.
 
+Each choice opens as a separate animated bubble above the composer. The chat log, input field and draft keep their positions and contents while the bubbles open, stay open and close. Reduced motion shows the bubbles immediately.
+
 The icon appears briefly above the character and beside any active chat bubble. Sending the same emotion again after the cooldown replays its appearance. While a repeat is on cooldown, the picker remains available and its choices are temporarily dimmed. When the system requests reduced motion, the icon appears without animation. Room participants, including guests, can share the fixed icons. Player blocks hide the other participant's emotes and the chat log stays free of emote entries. The offline garden shows the player's own emote.
 
 - Input — A guest in a room opens the plus button and chooses Sweat.
@@ -262,9 +264,13 @@ The icon appears briefly above the character and beside any active chat bubble. 
 
 ## Building Structures
 
-Build structure opens a nonmodal dropdown anchored below the top-left button with art previews and labels for Speaker, Chair, Planter and Garden lantern (offline gardens show all four; rooms show Chair and decorations according to server capability). The panel slides and fades gently when opening and closing unless reduced motion is enabled, and accepts input only while open. On web, B toggles the menu outside text fields, Up/Down/Enter/Escape navigate and select, focus returns to the Build button on select or Escape, and keyboard movement pauses while choosing. Ground gestures, chat focus, other panels and the emote picker dismiss the menu without stealing control.
+Build structure opens a nonmodal vertical list of individual choice bubbles below the top-left button. The bubbles show art previews and labels for Speaker, Chair, Planter and Garden lantern. They animate in sequence and accept input only while open. Reduced motion shows them immediately. On web, B toggles the menu outside text fields, Up/Down/Enter/Escape navigate and select, focus returns to the Build button on select or Escape, and keyboard movement pauses while choosing. Ground gestures, chat focus, other panels and the emote picker dismiss the menu.
 
-Chair is a one-person seat. Walking near an unoccupied chair shows a Sit prompt (F on web) for any participant including guests; sitting renders the character seated on the chair (including custom character sprites) and shows a Stand prompt (F on web). Moving or pressing Stand leaves the seat immediately; seated characters cannot tackle or lift speakers, and knocks, disconnects, kicks, or room transitions clear occupancy. Removing a chair follows edit permissions and rejects occupied chairs. Room seating waits for server acknowledgement (showing a pending state) and shows a clear message if occupied or unavailable; private garden seating is transient. Planter and Garden lantern place decorative structures with the same edit permissions, 24-item limit, private persistence, and room synchronization, while speaker presets remain speaker-only and garden reset clears all placed structures.
+Each structure has a nearby action. Players can carry and tune speakers, sit on chairs, water planters and switch garden lanterns on or off. Sitting and watering are available to guests. Lifting, moving, removing and changing a lantern follow existing room edit permissions. Watering briefly shows droplets to the participants. Lantern state is kept with the layout and shared with late arrivals.
+
+A player can carry one structure at a time. An occupied chair cannot be lifted or removed, and a chair being carried cannot be used as a seat. Standing, being knocked or leaving the room clears occupancy. Disconnecting returns a carried chair or decoration to its last placed position. An older server continues to offer the interactions it supports. Private seating and watering are transient. Speaker presets affect speakers, and garden reset clears placed structures.
+
+Room seating waits for the server and displays a pending state followed by an occupied or unavailable message when it fails. An accepted seat puts the character in the seated pose, including custom sprites. Seated players cannot tackle or lift. On web, F performs the nearby primary action.
 
 - Input — A player opens Build structure with B, chooses Chair, and presses F beside it.
 - Steps — Walk away to stand up, then place a Planter and apply a speaker preset.

@@ -606,6 +606,13 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 
 The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs received the repeated Heart, and the two-line bubble and icon had separate bounds. All five touch targets were 44 px wide. With reduced motion emulated, opacity stayed at one until the icon expired.
 
+### Picker Overlay With A Draft
+
+- Input — A chat draft and an open chat log at 320 px or 360 px viewport width.
+- Steps — Open the picker using plus, inspect the bounds during each stage of the entrance, and close it. Repeat with reduced motion enabled.
+- Result — Chat log and composer bounds remain identical, the draft remains in the field, all five buttons fit, and only the individual buttons paint a background. Under normal motion, the first bubble becomes visible before the last.
+- Test — `tests/domain.test.ts` covers the bubble timing. Both viewports passed the browser layout check with a draft.
+
 ## Building Structures
 
 - Input — An empty-handed player in a private garden or a room.
@@ -613,3 +620,10 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Result — The dropdown anchors below the top-left button without blocking the scene, closes on emote picker/chat/ground gesture/other panels, and returns focus to the Build button. Sitting snaps the character onto the chair art, blocks tackles/lifting, stands on movement, and cancels pending sits cleanly before rebroadcasting position on authoritative release. Planter and lantern persist offline, sync separately from chairs in rooms, survive speaker presets, and clear on garden reset.
 - Test: `tests/domain.test.ts` covers decoration normalization, old payload compatibility, speaker-only presets, garden reset, and the room seat state machine (`requestRoomSit`, `cancelOrStandRoomSeat`, `applyLocalSeatAck`, `applyLocalSeatDenied`, `applyLocalStandAck`). `tests/client.test.ts` covers `roomHello` capability detection (`chairs`, `decorations`, `seats`), `decorations`, `seat`, `stand`, and `sitDenied` decoding. Platform `services/api/scripts/test-hush-garden-rooms.ts` covers simultaneous guests, late join, occupied removal rejection, carrying/sitting mutual exclusion, block invariants, leave/kick/reconnect release, and decoration permissions/limits.
 - [Design](../../../design/app/10-garden.md#building-structures).
+
+### Nearby Structure Actions
+
+- Input — A chair, planter and garden lantern in a private garden or a room with an editor and a guest.
+- Steps — Sit on the chair, try lifting it while occupied, stand, then lift and put it down. Water the planter and switch off the lantern. Rejoin the room and disconnect while carrying a decoration.
+- Result — Sitting and carrying exclude each other. The planter shows droplets to both players. A guest can water while lantern editing follows room permissions. The lantern remains off for a late joiner, and disconnect releases the carry at its last placed position.
+- Test — `tests/client.test.ts` and `tests/domain.test.ts` cover protocol decoding and structure state. The platform room tests exercise permission, occupancy and disconnect. Local browser checks covered chair carry and seating, lantern toggle and carry, and watering effects in both room tabs.

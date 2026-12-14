@@ -15,7 +15,7 @@ import { NO_TOUCH_SCROLL, T, colors } from "../ui";
 import { CHARACTER_FEET, CHARACTER_SIZE, Character } from "./characters";
 import { ImageCharacter, SheetLoading, useSheet } from "./imageCharacter";
 import { FxView, PropView } from "./props";
-import type { Chair, Decoration } from "../domain/chairs";
+import { isLanternLit, type Chair, type Decoration, type DecorationKind } from "../domain/chairs";
 import { CHAIR_SIZE, ChairArt } from "./ChairArt";
 import { DECORATION_SIZES, DecorationArt } from "./DecorationArt";
 import type { ActiveEmote } from "../domain/emotes";
@@ -33,6 +33,8 @@ export interface Actor {
   label: string;
   /** Noise colour of the speaker the character holds overhead, if it carries one. */
   carrying?: SourceLook;
+  /** 머리 위로 들고 있는 의자나 장식의 모습이다. */
+  carryingStructure?: CarriedStructureLook;
   /** The action the character is playing: making, discarding or lifting a speaker of the given colour. */
   action?: { name: ActionName; startedAt: number; look: SourceLook; ground?: GroundSpot };
   bubble?: string;
@@ -51,6 +53,12 @@ export interface Actor {
   bonk?: { role: ImpactRole; startedAt: number };
   /** When the character spawned; it drifts down under a parachute for a short while after. */
   spawnedAt?: number;
+}
+
+/** 들고 있는 구조물을 그리는 데 필요한 종류와 랜턴의 불빛이다. */
+export interface CarriedStructureLook {
+  kind: "chair" | DecorationKind;
+  lit: boolean;
 }
 
 /** Something pressable placed in the garden, such as the lift button beside a speaker. */
@@ -142,6 +150,49 @@ const LABEL_HEIGHT = 34;
 /** Time between two pictures of an action. */
 const ACTION_FRAME_MS = 33;
 const MARKER_WIDTH = 220;
+/** 물방울이 떨어지는 시간이다. 젖은 모습은 이보다 오래 남는다. */
+const WATER_DROP_MS = 900;
+
+/** 머리 위로 든 의자나 장식이다. 스피커를 들 때와 같은 높이에 그린다. */
+function CarriedStructureView({ look }: { look: CarriedStructureLook }) {
+  const size = look.kind === "chair" ? CHAIR_SIZE : DECORATION_SIZES[look.kind];
+  const width = Math.round(size.width * 0.82);
+  const height = Math.round(size.height * 0.82);
+  return (
+    <View testID={`carried-structure-${look.kind}`} pointerEvents="none" style={{ position: "absolute", left: CHARACTER_FEET.x - width / 2, top: CHARACTER_FEET.y - CARRY.y - height + 14, width, height }}>
+      {look.kind === "chair" ? <ChairArt shadow={false} width={width} height={height} /> : <DecorationArt kind={look.kind} lit={look.lit} shadow={false} width={width} height={height} />}
+    </View>
+  );
+}
+
+/** 화분 위로 물방울 세 개가 차례로 떨어진다. 움직임 줄이기가 켜져 있으면 물방울을 멈춘 채 보여 준다. */
+function WaterDrops({ reducedMotion }: { reducedMotion: boolean }) {
+  const fall = useRef(new Animated.Value(reducedMotion ? 0.5 : 0)).current;
+  useEffect(() => {
+    if (reducedMotion) return;
+    const animation = Animated.timing(fall, { toValue: 1, duration: WATER_DROP_MS, easing: Easing.in(Easing.quad), useNativeDriver: Platform.OS !== "web" });
+    animation.start();
+    return () => animation.stop();
+  }, [fall, reducedMotion]);
+  const drops = [{ x: -12, delay: 0 }, { x: 2, delay: 0.18 }, { x: 13, delay: 0.34 }];
+  return (
+    <View testID="planter-watering" pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: 56, height: 40 }}>
+      {drops.map((drop) => {
+        const start = drop.delay;
+        const end = Math.min(1, start + 0.6);
+        const translateY = reducedMotion ? 4 + drop.delay * 18 : fall.interpolate({ inputRange: [0, start, end, 1], outputRange: [-18, -18, 22, 22] });
+        const opacity = reducedMotion ? 1 : fall.interpolate({ inputRange: [0, start, start + 0.05, end - 0.08, end, 1], outputRange: [0, 0, 1, 1, 0, 0] });
+        return (
+          <Animated.View key={drop.x} style={{ position: "absolute", left: 28 + drop.x - 4, top: 0, opacity, transform: [{ translateY }] }}>
+            <Svg width={8} height={11} viewBox="0 0 8 11">
+              <Path d="M4 0C4 0 0 4.6 0 7a4 4 0 0 0 8 0C8 4.6 4 0 4 0Z" fill="#9fd8f0" stroke="#4a7d99" strokeWidth={1} />
+            </Svg>
+          </Animated.View>
+        );
+      })}
+    </View>
+  );
+}
 
 const place = (point: Point) => {
   const screen = toScreen(point);
@@ -327,7 +378,8 @@ function ActorBody({ actor, moment, progress, sheet, bonkProgress, bonkStunProgr
   if (!moment) {
     return (
       <View testID={actor.seated ? `seated-actor-${actor.id}` : undefined} style={[{ width: CHARACTER_SIZE.width, height: CHARACTER_SIZE.height }, hitTransform]}>
-        {actor.custom ? <ImageCharacter id={actor.custom} sheet={sheet} facing={facing} walking={actor.walking} carrying={!!actor.carrying} muted={actor.muted} seated={actor.seated} /> : <Character kind={actor.kind} facing={facing} walking={actor.walking} carrying={!!actor.carrying} muted={actor.muted} seated={actor.seated} />}
+        {actor.custom ? <ImageCharacter id={actor.custom} sheet={sheet} facing={facing} walking={actor.walking} carrying={!!actor.carrying || !!actor.carryingStructure} muted={actor.muted} seated={actor.seated} /> : <Character kind={actor.kind} facing={facing} walking={actor.walking} carrying={!!actor.carrying || !!actor.carryingStructure} muted={actor.muted} seated={actor.seated} />}
+        {!!actor.carryingStructure && !actor.carrying && <CarriedStructureView look={actor.carryingStructure} />}
         {!!actor.carrying && (
           <GrayscaleContext.Provider value={!!actor.grayscaleProp}>
             <PropView prop={CARRY} form="speaker" look={actor.carrying} facing={facing} origin={CHARACTER_FEET} />
@@ -392,7 +444,7 @@ function ActorView({ actor, onInspect, reducedEmoteMotion }: { actor: Actor; onI
   const at = place(actor);
   // While lifting or putting down, the name rises and sinks with the speaker instead of jumping.
   const lifting = action && (action.name === "lift" || action.name === "putDown") && moment;
-  const headroom = lifting ? CARRY_HEIGHT * Math.max(0, Math.min(1, moment.prop.y / CARRY.y)) : actor.carrying || action ? CARRY_HEIGHT : 0;
+  const headroom = lifting ? CARRY_HEIGHT * Math.max(0, Math.min(1, moment.prop.y / CARRY.y)) : actor.carrying || actor.carryingStructure || action ? CARRY_HEIGHT : 0;
   const seatLift = actor.seated ? 11 : 0;
   return (
     <View pointerEvents={onInspect ? "box-none" : "none"} style={{ position: "absolute", left: at.left - 90, top: at.top - CHARACTER_SIZE.height - 44 - LABEL_HEIGHT - headroom - seatLift, width: 180, alignItems: "center", zIndex: depth(actor) + (actor.seated ? 1 : 0) }}>
@@ -456,6 +508,8 @@ const ActorMemo = React.memo(ActorView, (a, b) =>
   a.actor.custom === b.actor.custom &&
   a.actor.name === b.actor.name &&
   a.actor.carrying === b.actor.carrying &&
+  a.actor.carryingStructure?.kind === b.actor.carryingStructure?.kind &&
+  a.actor.carryingStructure?.lit === b.actor.carryingStructure?.lit &&
   a.actor.action === b.actor.action);
 
 /**
@@ -465,7 +519,7 @@ const ActorMemo = React.memo(ActorView, (a, b) =>
  * `carriedId` is the speaker a character holds: it is drawn in that character's hands, not on the ground, while
  * its sound shadow follows the position it has in `speakers`. `markers` are pressable things placed in the garden.
  */
-export function Scene({ me, actors, speakers, chairs, decorations, mutedSpeakerIds, onInspectActor, carriedId, heldIds, chatRipples, markers, onInput, onJoystickStart, canFlick, onFlick }: { me: Point; actors: readonly Actor[]; speakers: readonly Speaker[]; chairs: readonly Chair[]; decorations?: readonly Decoration[]; mutedSpeakerIds?: ReadonlySet<string>; onInspectActor?: (peerId: string) => void; carriedId?: string | null; heldIds?: ReadonlySet<string>; chatRipples?: readonly ChatRipple[]; markers?: readonly Marker[]; onInput: (input: Point, run: boolean) => void; onJoystickStart?: () => void; canFlick: (now: number) => boolean; onFlick: (direction: Point) => void }) {
+export function Scene({ me, actors, speakers, chairs, decorations, heldStructureKeys, wateredAt, mutedSpeakerIds, onInspectActor, carriedId, heldIds, chatRipples, markers, onInput, onJoystickStart, canFlick, onFlick }: { me: Point; actors: readonly Actor[]; speakers: readonly Speaker[]; chairs: readonly Chair[]; decorations?: readonly Decoration[]; heldStructureKeys?: ReadonlySet<string>; wateredAt?: Readonly<Record<string, number>>; mutedSpeakerIds?: ReadonlySet<string>; onInspectActor?: (peerId: string) => void; carriedId?: string | null; heldIds?: ReadonlySet<string>; chatRipples?: readonly ChatRipple[]; markers?: readonly Marker[]; onInput: (input: Point, run: boolean) => void; onJoystickStart?: () => void; canFlick: (now: number) => boolean; onFlick: (direction: Point) => void }) {
   const t = useT();
   const reducedEmoteMotion = useReducedEmoteMotion();
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -666,6 +720,7 @@ export function Scene({ me, actors, speakers, chairs, decorations, mutedSpeakerI
           );
         })}
         {chairs.map((chair) => {
+          if (heldStructureKeys?.has(`chair:${chair.id}`)) return null;
           const at = place(chair);
           return (
             <View key={chair.id} testID={`chair-${chair.id}`} pointerEvents="none" style={{ position: "absolute", left: at.left - CHAIR_SIZE.width / 2, top: at.top - CHAIR_SIZE.height + 5, zIndex: depth(chair) }}>
@@ -674,11 +729,15 @@ export function Scene({ me, actors, speakers, chairs, decorations, mutedSpeakerI
           );
         })}
         {(decorations ?? []).map((decoration) => {
+          if (heldStructureKeys?.has(`decoration:${decoration.id}`)) return null;
           const at = place(decoration);
           const itemSize = DECORATION_SIZES[decoration.kind];
+          const watered = decoration.kind === "planter" ? wateredAt?.[decoration.id] : undefined;
+          const lit = isLanternLit(decoration);
           return (
             <View key={decoration.id} testID={`decoration-${decoration.id}`} pointerEvents="none" style={{ position: "absolute", left: at.left - itemSize.width / 2, top: at.top - itemSize.height + 6, zIndex: depth(decoration) }}>
-              <DecorationArt kind={decoration.kind} />
+              <DecorationArt kind={decoration.kind} lit={lit} wet={watered !== undefined} />
+              {watered !== undefined && <WaterDrops key={watered} reducedMotion={reducedEmoteMotion} />}
             </View>
           );
         })}

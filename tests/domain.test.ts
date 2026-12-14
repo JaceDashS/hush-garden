@@ -22,10 +22,16 @@ import {
   applyLocalSeatDenied,
   applyLocalStandAck,
   cancelOrStandRoomSeat,
+  isLanternLit,
+  moveStructure,
   normalizeDecorations,
   normalizeSeats,
+  readCarriedStructure,
   requestRoomSit,
+  sameStructure,
+  setLanternLit,
 } from "../src/domain/chairs.ts";
+import { bubbleWindow } from "../src/domain/bubbles.ts";
 
 /** A brown noise at the given volume with no oscillators, so its loudest part is the noise. */
 const noiseAt = (level: number): SynthSound => ({ ...defaultSound(), noise: { color: "brown", level }, oscillators: [] });
@@ -947,4 +953,31 @@ test("room seat state machine handles pending sit, cancel-before-ack, denied, an
     { chairId: "c1", peerId: "p1" },
     { chairId: "c3", peerId: "p3" },
   ]);
+});
+
+test("structure helpers move, switch and identify carried chairs and decorations", () => {
+  const decorations = normalizeDecorations([{ id: "l1", kind: "lantern", x: 4, y: 4 }, { id: "p1", kind: "planter", x: 5, y: 5 }]);
+  assert.equal(isLanternLit(decorations[0]), true, "old lanterns without lit are on");
+  const off = setLanternLit(decorations, "l1", false);
+  assert.deepEqual(off[0], { id: "l1", kind: "lantern", x: 4, y: 4, lit: false });
+  assert.equal(isLanternLit(off[0]), false);
+  assert.deepEqual(setLanternLit(off, "l1", true)[0], { id: "l1", kind: "lantern", x: 4, y: 4 }, "switching on drops the stored flag");
+  assert.deepEqual(setLanternLit(decorations, "p1", false)[1], decorations[1], "planters have no light");
+  assert.deepEqual(normalizeDecorations([{ id: "l2", kind: "lantern", x: 4, y: 4, lit: false }])[0].lit, false, "lantern state survives a reload");
+  const moved = moveStructure([{ id: "c1", x: 4, y: 4 }], "c1", { x: -10, y: 7 });
+  assert.equal(moved[0].y, 7);
+  assert.ok(moved[0].x > 0, "a structure is put down inside the garden");
+  assert.deepEqual(readCarriedStructure({ kind: "chair", id: "c1" }), { kind: "chair", id: "c1" });
+  assert.equal(readCarriedStructure({ kind: "speaker", id: "c1" }), null);
+  assert.equal(sameStructure({ kind: "chair", id: "a" }, { kind: "decoration", id: "a" }), false);
+  assert.equal(sameStructure({ kind: "chair", id: "a" }, { kind: "chair", id: "a" }), true);
+  assert.equal(sameStructure(null, { kind: "chair", id: "a" }), false);
+});
+
+test("bubble menu items pop in one after another inside the whole animation", () => {
+  const windows = [0, 1, 2, 3].map((index) => bubbleWindow(index, 4));
+  assert.equal(windows[0][0], 0);
+  for (let i = 1; i < windows.length; i++) assert.ok(windows[i][0] > windows[i - 1][0], "each bubble starts after the previous one");
+  assert.equal(windows[3][1], 1, "the last bubble ends with the animation");
+  assert.deepEqual(bubbleWindow(0, 1), [0, 1]);
 });

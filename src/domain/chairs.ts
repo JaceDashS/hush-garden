@@ -14,6 +14,51 @@ export interface Decoration extends Point {
   id: string;
   kind: DecorationKind;
   ownerKey?: string;
+  /** 꺼진 랜턴만 false를 가진다. 생략하면 켜진 것이어서 예전에 저장한 정원도 그대로 밝다. */
+  lit?: false;
+}
+
+/** 의자와 장식 중 손에 들고 옮길 수 있는 구조물이다. 와이어에서는 장식 종류를 `decoration`으로 묶는다. */
+export type StructureKind = "chair" | "decoration";
+
+export interface CarriedStructure {
+  kind: StructureKind;
+  id: string;
+}
+
+/** 물을 준 화분이 젖은 모습으로 보이는 시간이다. */
+export const WATERED_MS = 2_400;
+
+/** Reads a carried structure reference from the room socket. */
+export function readCarriedStructure(value: unknown): CarriedStructure | null {
+  if (!value || typeof value !== "object") return null;
+  const { kind, id } = value as Record<string, unknown>;
+  if ((kind !== "chair" && kind !== "decoration") || typeof id !== "string" || !VALID_ID.test(id)) return null;
+  return { kind, id };
+}
+
+export function sameStructure(a: CarriedStructure | null | undefined, b: CarriedStructure | null | undefined): boolean {
+  return !!a && !!b && a.kind === b.kind && a.id === b.id;
+}
+
+/** A lantern is lit unless it was switched off. */
+export function isLanternLit(decoration: Decoration): boolean {
+  return decoration.kind !== "lantern" || decoration.lit !== false;
+}
+
+/** Switches one lantern, keeping `lit` only for one that is off. */
+export function setLanternLit(decorations: readonly Decoration[], id: string, lit: boolean): Decoration[] {
+  return decorations.map((item) => {
+    if (item.id !== id || item.kind !== "lantern") return item;
+    const { lit: _was, ...rest } = item;
+    return lit ? rest : { ...rest, lit: false };
+  });
+}
+
+/** Moves one chair or decoration to a new spot inside the garden. */
+export function moveStructure<T extends Point & { id: string }>(items: readonly T[], id: string, to: Point): T[] {
+  const at = clampToGarden(to);
+  return items.map((item) => (item.id === id ? { ...item, x: at.x, y: at.y } : item));
 }
 
 export interface SeatAssignment {
@@ -54,7 +99,7 @@ export function normalizeDecorations(value: unknown): Decoration[] {
   const decorations = new Map<string, Decoration>();
   for (const item of Array.isArray(value) ? value : []) {
     if (!item || typeof item !== "object") continue;
-    const { id, kind, x, y, ownerKey } = item as Record<string, unknown>;
+    const { id, kind, x, y, ownerKey, lit } = item as Record<string, unknown>;
     if (typeof id !== "string" || !VALID_ID.test(id) || decorations.has(id)) continue;
     if (!DECORATION_KINDS.includes(kind as DecorationKind)) continue;
     if (typeof x !== "number" || !Number.isFinite(x) || typeof y !== "number" || !Number.isFinite(y)) continue;
@@ -63,6 +108,7 @@ export function normalizeDecorations(value: unknown): Decoration[] {
       kind: kind as DecorationKind,
       ...clampToGarden({ x, y }),
       ...(typeof ownerKey === "string" ? { ownerKey } : {}),
+      ...(kind === "lantern" && lit === false ? { lit: false as const } : {}),
     });
     if (decorations.size === MAX_DECORATIONS) break;
   }

@@ -50,6 +50,7 @@ import { dismissToast, showMessage, showToast } from "../toasts";
 import { loadNotices, showNotices } from "../api/notices";
 import { GardenStatus } from "../components/GardenStatus";
 import { BuildMenu } from "../components/BuildMenu";
+import { BubbleMenu, type BubbleItem } from "../components/BubbleMenu";
 import { SOUND_KEY_CODE, SoundButton } from "../components/SoundButton";
 import { SpeakerEditor } from "../components/SpeakerEditor";
 import { clearPatch, startPatch, usePatchState } from "../audio/patchSession";
@@ -61,11 +62,17 @@ import {
   EMPTY_LOCAL_SEAT,
   MAX_CHAIRS,
   MAX_DECORATIONS,
+  WATERED_MS,
+  isLanternLit,
+  moveStructure,
+  sameStructure,
+  setLanternLit,
   applyLocalSeatAck,
   applyLocalSeatDenied,
   applyLocalStandAck,
   cancelOrStandRoomSeat,
   requestRoomSit,
+  type CarriedStructure,
   type Chair,
   type Decoration,
   type DecorationKind,
@@ -79,7 +86,7 @@ import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, TACKLE_MS, TACKLE_SPEED, tackleTarg
 import { EMOTE_CHOICES, EMOTE_COOLDOWN_MS, EMOTE_DURATION_MS, EMOTE_ICONS, type ActiveEmote, type Emote } from "../domain/emotes";
 import type { TextKey } from "../domain/text";
 import { GARDEN_SIZE, TILE_WIDTH, WALK_SPEED, clampToGarden, distance, keysToInput, step, toGarden, toScreen, updateMovementKey, type Point } from "../domain/world";
-import { Scene, groundSpotFor, type Actor, type ChatRipple, type Marker } from "../game/Scene";
+import { Scene, groundSpotFor, type Actor, type CarriedStructureLook, type ChatRipple, type Marker } from "../game/Scene";
 import { useReducedEmoteMotion } from "../game/EmoteOverlay";
 import { useT } from "../i18n";
 import { requestCoordinates } from "../location";
@@ -97,6 +104,10 @@ const RETRY_MS = 3000;
 // const BONK_RANGE = 2.5;
 // const BONK_COOLDOWN_MS = 1500;
 const CHAT_COOLDOWN_MS = 900;
+/** 같은 화분에 다시 물을 줄 수 있을 때까지의 간격이다. 서버의 간격과 같다. */
+const WATER_GAP_MS = 600;
+/** 아주 좁은 화면에서도 이모트 말풍선 두 개는 한 줄에 놓이는 너비이다. */
+const BUBBLE_ROW_MIN = 100;
 
 const newId = () => "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
@@ -221,6 +232,31 @@ export function Game({
   const [privateSeatChairId, setPrivateSeatChairId] = useState<string | null>(null);
   const privateSeatRef = useRef<string | null>(privateSeatChairId);
   privateSeatRef.current = privateSeatChairId;
+  // 들고 있는 의자나 장식이다. 스피커와 합쳐 한 번에 하나만 든다.
+  const [carriedStructure, setCarriedStructureState] = useState<CarriedStructure | null>(null);
+  const carriedStructureRef = useRef<CarriedStructure | null>(null);
+  const setCarriedStructure = useCallback((next: CarriedStructure | null) => {
+    carriedStructureRef.current = next;
+    setCarriedStructureState(next);
+  }, []);
+  const pendingStructure = useRef<CarriedStructure | null>(null);
+  // 방 서버가 구조물 옮기기, 물 주기, 랜턴 켜기를 지원하는지이다. 예전 서버에서는 이 동작들을 숨긴다.
+  const [roomStructureActions, setRoomStructureActions] = useState(false);
+  const [wateredAt, setWateredAt] = useState<Record<string, number>>({});
+  const lastWaterAt = useRef(0);
+  const markWatered = useCallback((id: string) => {
+    const at = Date.now();
+    setWateredAt((current) => ({ ...current, [id]: at }));
+    setTimeout(() => {
+      if (!alive.current) return;
+      setWateredAt((current) => {
+        if (current[id] !== at) return current;
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+    }, WATERED_MS);
+  }, []);
   const reducedMotion = useReducedEmoteMotion();
   const [others, setOthers] = useState<Record<string, RemotePlayer>>({});
   const [motion, setMotion] = useState<Record<string, { facing: 1 | -1; walking: boolean }>>({});
@@ -258,7 +294,8 @@ export function Game({
   const buildAvailable = useRef(false);
   const buildMenu = useRef<React.ComponentRef<typeof View>>(null);
   const buildTrigger = useRef<React.ComponentRef<typeof View>>(null);
-  const sittableChairRef = useRef<Chair | null>(null);
+  /** F 키가 실행할 가장 가까운 대상의 주 동작이다. 앉기, 물 주기, 랜턴 켜기, 내려놓기 중 하나이다. */
+  const primaryActionRef = useRef<(() => void) | null>(null);
   const [emoteOpen, setEmoteOpen] = useState(false);
   const emoteOpenRef = useRef(false);
   const emotesAvailable = useRef(false);
@@ -566,7 +603,7 @@ export function Game({
 
   const sitOnChair = useCallback((chair: Chair) => {
     const now = Date.now();
-    if (acting.current || carryIdRef.current || pendingHold.current || now < stunUntilRef.current || now < mySpawnAt.current + PARACHUTE_LAND_MS) return;
+    if (acting.current || carryIdRef.current || pendingHold.current || carriedStructureRef.current || pendingStructure.current || now < stunUntilRef.current || now < mySpawnAt.current + PARACHUTE_LAND_MS) return;
     closeBuildMenu();
     closeEmotePicker();
     if (isRoom) {
@@ -597,7 +634,7 @@ export function Game({
     const seatedOrPending = isRoom
       ? !!(localSeatRef.current.seatedChairId || localSeatRef.current.pendingSitChairId)
       : !!privateSeatRef.current;
-    return ready && !seatedOrPending && !acting.current && !panelRef.current && !carryIdRef.current &&
+    return ready && !seatedOrPending && !acting.current && !panelRef.current && !carryIdRef.current && !carriedStructureRef.current &&
       linkRef.current === "online" && now >= stunUntilRef.current && now >= mySpawnAt.current + PARACHUTE_LAND_MS &&
       !tackle.current && (!isRoom || !!roomDetailRef.current?.allowInteraction);
   }, [isRoom]);
@@ -706,10 +743,10 @@ export function Game({
           standUp();
           return;
         }
-        if (sittableChairRef.current) {
+        if (primaryActionRef.current) {
           event.preventDefault();
           clear();
-          sitOnChair(sittableChairRef.current);
+          primaryActionRef.current();
           return;
         }
       }
@@ -756,7 +793,7 @@ export function Game({
       document.removeEventListener("visibilitychange", clear);
       clear();
     };
-  }, [closeBuildMenu, closeEmotePicker, isRoom, sitOnChair, standUp, startTackle, toggleBuildMenu, toggleEmotePicker]);
+  }, [closeBuildMenu, closeEmotePicker, isRoom, standUp, startTackle, toggleBuildMenu, toggleEmotePicker]);
 
   useEffect(() => {
     let frame = 0;
@@ -899,11 +936,13 @@ export function Game({
     }, actionDuration(kind, name));
   }, []);
 
+  const dropStructureRef = useRef<(spot?: Point) => void>(() => undefined);
   const stunPlayer = useCallback(() => {
     stunUntilRef.current = Math.max(stunUntilRef.current, Date.now() + STUN_MS);
     tackle.current = null;
     pendingHold.current = null;
     standUp();
+    dropStructureRef.current(clampToGarden(meRef.current));
     const droppedId = carryIdRef.current;
     if (!droppedId) return;
     const dropSpot = clampToGarden(meRef.current);
@@ -1136,6 +1175,10 @@ export function Game({
           setRoomChairs(message.chairs);
           setRoomDecorations(message.decorations);
           setRoomSeatsSupported(message.seats !== undefined);
+          setRoomStructureActions(message.structureActions === true);
+          pendingStructure.current = null;
+          setCarriedStructure(null);
+          setWateredAt({});
           const initialSeats: Record<string, string> = {};
           const initialChairMap = new Map((message.chairs ?? []).map((chair) => [chair.id, chair]));
           const seatPosByPeer = new Map<string, Point>();
@@ -1163,6 +1206,7 @@ export function Game({
               custom: member.custom,
               muted: member.muted,
               carrying: member.carrying,
+              carryingStructure: member.carryingStructure,
               x: seatPos ? seatPos.x : center,
               y: seatPos ? seatPos.y : center,
             };
@@ -1211,6 +1255,7 @@ export function Game({
               custom: m.custom,
               muted: m.muted,
               carrying: m.carrying,
+              carryingStructure: m.carryingStructure,
               x: center,
               y: center,
             },
@@ -1345,6 +1390,46 @@ export function Game({
           }
           break;
         }
+        case "structureHeld": {
+          const held = { kind: message.kind, id: message.id };
+          if (message.playerId === myId.current) {
+            const wanted = sameStructure(pendingStructure.current, held);
+            pendingStructure.current = null;
+            if (sameStructure(carriedStructureRef.current, held)) break;
+            const busy = acting.current || !!carryIdRef.current || !!carriedStructureRef.current || Date.now() < stunUntilRef.current;
+            if (wanted && !busy) setCarriedStructure(held);
+            else roomSocket.current?.placeStructure(held.kind, held.id);
+          } else {
+            setOthers((cur) => (cur[message.playerId] ? { ...cur, [message.playerId]: { ...cur[message.playerId], carryingStructure: held } } : cur));
+          }
+          break;
+        }
+        case "structureReleased": {
+          const held = { kind: message.kind, id: message.id };
+          if (message.playerId === myId.current) {
+            if (sameStructure(pendingStructure.current, held)) pendingStructure.current = null;
+            if (sameStructure(carriedStructureRef.current, held)) setCarriedStructure(null);
+          } else {
+            setOthers((cur) => (cur[message.playerId] && sameStructure(cur[message.playerId].carryingStructure, held)
+              ? { ...cur, [message.playerId]: { ...cur[message.playerId], carryingStructure: undefined } }
+              : cur));
+          }
+          break;
+        }
+        case "structureDenied": {
+          const held = { kind: message.kind, id: message.id };
+          if (sameStructure(pendingStructure.current, held)) {
+            pendingStructure.current = null;
+            flash(message.reason === "forbidden" ? "notice.noPermission" : `structure.${message.reason}`);
+          } else if (sameStructure(carriedStructureRef.current, held)) {
+            setCarriedStructure(null);
+          }
+          break;
+        }
+        case "watered": {
+          if (!roomBlocksRef.current.blockedPeerIds.includes(message.playerId)) markWatered(message.id);
+          break;
+        }
         case "blocksUpdated": {
           roomBlocksRef.current = message.blocks;
           setRoomBlocks(message.blocks);
@@ -1476,11 +1561,15 @@ export function Game({
             flash("build.decorationLimit", { n: MAX_DECORATIONS });
             break;
           }
+          if (message.error === "STRUCTURE_HELD") {
+            flash("structure.held");
+            break;
+          }
           flash(message.error === "LOGIN_REQUIRED" ? "notice.chatLogin" : message.error === "GARDEN_FULL" ? "notice.gardenFull" : "notice.requestFailed");
           break;
       }
     },
-    [flash, handleMeshMessage, playRemote, t],
+    [flash, handleMeshMessage, markWatered, playRemote, setCarriedStructure, t],
   );
 
   // --- Legacy public garden connection -----------------------------------------------------------------------
@@ -1646,6 +1735,8 @@ export function Game({
       setLocalSeat(EMPTY_LOCAL_SEAT);
       privateSeatRef.current = null;
       setPrivateSeatChairId(null);
+      pendingStructure.current = null;
+      setCarriedStructure(null);
       closeBuildMenu();
       setLink(nextLink);
       setPanel(null);
@@ -1657,7 +1748,7 @@ export function Game({
       setPlaying(false);
       void hidePlayback();
     },
-    [audio, closeBuildMenu],
+    [audio, closeBuildMenu, setCarriedStructure],
   );
 
   const connect = useCallback(async () => {
@@ -1673,6 +1764,9 @@ export function Game({
     setLocalSeat(EMPTY_LOCAL_SEAT);
     setRoomSeatsSupported(false);
     setRoomDecorations(undefined);
+    setRoomStructureActions(false);
+    pendingStructure.current = null;
+    setCarriedStructure(null);
     setLink("entering");
     setEnterError("");
     try {
@@ -1733,6 +1827,8 @@ export function Game({
             setRoomSeats({});
             localSeatRef.current = EMPTY_LOCAL_SEAT;
             setLocalSeat(EMPTY_LOCAL_SEAT);
+            pendingStructure.current = null;
+            setCarriedStructure(null);
             setLink("lost");
           }
         });
@@ -1860,7 +1956,7 @@ export function Game({
   const lift = (speaker: Speaker) => {
     if (!canEditSpeaker(speaker)) return;
     if (Date.now() < stunUntilRef.current) return;
-    if (acting.current || carryId || pendingHold.current || mySeatedChairId || myPendingChairId) return;
+    if (acting.current || carryId || pendingHold.current || carriedStructureRef.current || pendingStructure.current || mySeatedChairId || myPendingChairId) return;
     if (online) {
       pendingHold.current = speaker;
       if (isRoom) roomSocket.current?.hold(speaker.id, facing);
@@ -1888,7 +1984,7 @@ export function Game({
 
   const placeChair = () => {
     closeBuildMenu(true);
-    if (!canCreate || acting.current || carryIdRef.current || Date.now() < stunUntilRef.current) return;
+    if (!canCreate || acting.current || carryIdRef.current || carriedStructureRef.current || Date.now() < stunUntilRef.current) return;
     if (mySeatedChairId || myPendingChairId) standUp();
     const existing = isRoom ? roomChairs : gardenRef.current.chairs ?? NO_CHAIRS;
     if (!existing) return;
@@ -1913,7 +2009,7 @@ export function Game({
 
   const placeDecoration = (kind: DecorationKind) => {
     closeBuildMenu(true);
-    if (!canCreate || acting.current || carryIdRef.current || Date.now() < stunUntilRef.current) return;
+    if (!canCreate || acting.current || carryIdRef.current || carriedStructureRef.current || Date.now() < stunUntilRef.current) return;
     if (mySeatedChairId || myPendingChairId) standUp();
     const existing = isRoom ? roomDecorations : gardenRef.current.decorations ?? NO_DECORATIONS;
     if (!existing) return;
@@ -1933,11 +2029,72 @@ export function Game({
     else onGarden({ ...gardenRef.current, decorations: gardenRef.current.decorations?.filter((item) => item.id !== id) });
   };
 
+  const structureActionsOn = !online || (isRoom && roomStructureActions);
+  const canEditStructure = (item: { ownerKey?: string }) => canEditOthers || (isRoom && signedIn && !!ownerKey && item.ownerKey === ownerKey);
+
+  /** 의자나 장식을 머리 위로 든다. 방에서는 서버가 허락한 뒤에 든다. */
+  const liftStructure = (target: CarriedStructure) => {
+    if (!structureActionsOn || Date.now() < stunUntilRef.current) return;
+    if (acting.current || carryIdRef.current || pendingHold.current || carriedStructureRef.current || pendingStructure.current || mySeatedChairId || myPendingChairId) return;
+    closeBuildMenu();
+    closeEmotePicker();
+    if (isRoom) {
+      pendingStructure.current = target;
+      roomSocket.current?.liftStructure(target.kind, target.id);
+      return;
+    }
+    setCarriedStructure(target);
+  };
+
+  /** 들고 있는 구조물을 한 걸음 앞(또는 `spot`)에 내려놓는다. 방에서는 바로 옮겨 보이고 서버가 확정한다. */
+  const putDownStructure = (spot?: Point) => {
+    const held = carriedStructureRef.current;
+    if (!held) return;
+    const ahead = toGarden({ x: facingRef.current * 40, y: 14 });
+    const at = clampToGarden(spot ?? { x: meRef.current.x + ahead.x, y: meRef.current.y + ahead.y });
+    setCarriedStructure(null);
+    if (isRoom) {
+      if (held.kind === "chair") {
+        const next = moveStructure(roomChairsRef.current ?? [], held.id, at);
+        roomChairsRef.current = next;
+        setRoomChairs(next);
+      } else {
+        setRoomDecorations((current) => current && moveStructure(current, held.id, at));
+      }
+      roomSocket.current?.placeStructure(held.kind, held.id, at);
+      return;
+    }
+    const current = gardenRef.current;
+    onGarden(held.kind === "chair"
+      ? { ...current, chairs: moveStructure(current.chairs ?? [], held.id, at) }
+      : { ...current, decorations: moveStructure(current.decorations ?? [], held.id, at) });
+  };
+  dropStructureRef.current = putDownStructure;
+
+  const waterPlanter = (planter: Decoration) => {
+    const now = Date.now();
+    if (!structureActionsOn || now - lastWaterAt.current < WATER_GAP_MS) return;
+    lastWaterAt.current = now;
+    markWatered(planter.id);
+    if (isRoom) roomSocket.current?.water(planter.id);
+  };
+
+  const toggleLantern = (lantern: Decoration) => {
+    if (!structureActionsOn || !canEditStructure(lantern)) return;
+    const lit = !isLanternLit(lantern);
+    if (isRoom) {
+      setRoomDecorations((current) => current && setLanternLit(current, lantern.id, lit));
+      roomSocket.current?.setLantern(lantern.id, lit);
+      return;
+    }
+    onGarden({ ...gardenRef.current, decorations: setLanternLit(gardenRef.current.decorations ?? [], lantern.id, lit) });
+  };
+
   const create = () => {
     closeBuildMenu(true);
     if (!canCreate) return;
     if (Date.now() < stunUntilRef.current) return;
-    if (acting.current || carryId || pendingHold.current) return;
+    if (acting.current || carryId || pendingHold.current || carriedStructureRef.current || pendingStructure.current) return;
     if (mySeatedChairId || myPendingChairId) standUp();
     if (placed.length >= MAX_SPEAKERS) return flash("notice.maxSpeakers", { n: MAX_SPEAKERS });
     if (isRoom) mesh.current?.broadcast({ t: "action", name: "create", look: lookOf(defaultSound()), facing });
@@ -2115,6 +2272,23 @@ export function Game({
   }, [others, spawn]);
 
   const myName = online ? entry?.name ?? "…" : settings.name || t("name.me");
+  const decorationById = useMemo(() => new Map(decorations.map((item) => [item.id, item])), [decorations]);
+  const structureLook = useCallback((held: CarriedStructure | null | undefined): CarriedStructureLook | undefined => {
+    if (!held) return undefined;
+    if (held.kind === "chair") return chairById.has(held.id) ? { kind: "chair", lit: true } : undefined;
+    const item = decorationById.get(held.id);
+    return item ? { kind: item.kind, lit: isLanternLit(item) } : undefined;
+  }, [chairById, decorationById]);
+  const heldStructureKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const player of Object.values(others)) if (player.carryingStructure) keys.add(`${player.carryingStructure.kind}:${player.carryingStructure.id}`);
+    if (carriedStructure) keys.add(`${carriedStructure.kind}:${carriedStructure.id}`);
+    return keys;
+  }, [others, carriedStructure]);
+  // 들고 있던 구조물이 배치에서 사라지면(정원 초기화, 다른 편집자) 손을 비운다.
+  useEffect(() => {
+    if (carriedStructure && !structureLook(carriedStructure)) setCarriedStructure(null);
+  }, [carriedStructure, structureLook, setCarriedStructure]);
   const actors: Actor[] = useMemo(() => {
     const list: Actor[] = Object.values(others).map((player) => {
       const remoteAction = remoteActions[player.id];
@@ -2141,6 +2315,7 @@ export function Game({
         bonk: blocked ? undefined : bonks[player.id],
         spawnedAt: spawns[player.id],
         carrying: remoteAction ? undefined : held ? lookOf(held.sound) : undefined,
+        carryingStructure: remoteAction ? undefined : structureLook(player.carryingStructure),
         action: remoteAction,
       };
     });
@@ -2163,20 +2338,21 @@ export function Game({
       bonk: bonks.me,
       spawnedAt: spawns.me,
       carrying: action ? undefined : carried ? lookOf(carried.sound) : undefined,
+      carryingStructure: action ? undefined : structureLook(carriedStructure),
       grayscaleProp: !!carried && mutedSpeakerIds.has(carried.id),
       action,
     });
     return list;
-  }, [others, remoteActions, placed, motion, bubbles, bonks, spawns, me, myName, place, facing, walking, playing, staminaUi, settings.character, settings.customCharacter, carried, action, isLocalTest, testName, testPlace, roomBlocks, mutedSpeakerIds, emotes, seatByPeer, chairById, mySeatedChairId]);
+  }, [others, remoteActions, placed, motion, bubbles, bonks, spawns, me, myName, place, facing, walking, playing, staminaUi, settings.character, settings.customCharacter, carried, action, isLocalTest, testName, testPlace, roomBlocks, mutedSpeakerIds, emotes, seatByPeer, chairById, mySeatedChairId, structureLook, carriedStructure]);
 
   const liftable = useMemo(() => {
-    if (carryId || action || mySeatedChairId || myPendingChairId) return null;
+    if (carryId || carriedStructure || action || mySeatedChairId || myPendingChairId) return null;
     return placed
       .filter((speaker) => !heldIds.has(speaker.id) && canEditSpeaker(speaker))
       .map((speaker) => ({ speaker, gap: distance(speaker, me) }))
       .filter((item) => item.gap <= PICK_UP_TILES)
       .sort((a, b) => a.gap - b.gap)[0]?.speaker ?? null;
-  }, [canEditSpeaker, carryId, action, mySeatedChairId, myPendingChairId, placed, heldIds, me]);
+  }, [canEditSpeaker, carryId, carriedStructure, action, mySeatedChairId, myPendingChairId, placed, heldIds, me]);
 
   /*
   const bonkable = useMemo(() => {
@@ -2189,16 +2365,8 @@ export function Game({
   */
 
   const markers: Marker[] = [];
-  if (liftable) {
-    markers.push({
-      id: "lift",
-      x: liftable.x,
-      y: liftable.y,
-      offsetX: 66,
-      offsetY: -34,
-      content: <Btn small variant="mint" title={t("near.lift")} onPress={() => lift(liftable)} testID="speaker-lift" />,
-    });
-  }
+  const fKey = Platform.OS === "web" ? " (F)" : "";
+  let primaryAction: (() => void) | null = null;
   /*
   if (bonkable) {
     markers.push({
@@ -2212,6 +2380,7 @@ export function Game({
   }
   */
   if (carried && !action) {
+    primaryAction = putDown;
     markers.push({
       id: "hold",
       x: me.x,
@@ -2226,30 +2395,43 @@ export function Game({
       ),
     });
   }
+  if (carriedStructure && !action) {
+    primaryAction = () => putDownStructure();
+    markers.push({
+      id: "structure-hold",
+      x: me.x,
+      y: me.y,
+      offsetX: wide ? 96 : 0,
+      offsetY: wide ? -30 : 34,
+      content: (
+        <BubbleMenu
+          key={`hold-${carriedStructure.kind}-${carriedStructure.id}`}
+          open
+          direction="right"
+          role="none"
+          reducedMotion={reducedMotion}
+          items={[{ key: "put", label: t("hold.putDown") + fKey, testID: "structure-put-down", variant: "mint", onPress: () => putDownStructure() }]}
+        />
+      ),
+    });
+  }
 
-  const canSitNow = !action && !carryId && !mySeatedChairId && !myPendingChairId && (!isRoom || roomSeatsSupported);
-  const sittableChair = canSitNow
-    ? chairs
-      .filter((chair) => !isRoom || !roomSeats[chair.id])
-      .map((chair) => ({ chair, gap: distance(chair, me) }))
-      .filter(({ gap }) => gap <= PICK_UP_TILES)
-      .sort((a, b) => a.gap - b.gap)[0]?.chair ?? null
-    : null;
-  sittableChairRef.current = sittableChair;
-
+  const canSitNow = !action && !carryId && !carriedStructure && !mySeatedChairId && !myPendingChairId && (!isRoom || roomSeatsSupported);
+  const handsFree = !action && !carryId && !carriedStructure && !mySeatedChairId && !myPendingChairId;
   const activeSeatChair = mySeatedChairId
     ? chairById.get(mySeatedChairId)
     : myPendingChairId
       ? chairById.get(myPendingChairId)
       : undefined;
   if (mySeatedChairId && activeSeatChair) {
+    primaryAction = standUp;
     markers.push({
       id: "chair-stand",
       x: activeSeatChair.x,
       y: activeSeatChair.y,
       offsetX: 66,
       offsetY: -30,
-      content: <Btn small variant="mint" title={t("seat.stand") + (Platform.OS === "web" ? " (F)" : "")} onPress={standUp} testID="chair-stand" />,
+      content: <Btn small variant="mint" title={t("seat.stand") + fKey} onPress={standUp} testID="chair-stand" />,
     });
   } else if (myPendingChairId && activeSeatChair) {
     markers.push({
@@ -2260,48 +2442,74 @@ export function Game({
       offsetY: -30,
       content: <Btn small variant="plain" title={t("seat.pending")} disabled onPress={() => undefined} testID="chair-sit-pending" />,
     });
-  } else if (sittableChair) {
-    markers.push({
-      id: "chair-sit",
-      x: sittableChair.x,
-      y: sittableChair.y,
-      offsetX: 66,
-      offsetY: -30,
-      content: <Btn small variant="mint" title={t("seat.sit") + (Platform.OS === "web" ? " (F)" : "")} onPress={() => sitOnChair(sittableChair)} testID="chair-sit" />,
-    });
   }
 
-  const removableChair = !action && !carryId && !mySeatedChairId && !myPendingChairId && chairs
-    .filter((chair) => (!isRoom || !roomSeats[chair.id]) && (canEditOthers || (isRoom && signedIn && chair.ownerKey === ownerKey && !!ownerKey)))
-    .map((chair) => ({ chair, gap: distance(chair, me) }))
-    .filter(({ gap }) => gap <= PICK_UP_TILES)
-    .sort((a, b) => a.gap - b.gap)[0]?.chair;
-  if (removableChair) {
+  // 가까운 스피커, 의자, 장식 가운데 가장 가까운 하나에만 동작 말풍선을 띄워 버튼이 겹치지 않게 한다.
+  type NearTarget = { id: string; x: number; y: number; gap: number; items: BubbleItem[]; primary: (() => void) | null };
+  const nearTargets: NearTarget[] = [];
+  if (handsFree) {
+    if (liftable) {
+      nearTargets.push({
+        id: `speaker-${liftable.id}`, x: liftable.x, y: liftable.y, gap: distance(liftable, me),
+        items: [{ key: "lift", label: t("near.lift"), testID: "speaker-lift", variant: "mint", onPress: () => lift(liftable) }],
+        primary: null,
+      });
+    }
+    for (const chair of chairs) {
+      const gap = distance(chair, me);
+      if (gap > PICK_UP_TILES || heldStructureKeys.has(`chair:${chair.id}`)) continue;
+      const occupied = isRoom ? !!roomSeats[chair.id] : privateSeatChairId === chair.id;
+      if (occupied) continue;
+      const items: BubbleItem[] = [];
+      const sit = canSitNow ? () => sitOnChair(chair) : null;
+      if (sit) items.push({ key: "sit", label: t("seat.sit") + fKey, testID: "chair-sit", variant: "mint", onPress: sit });
+      if (structureActionsOn && canEditStructure(chair)) items.push({ key: "lift", label: t("near.lift"), testID: "chair-lift", onPress: () => liftStructure({ kind: "chair", id: chair.id }) });
+      if (canEditStructure(chair)) items.push({ key: "remove", label: t("build.removeChair"), testID: "remove-chair", onPress: () => removeChair(chair.id) });
+      if (items.length) nearTargets.push({ id: `chair-${chair.id}`, x: chair.x, y: chair.y, gap, items, primary: sit });
+    }
+    for (const item of decorations) {
+      const gap = distance(item, me);
+      if (gap > PICK_UP_TILES || heldStructureKeys.has(`decoration:${item.id}`)) continue;
+      const editable = canEditStructure(item);
+      const items: BubbleItem[] = [];
+      let primary: (() => void) | null = null;
+      if (structureActionsOn && item.kind === "planter") {
+        primary = () => waterPlanter(item);
+        items.push({ key: "water", label: t("structure.water") + fKey, testID: "planter-water", variant: "mint", onPress: primary });
+      }
+      if (structureActionsOn && item.kind === "lantern" && editable) {
+        primary = () => toggleLantern(item);
+        items.push({ key: "light", label: t(isLanternLit(item) ? "structure.lightOff" : "structure.lightOn") + fKey, testID: "lantern-toggle", variant: "mint", onPress: primary });
+      }
+      if (structureActionsOn && editable) items.push({ key: "lift", label: t("near.lift"), testID: "decoration-lift", onPress: () => liftStructure({ kind: "decoration", id: item.id }) });
+      if (editable) items.push({ key: "remove", label: t("build.removeDecoration"), testID: "remove-decoration", onPress: () => removeDecoration(item.id) });
+      if (items.length) nearTargets.push({ id: `decoration-${item.id}`, x: item.x, y: item.y, gap, items, primary });
+    }
+  }
+  const nearest = nearTargets.sort((a, b) => a.gap - b.gap)[0];
+  if (nearest) {
+    if (nearest.primary) primaryAction = nearest.primary;
     markers.push({
-      id: "remove-chair",
-      x: removableChair.x,
-      y: removableChair.y,
-      offsetX: -66,
-      offsetY: -30,
-      content: <Btn small title={t("build.removeChair")} onPress={() => removeChair(removableChair.id)} testID="remove-chair" />,
+      id: "near-actions",
+      x: nearest.x,
+      y: nearest.y,
+      offsetX: 0,
+      offsetY: 30,
+      content: (
+        <BubbleMenu
+          key={nearest.id}
+          open
+          direction="right"
+          role="toolbar"
+          label={nearest.items.map((item) => item.label).join(", ")}
+          testID="near-actions"
+          reducedMotion={reducedMotion}
+          items={nearest.items}
+        />
+      ),
     });
   }
-
-  const removableDecoration = !action && !carryId && !mySeatedChairId && !myPendingChairId && !removableChair && decorations
-    .filter((item) => canEditOthers || (isRoom && signedIn && item.ownerKey === ownerKey && !!ownerKey))
-    .map((item) => ({ item, gap: distance(item, me) }))
-    .filter(({ gap }) => gap <= PICK_UP_TILES)
-    .sort((a, b) => a.gap - b.gap)[0]?.item;
-  if (removableDecoration) {
-    markers.push({
-      id: "remove-decoration",
-      x: removableDecoration.x,
-      y: removableDecoration.y,
-      offsetX: -66,
-      offsetY: -30,
-      content: <Btn small title={t("build.removeDecoration")} onPress={() => removeDecoration(removableDecoration.id)} testID="remove-decoration" />,
-    });
-  }
+  primaryActionRef.current = primaryAction;
 
   const heard = audibleCount(me, audibleSpeakers);
   const visibleChat = useMemo(
@@ -2313,7 +2521,7 @@ export function Game({
   const showEditor = editing && !!carried && !action;
   const showChat = !showEditor && (isLocalTest || (online && link === "online"));
   const showComposer = showChat || (!online && !showEditor);
-  const canOpenBuild = canCreate && !carried && !action && link === "online" && !panel && !askNature && !selectedMember;
+  const canOpenBuild = canCreate && !carried && !carriedStructure && !action && link === "online" && !panel && !askNature && !selectedMember;
   buildAvailable.current = canOpenBuild;
   useEffect(() => {
     if (!canOpenBuild) closeBuildMenu();
@@ -2341,7 +2549,7 @@ export function Game({
     if (!canOpenEmotes) closeEmotePicker();
     else if (emoteOpen && Platform.OS === "web") {
       const picker = emotePicker.current as unknown as HTMLElement | null;
-      picker?.querySelector<HTMLElement>('[role="button"]')?.focus();
+      console.log("DBG emote focus", !!picker, picker?.querySelectorAll("[role=button]").length); picker?.querySelector<HTMLElement>('[role="button"]')?.focus(); console.log("DBG after", document.activeElement?.getAttribute("data-testid"));
     }
   }, [canOpenEmotes, closeEmotePicker, emoteOpen]);
   const emoteLabel = t("emote.open") + (Platform.OS === "web" ? " (E)" : "");
@@ -2439,7 +2647,7 @@ export function Game({
     <View style={{ flex: 1, backgroundColor: colors.sky, flexDirection: "column" }}>
     <View style={{ flex: 1, flexDirection: wide ? "row" : "column" }}>
       <View style={{ flex: 1 }}>
-        <Scene me={me} actors={actors} speakers={speakers} chairs={chairs} decorations={decorations} mutedSpeakerIds={mutedSpeakerIds} onInspectActor={isRoom ? inspectMember : undefined} carriedId={carryId} heldIds={heldIds} chatRipples={chatRipples} markers={markers} onInput={(input, run) => {
+        <Scene me={me} actors={actors} speakers={speakers} chairs={chairs} decorations={decorations} heldStructureKeys={heldStructureKeys} wateredAt={wateredAt} mutedSpeakerIds={mutedSpeakerIds} onInspectActor={isRoom ? inspectMember : undefined} carriedId={carryId} heldIds={heldIds} chatRipples={chatRipples} markers={markers} onInput={(input, run) => {
             joystick.current = input;
             joystickRun.current = run;
           }}
@@ -2462,7 +2670,7 @@ export function Game({
                         variant={buildOpen && canOpenBuild ? "mint" : "primary"}
                         title={t("top.create")}
                         expanded={buildOpen && canOpenBuild}
-                        disabled={!!action || !!carryId}
+                        disabled={!!action || !!carryId || !!carriedStructure}
                         onPress={() => { chatInput.current?.blur(); toggleBuildMenu(); }}
                         testID="structure-create"
                       />
@@ -2514,22 +2722,28 @@ export function Game({
         {showComposer && (
           <View pointerEvents="box-none" style={{ position: "absolute", left: 10, right: wide ? 100 : 10, bottom: insets.bottom + 10, maxWidth: 520, gap: 6 }}>
             {showChat && <ChatLog entries={visibleChat} />}
-            {emoteOpen && canOpenEmotes && (
-              <View
-                ref={emotePicker}
-                accessibilityRole="toolbar"
-                accessibilityLabel={t("emote.open")}
-                testID="emote-picker"
-                style={{ alignSelf: "flex-start", flexDirection: "row", flexWrap: "wrap", gap: 5, padding: 6, borderRadius: 14, borderWidth: 1.5, borderColor: colors.panelEdge, backgroundColor: colors.panel }}
-              >
-                {EMOTE_CHOICES.map((emote) => (
-                  <IconBtn key={emote} label={t(`emote.${emote}`)} onPress={() => sendEmote(emote)} disabled={emoteCooling} testID={`send-emote-${emote}`}>
-                    <T size={22}>{EMOTE_ICONS[emote]}</T>
-                  </IconBtn>
-                ))}
-              </View>
-            )}
             <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "flex-end", gap: 6 }}>
+              {/* 이모트 말풍선은 입력 줄 위에 떠서 채팅 기록과 입력 줄의 크기와 위치를 바꾸지 않는다. */}
+              <BubbleMenu
+                open={emoteOpen && canOpenEmotes}
+                direction="up"
+                round
+                wrap
+                role="toolbar"
+                label={t("emote.open")}
+                testID="emote-picker"
+                menuRef={emotePicker}
+                reducedMotion={reducedMotion}
+                style={{ position: "absolute", left: 0, bottom: "100%", marginBottom: 8, maxWidth: Math.max(BUBBLE_ROW_MIN, width - 20), zIndex: 35 }}
+                items={EMOTE_CHOICES.map((emote) => ({
+                  key: emote,
+                  label: t(`emote.${emote}`),
+                  testID: `send-emote-${emote}`,
+                  disabled: emoteCooling,
+                  icon: <T size={22}>{EMOTE_ICONS[emote]}</T>,
+                  onPress: () => sendEmote(emote),
+                }))}
+              />
               <IconBtn
                 buttonRef={setEmoteTrigger}
                 label={emoteLabel}
@@ -2644,6 +2858,7 @@ export function Game({
           <PresetCard
             garden={garden}
             onApply={(id) => {
+              setCarriedStructure(null);
               setCarryId(null);
               setEditing(false);
               onGarden(applyPreset(garden, id));
@@ -2652,6 +2867,7 @@ export function Game({
             onDelete={(id) => onGarden(deletePreset(garden, id))}
             onReset={() => {
               standUp();
+              setCarriedStructure(null);
               setCarryId(null);
               setEditing(false);
               onGarden(resetGarden());

@@ -493,6 +493,7 @@ flowchart LR
 - Input — A picker selection or a known peer's `emote` frame with a fixed icon ID.
 - Output — A 2.4-second overlay follows the sender's character. The picker closes on an accepted selection, Escape, a toggle, a scene gesture or a panel opening. A 650 ms per-sender delay limits repeats and temporarily dims the choices.
 - Code — `src/domain/emotes.ts` defines the catalog, active emote and timings. `Game.tsx` manages picker focus, routes arrow keys to its choices and sends with the existing WebRTC and Test Garden paths. `Scene.tsx` lays out the bubble and icon side by side in the existing label area.
+- `BubbleMenu.tsx` renders separately animated options above the composer. The wrapper is absolutely positioned relative to the composer and its transparent gaps do not capture pointer events. The chat log and composer keep their normal layout.
 - `EmoteOverlay.tsx` animates a single elapsed value for a short entrance and a 300 ms fade. It is keyed by the emote's display time, so a repeat replays the entrance and an icon revealed after landing starts at its actual age. The scene subscribes to the system's reduced-motion setting and uses a static icon when it is enabled.
 - The room relay and peer parser accept only the catalog IDs. Clients infer the sender from the existing peer connection. The relay and recipient both skip blocked senders.
 
@@ -511,11 +512,12 @@ flowchart LR
 
 ## Building Structures
 
-- Input — Build structure menu selection (Speaker, Chair, Planter, Garden lantern), nearby Sit/Stand actions (button or F), and nearby removal actions.
-- Output — `BuildMenu` renders a nonmodal animated dropdown below the top-left button with small SVG previews, honoring `useReducedEmoteMotion()` and enabling pointer/button input only while open. Speaker uses the existing creation animation and carry controls; Chair, Planter, and Garden lantern place directly at the ground offset in front of the character.
-- Code — `src/components/BuildMenu.tsx`, `src/screens/Game.tsx`, `src/domain/chairs.ts` (`normalizeChairs`, `normalizeDecorations`, `normalizeSeats`, `LocalSeatState` helpers), `src/domain/garden.ts`, `src/api/roomSocket.ts`, `src/game/ChairArt.tsx`, `src/game/DecorationArt.tsx`, `src/game/characters.tsx`, `src/game/imageCharacter.tsx`, and `src/game/Scene.tsx`.
+- Input — Build choices and nearby actions for speakers, chairs, planters and lanterns.
+- Output — `BuildMenu` renders a vertical series of individually animated bubbles with SVG previews. The shared `BubbleMenu` also renders contextual and emote choices. It uses the stagger timings from `src/domain/bubbles.ts`, observes reduced motion, and disables its choices as soon as it closes.
+- Code — `src/components/BuildMenu.tsx`, `src/components/BubbleMenu.tsx`, `src/screens/Game.tsx`, `src/domain/chairs.ts`, `src/domain/garden.ts`, `src/api/roomSocket.ts` and `src/game/Scene.tsx`. `ChairArt.tsx` and `DecorationArt.tsx` supply the carried object and garden art.
 - Capability detection: in room mode, Chair is shown when `roomHello` includes `chairs`, decorations (`planter`, `lantern`) are shown when `roomHello` includes `decorations`, and room seating is enabled when `roomHello` includes `seats`. Decorations stay separate from `chairs` on the wire so older clients never render them as chairs.
 - Seating state machine: in rooms, clicking Sit sends `sit` and displays a pending state until `seat` acknowledges it (or `sitDenied` reports `occupied`/`unavailable`). Moving or pressing Stand clears the local seat immediately, sends an ordered WS `stand`, ignores any late `seat` acceptance for a cancelled request until `stand` returns, and rebroadcasts the player's latest coordinates after authoritative `stand` so P2P packet ordering cannot leave remote players stuck. Seated remote players snap to the chair coordinates and ignore stale P2P `move`/`helloPos` frames while seated. Private garden seating is transient and never persisted.
+- New shared actions are gated by the room's `structureActions` capability. RoomSocket receives carry acknowledgements, release and watering events. Room-controlled position and lantern state arrive through the room layout; the disabled lantern value is optional so old layouts default to lit. Offline changes update the private layout through the existing storage path.
 
 ```mermaid
 flowchart LR
