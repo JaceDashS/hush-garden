@@ -137,63 +137,70 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 
 ### Outward Push
 
-- Input — A joystick with a 100 px radius, held in the run zone.
+- Input — A joystick with a 100 px radius, held in the run zone with the tackle start distance set to 65%.
 - Steps — Push from 70 to 95 px in 50 ms and release. Repeat after holding at 100 px, moving to 105 px and pushing to 125 px in 40 ms. Repeat from 85 to 105 px in 40 ms with the final movement recorded only on release.
 - Result — Each release tackles in its direction and spends 30 stamina if available.
 - Test — `tests/domain.test.ts`, "a recent outward push tackles only from the run ring or beyond".
 
 ### Push From The Center
 
-- Input — A centered joystick with a 100 px radius and the default 65% tackle start distance.
+- Input — A centered joystick with a 100 px radius and the default 120% tackle start distance.
 - Steps — Push straight from 0 to 100 px in 30 ms and release at the edge.
 - Result — The slide icon stays hidden and the release only stops movement.
 - Test: `tests/domain.test.ts`, "a quick push from the center to the edge does not tackle".
 
 ### Run Ring Boundary
 
-- Input — A joystick with a 100 px radius and the default 65% tackle start distance.
+- Input — A joystick with a 100 px radius and the tackle start distance set to 65%.
 - Steps — Push from 60, 64, or 65 px to 95 px in 30 ms and release. Separately, drag from 40 to 90 to 95 px before releasing.
 - Result — Only the push starting at 65 px tackles. The other pushes start inside the ring or gain too little once past it.
 - Test — `tests/domain.test.ts`, "tackle requires the outward push to start at or beyond the run ring" and "a recent outward push tackles only from the run ring or beyond".
 
+### Default Start Boundary
+
+- Input — A joystick with a 100 px radius and the default 120% tackle start distance.
+- Steps — Push from 115 to 140 px in 50 ms and release. Repeat from 120 to 140 px in 50 ms.
+- Result — Only the push starting at 120 px tackles.
+- Test: `tests/domain.test.ts`, "the default tackle starts at one hundred twenty percent of the radius".
+
 ### Tackle Start Setting
 
-- Input — A joystick with a 100 px radius and stored settings with a missing, invalid or out-of-range tackle start distance.
+- Input — A joystick with a 100 px radius and stored settings with a missing, invalid, out-of-range or saved 65% tackle start distance.
 - Steps — Load settings and check the default, limits and 5% steps. In Settings > Controls, set Tackle start distance to 0% and release after a 0 to 100 px push in 30 ms. At 75%, try starting just inside the threshold and at the threshold. At 200%, try pushes from 195 to 230 px in 50 ms, 200 to 210 px in 20 ms, and 200 to 220 or 230 px in 50 ms. Reopen the app to check that the setting is retained.
-- Result — Missing or invalid values load as 65%. Numeric values snap to the nearest allowed step from 0% to 200%. Accessibility increment and decrement move 5 percentage points. At 0%, the slide icon appears for the center push and releasing tackles. At 75%, starting at the threshold and pushing far enough qualifies. At 200%, the pushes from 200 to 220 or 230 px qualify. The slider selection stays saved on the device.
+- Result — Missing or invalid values load as 120% and a saved 65% loads as 65%. Numeric values snap to the nearest allowed step from 0% to 200%. Accessibility increment and decrement move 5 percentage points. At 0%, the slide icon appears for the center push and releasing tackles. At 75%, starting at the threshold and pushing far enough qualifies. At 200%, the pushes from 200 to 220 or 230 px qualify. The slider selection stays saved on the device.
 - Test: `tests/client.test.ts`, "tackle start settings default, clamp, and snap to five percent steps" covers normalization. `tests/domain.test.ts`, "the configured tackle start distance controls which outward pushes qualify" covers gesture thresholds.
 
 ### Steering And Slow Pushes
 
-- Input — A joystick held at full pull to the right for one second.
+- Input — A joystick held at full pull to the right for one second with the tackle start distance set to 65%.
 - Steps — Turn sharply without pushing farther, then release. Separately, push slowly to the edge, make a small fast adjustment near it, or push quickly but stop just short of 95%.
 - Result — None of these releases tackles. At exactly 95% reach, 20% gain and four radii per second a release tackles.
 - Test — `tests/domain.test.ts`, "steering a held run without increasing the pull never tackles" and "tackle requires outer reach, radial gain and radial speed on the same push".
 
 ### Release Timing
 
-- Input — A qualifying outward push in the run zone.
+- Input — A qualifying outward push with the tackle start distance set to 65%.
 - Steps — Release at the same position after 250 ms, and repeat after 251 ms.
 - Result — The release after 250 ms tackles. The later release only stops movement.
 - Test — `tests/domain.test.ts`, "only a push within the rolling flick window counts".
 
 ### Ordinary Stops
 
-- Input — A held run with a steady stick or small jitter, a walk, or a run where the stick moves inward before release.
+- Input — A held run with a steady stick or small jitter, a walk, or a run where the stick moves inward before release, with the tackle start distance set to 65%.
 - Steps — Release after holding steady or walking. Repeat while easing back toward the center, both inside and outside the run zone. Repeat while turning and moving inward, and after pushing outward and then backing off.
 - Result — Movement stops without a tackle.
 - Test — `tests/domain.test.ts`, "holding, returning toward the center, and releasing while walking do not tackle".
 
 ### End Events
 
-- Input — A qualifying run-zone flick on touch or mouse.
+- Input — A qualifying flick on touch or mouse with the default 120% tackle start distance.
 - Steps — Cancel the touch or blur the window during the mouse drag. In a separate mouse attempt, release outside the scene.
 - Result — The cancellations stop movement. The mouse release is handled by the window listener and can tackle.
 
 ### Tackle Ready Indicator
 
-- Input — A player with stamina using a finger or a mouse in the garden, and an exhausted player for a repeat attempt.
-- Steps — Hold the stick in the run zone, then flick outward to the edge. In separate attempts, release immediately, hold still until the gesture expires, return to the walk zone, or cancel the drag. Repeat the flick with an exhausted player.
+- Input — A player with stamina using a finger or a mouse in the garden at the default 120% tackle start distance, and an exhausted player for a repeat attempt.
+- Steps — Start past the drawn edge at 120% of the radius and flick outward at least another 20% of the radius. In separate attempts, release immediately, hold still until the gesture expires, return to the walk zone, or cancel the drag. Repeat the flick with an exhausted player.
 - Result — A large slide icon (`joystick-tackle-ready`) appears centered in the base, clear of the knob. The neutral base, dashed mint run ring and mint knob keep their colors. The icon disappears on expiry or loss of qualifying reach, even while still running. Release removes the joystick and tackles only if the gesture still qualifies. Cancelling removes the joystick, and an exhausted player gets neither the icon nor a tackle.
 
 ## Louder When Closer

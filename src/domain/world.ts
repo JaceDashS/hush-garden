@@ -111,7 +111,7 @@ const FLICK_INWARD_TOLERANCE = 0.08;
 export const TACKLE_START_MIN = 0;
 export const TACKLE_START_MAX = 2;
 export const TACKLE_START_STEP = 0.05;
-export const TACKLE_START_DEFAULT = JOYSTICK_RUN_ZONE;
+export const TACKLE_START_DEFAULT = 1.2;
 
 /** Recent raw joystick offsets, including the last known position before the window. */
 export type StickTrack = readonly (Point & { arrivedAt: number; at: number })[];

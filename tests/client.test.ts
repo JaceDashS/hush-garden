@@ -48,20 +48,20 @@ test("server messages are validated and unknown ones are dropped", () => {
 test("settings fall back to defaults and keep valid values", () => {
   const device = deviceLanguage();
   assert.deepEqual(normalizeSettings(null), { ...DEFAULT_SETTINGS, language: device });
-  assert.deepEqual(normalizeSettings({ volume: 7, mono: "yes", cue: "loud", consent: "yes", character: "dragon", chatColor: "red", language: "xx", natureSounds: "maybe" }), { volume: 1, mono: false, cue: "tone", chatNotifications: true, tackleStart: 0.65, consent: false, character: "bunny", customCharacter: "", chatColor: "", name: "", language: device, natureSounds: "ask", speakerPresets: [] });
+  assert.deepEqual(normalizeSettings({ volume: 7, mono: "yes", cue: "loud", consent: "yes", character: "dragon", chatColor: "red", language: "xx", natureSounds: "maybe" }), { volume: 1, mono: false, cue: "tone", chatNotifications: true, tackleStart: 1.2, consent: false, character: "bunny", customCharacter: "", chatColor: "", name: "", language: device, natureSounds: "ask", speakerPresets: [] });
   assert.deepEqual(normalizeSettings({ volume: 0.25, mono: true, cue: "dip", chatNotifications: false, tackleStart: 0, consent: true, character: "panda", customCharacter: "0123456789abcdef0123456789abcdef", chatColor: "#8FD6B4", name: " Momo ", language: "ja", natureSounds: "no" }), { volume: 0.25, mono: true, cue: "dip", chatNotifications: false, tackleStart: 0, consent: true, character: "panda", customCharacter: "0123456789abcdef0123456789abcdef", chatColor: "#8fd6b4", name: "Momo", language: "ja", natureSounds: "no", speakerPresets: [] });
   assert.equal(normalizeSettings({ customCharacter: "../x" }).customCharacter, "");
   assert.equal(normalizeSettings({ name: "admin" }).name, "");
 });
 
 test("tackle start settings default, clamp, and snap to five percent steps", () => {
-  assert.equal(normalizeSettings({}).tackleStart, 0.65);
+  assert.equal(normalizeSettings({}).tackleStart, 1.2);
   assert.equal(normalizeSettings({ tackleStart: 2.5 }).tackleStart, 2);
   assert.equal(normalizeSettings({ tackleStart: -1 }).tackleStart, 0);
   assert.equal(normalizeSettings({ tackleStart: 0.33 }).tackleStart, 0.35);
   assert.equal(normalizeSettings({ tackleStart: 1.33 }).tackleStart, 1.35);
   for (const invalid of ["x", Number.NaN, Number.POSITIVE_INFINITY]) {
-    assert.equal(normalizeSettings({ tackleStart: invalid }).tackleStart, 0.65);
+    assert.equal(normalizeSettings({ tackleStart: invalid }).tackleStart, 1.2);
   }
   for (const tackleStart of [0, 0.65, 1.35, 2]) {
     const stored = JSON.parse(JSON.stringify({ character: "bunny", tackleStart }));
