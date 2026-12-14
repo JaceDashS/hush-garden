@@ -6,6 +6,21 @@ export const STRUCTURE_NAME_MAX_LENGTH = 24;
 export const DECORATION_KINDS = ["planter", "lantern"] as const;
 export type DecorationKind = (typeof DECORATION_KINDS)[number];
 export type BuildableStructure = "chair" | DecorationKind;
+export const BUILDABLE_STRUCTURES = ["chair", ...DECORATION_KINDS] as const;
+
+/** Picks uniformly among the permitted kinds with room in their collection. */
+export function randomStructureKind(
+  showChair: boolean,
+  showDecorations: boolean,
+  chairCount: number,
+  decorationCount: number,
+  random = Math.random,
+): BuildableStructure | undefined {
+  const kinds = BUILDABLE_STRUCTURES.filter((kind) => kind === "chair"
+    ? showChair && chairCount < MAX_CHAIRS
+    : showDecorations && decorationCount < MAX_DECORATIONS);
+  return kinds.length ? kinds[Math.floor(random() * kinds.length)] : undefined;
+}
 
 export interface Chair extends Point {
   id: string;
@@ -49,6 +64,30 @@ export type StructureKind = "chair" | "decoration";
 export interface CarriedStructure {
   kind: StructureKind;
   id: string;
+}
+
+/** Replaces a held private garden structure, preserving its identity and placement. */
+export function changeStructureKind(
+  chairs: readonly Chair[],
+  decorations: readonly Decoration[],
+  held: CarriedStructure,
+  kind: BuildableStructure,
+): { chairs: Chair[]; decorations: Decoration[]; held: CarriedStructure } | null {
+  const item = (held.kind === "chair" ? chairs : decorations).find(({ id }) => id === held.id);
+  if (!item || kind === ("kind" in item ? item.kind : "chair")) return null;
+  const { id, x, y, name, ownerKey } = item;
+  const base = { id, x, y, ...(name !== undefined ? { name } : {}), ...(ownerKey !== undefined ? { ownerKey } : {}) };
+  if (kind === "chair") {
+    if (chairs.length >= MAX_CHAIRS || chairs.some((chair) => chair.id === id)) return null;
+    return { chairs: [...chairs, base], decorations: decorations.filter((decoration) => decoration.id !== id), held: { kind: "chair", id } };
+  }
+  if (decorations.length >= MAX_DECORATIONS) return null;
+  const decoration = { ...base, kind };
+  if (held.kind === "decoration") {
+    return { chairs: [...chairs], decorations: decorations.map((other) => other.id === id ? decoration : other), held };
+  }
+  if (decorations.some((other) => other.id === id)) return null;
+  return { chairs: chairs.filter((chair) => chair.id !== id), decorations: [...decorations, decoration], held: { kind: "decoration", id } };
 }
 
 /** 물을 준 화분이 젖은 모습으로 보이는 시간이다. */

@@ -650,7 +650,7 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ## Building Structures
 
 - Input — An empty-handed player in a private garden or a room.
-- Steps — Open Build with B or click, navigate with Up/Down/Enter/Escape, choose Structures and configure a chair, planter, and garden lantern. Place them, sit on the chair (F or button), move to stand up, verify occupied removal rejection and room seat races/cancel-before-ack/late-join, apply a speaker preset, and reset the garden.
+- Steps — Open Build with B or click, navigate with Up/Down/Enter/Escape, and choose Structures. Build and place a chair, planter and lantern, selecting their kinds in the private garden's held editor or building until each appears in a room. Sit on the chair (F or button), move to stand up, verify occupied removal rejection and room seat races/cancel-before-ack/late-join, apply a speaker preset, and reset the garden.
 - Result — The dropdown anchors below the top-left button without blocking the scene, closes on emote picker/chat/ground gesture/other panels, and returns focus to the Build button. Sitting eases the character onto the chair, blocks tackles/lifting, stands on movement, and cancels pending sits cleanly before rebroadcasting position on authoritative release. Planter and lantern persist offline, sync separately from chairs in rooms, survive speaker presets, and clear on garden reset.
 - Test: `tests/domain.test.ts` covers decoration normalization, old payload compatibility, speaker-only presets, garden reset, structure helpers (`setLanternLit`, `isLanternLit`, `moveStructure`, `readCarriedStructure`, `sameStructure`), and the room seat state machine (`requestRoomSit`, `cancelOrStandRoomSeat`, `applyLocalSeatAck`, `applyLocalSeatDenied`, `applyLocalStandAck`). `tests/client.test.ts` covers `roomHello` capability detection (`chairs`, `decorations`, `seats`, `structureActions`), member `carryingStructure`, `decorations` with `lit`, `seat`, `stand`, `sitDenied`, `structureHeld`, `structureReleased`, `structureDenied` and `watered` decoding. Platform `services/api/scripts/test-hush-garden-rooms.ts` covers simultaneous guests, late join, occupied removal rejection, carrying/sitting mutual exclusion, block invariants, leave/kick/reconnect release, and decoration permissions/limits.
 - [Design](../../../design/app/10-garden.md#building-structures).
@@ -685,8 +685,9 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ### Make And Carry
 
 - Input — A player with empty hands in a private garden or a room with building enabled.
-- Steps — Open Build. Choose Speaker to confirm it still starts directly. Reopen Build and select Structures, then choose a structure and cancel. Choose again, set a name or change the orientation or light, and confirm. Wait for the animation, then put the object down. Observe from another participant's screen.
-- Result — Cancelling returns to structure selection without adding an object. On confirmation the character plays the creation animation and ends holding the configured object overhead. The other participant sees the same creation and carry. The configuration stays applied after placement.
+- Steps — Open Build and select Structures. Wait for the animation and put the object down. Repeat with only one collection under its limit and then with all allowed collections full. Observe room building from another participant's screen.
+- Result — Selection starts creation immediately and the character ends holding an unnamed random structure of an available kind. A full collection is excluded from the draw. When every allowed collection is full, the limit message appears. Room observers see the same creation and carry.
+- Test: `tests/domain.test.ts`, "random building chooses uniformly from allowed structure kinds with capacity".
 
 ### Move While Carrying A Structure
 
@@ -705,9 +706,15 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ### Edit A Held Structure
 
 - Input — A held chair, planter or lantern in a private garden or a room supporting structure editing.
-- Steps — Open Edit after the lift or creation. Set a name, flip the chair or switch off the lantern, and save. Put it down and reload or join as another participant. Sit on the flipped chair, then lift it and cancel a draft edit.
-- Result — The preview changes immediately. The character keeps carrying the object on save. The label, chair direction and lantern light state match the saved values after reload or room join. A seated character faces the direction of the chair. Cancelling preserves the previous settings.
-- Test — Web checks covered the reversed seated pose, both preview light states, and saving the chair direction and lantern light across a private garden reload. The room tests cover sharing and restoring the chair orientation.
+- Steps — Open Edit after the lift or creation. Enter a name and submit it or leave the field. Flip the chair or switch off the lantern, then close the panel. Put the item down and reload or join as another participant.
+- Result — Edit uses the speaker panel in both gardens. The switch changes the held item. The name is applied once when committed. The label, chair direction and lantern light state persist after placement. A seated character faces the direction of the chair. Room editing keeps its existing permissions.
+
+### Change The Held Kind
+
+- Input — A named chair held in a private or Test Garden, with room for decorations.
+- Steps — Open Edit and choose Garden lantern, then Chair. Try changing to a kind whose collection is full. Open Edit again in a shared room that supports structure editing.
+- Result — The object changes in hand and keeps its id, name and position while moving between collections. The lantern starts lit and the chair starts unflipped. Full destinations are disabled. The room editor offers the supported field edits.
+- Test: `tests/domain.test.ts`, "changing a private held structure moves it between collections and resets kind specific properties".
 
 ### Lift And Discard
 

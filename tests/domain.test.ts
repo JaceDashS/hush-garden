@@ -17,17 +17,20 @@ import { TACKLE_EFFECT_MS, TACKLE_MS, slidePose, tackleDust, tackleTarget } from
 import { PARACHUTE_HEIGHT, PARACHUTE_LAND_MS, PARACHUTE_MS, parachuteAt } from "../src/domain/spawn.ts";
 import {
   EMPTY_LOCAL_SEAT,
+  MAX_CHAIRS,
   MAX_DECORATIONS,
   applyLocalSeatAck,
   applyLocalSeatDenied,
   applyLocalStandAck,
   cancelOrStandRoomSeat,
+  changeStructureKind,
   chairFacing,
   isLanternLit,
   moveStructure,
   normalizeChairs,
   normalizeDecorations,
   normalizeSeats,
+  randomStructureKind,
   readCarriedStructure,
   renameStructure,
   requestRoomSit,
@@ -38,6 +41,43 @@ import {
   startSeatApproach,
 } from "../src/domain/chairs.ts";
 import { bubbleWindow } from "../src/domain/bubbles.ts";
+
+test("random building chooses uniformly from allowed structure kinds with capacity", () => {
+  const choose = (roll: number) => randomStructureKind(true, true, 0, 0, () => roll);
+  assert.equal(choose(0), "chair");
+  assert.equal(choose(1 / 3), "planter");
+  assert.equal(choose(2 / 3), "lantern");
+  assert.equal(randomStructureKind(false, true, 0, 0, () => 0), "planter");
+  assert.equal(randomStructureKind(true, false, 0, 0, () => 0.99), "chair");
+  assert.equal(randomStructureKind(true, true, MAX_CHAIRS, 0, () => 0.99), "lantern");
+  assert.equal(randomStructureKind(true, true, 0, MAX_DECORATIONS, () => 0.99), "chair");
+  assert.equal(randomStructureKind(true, true, MAX_CHAIRS, MAX_DECORATIONS), undefined);
+  assert.equal(randomStructureKind(false, false, 0, 0), undefined);
+});
+
+test("changing a private held structure moves it between collections and resets kind specific properties", () => {
+  const base = { id: "held", name: "Porch", x: 4, y: 5 };
+  const chair = { ...base, flipped: true as const };
+  const chairRef = { kind: "chair", id: base.id } as const;
+  const decorationRef = { kind: "decoration", id: base.id } as const;
+  const lantern = { ...base, kind: "lantern" } as const;
+
+  assert.deepEqual(changeStructureKind([chair], [], chairRef, "lantern"), {
+    chairs: [], decorations: [lantern], held: decorationRef,
+  });
+  assert.deepEqual(changeStructureKind([], [{ ...lantern, lit: false }], decorationRef, "chair"), {
+    chairs: [base], decorations: [], held: chairRef,
+  });
+  assert.deepEqual(changeStructureKind([], [lantern], decorationRef, "planter"), {
+    chairs: [], decorations: [{ ...base, kind: "planter" }], held: decorationRef,
+  });
+  const fullChairs = Array.from({ length: MAX_CHAIRS }, (_, i) => ({ ...base, id: `chair-${i}` }));
+  const fullDecorations = Array.from({ length: MAX_DECORATIONS }, (_, i) => ({ ...lantern, id: `decoration-${i}` }));
+  assert.equal(changeStructureKind(fullChairs, [lantern], decorationRef, "chair"), null);
+  assert.equal(changeStructureKind([chair], fullDecorations, chairRef, "planter"), null);
+  assert.equal(changeStructureKind([], [lantern, ...fullDecorations.slice(1)], decorationRef, "planter"), null);
+  assert.equal(changeStructureKind([], [], chairRef, "lantern"), null);
+});
 
 /** A brown noise at the given volume with no oscillators, so its loudest part is the noise. */
 const noiseAt = (level: number): SynthSound => ({ ...defaultSound(), noise: { color: "brown", level }, oscillators: [] });

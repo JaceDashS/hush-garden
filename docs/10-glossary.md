@@ -216,7 +216,7 @@ An in app writing dialog that posts a public comment with the canonical product 
 
 ## Placed Structure
 
-- A movable garden object placed through Build structure. Speakers provide tunable audio, chairs seat one player, planters can be watered and garden lanterns can be switched on or off. Players who may edit a structure can lift it and put it down elsewhere.
+- A movable garden object placed through Build. Speaker builds a tunable audio source and Structures builds a random chair, planter or garden lantern. Chairs seat one player, planters can be watered and garden lanterns can be switched on or off. Players who may edit a structure can lift it and put it down elsewhere.
 - UI text — 물 주기 / Water, 불 켜기 / Turn on, 불 끄기 / Turn off.
 - Code — `Speaker`, `Chair`, `Decoration`, `BuildMenu`, `Game` and `Scene`.
 - [Building Structures](design/app/10-garden.md#building-structures).

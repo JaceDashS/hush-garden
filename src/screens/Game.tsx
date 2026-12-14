@@ -53,7 +53,7 @@ import { BuildMenu } from "../components/BuildMenu";
 import { BubbleMenu, type BubbleItem } from "../components/BubbleMenu";
 import { SOUND_KEY_CODE, SoundButton } from "../components/SoundButton";
 import { SpeakerEditor } from "../components/SpeakerEditor";
-import { StructureEditor } from "../components/StructureEditor";
+import { StructureEditor, type StructureEditorHandle } from "../components/StructureEditor";
 import { clearPatch, startPatch, usePatchState } from "../audio/patchSession";
 import { API_ORIGIN, TEST_GARDEN } from "../config";
 import { actionDuration, actionKindOf, liftTravel, type ActionName, type GroundSpot } from "../domain/actions";
@@ -65,8 +65,10 @@ import {
   MAX_DECORATIONS,
   WATERED_MS,
   chairFacing,
+  changeStructureKind,
   isLanternLit,
   moveStructure,
+  randomStructureKind,
   renameStructure,
   sameStructure,
   setChairFlipped,
@@ -102,8 +104,7 @@ import { isNotificationWindowBackground, sendNearbyChatNotification } from "../n
 import type { Settings } from "../settings";
 import { Btn, GearIcon, IconBtn, Input, Modal, T, colors } from "../ui";
 
-type Panel = null | "settings" | "presets" | "login" | "room" | "structure" | "build-structure";
-type BuildPage = "categories" | "structures";
+type Panel = null | "settings" | "presets" | "login" | "room";
 type ActionLook = NonNullable<Actor["action"]>["look"];
 type GardenPlayer = RemotePlayer & { seatApproach?: SeatApproach };
 
@@ -213,6 +214,9 @@ export function Game({
     return () => clearInterval(timer);
   }, [action]);
   const [editing, setEditing] = useState(false);
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
+  const structureEditorRef = useRef<StructureEditorHandle>(null);
   const [nameError, setNameError] = useState<TextKey | "">("");
 
   const [link, setLink] = useState<Link>(
@@ -259,6 +263,7 @@ export function Game({
   const [carriedStructure, setCarriedStructureState] = useState<CarriedStructure | null>(null);
   const carriedStructureRef = useRef<CarriedStructure | null>(null);
   const setCarriedStructure = useCallback((next: CarriedStructure | null) => {
+    if (carriedStructureRef.current && carriedStructureRef.current.id !== next?.id) setEditing(false);
     carriedStructureRef.current = next;
     setCarriedStructureState(next);
   }, []);
@@ -322,9 +327,6 @@ export function Game({
   const changeSpeakersRef = useRef<(next: Speaker[], changedId?: string) => void>(() => undefined);
   const [buildOpen, setBuildOpen] = useState(false);
   const buildOpenRef = useRef(false);
-  const [buildPage, setBuildPageState] = useState<BuildPage>("categories");
-  const buildPageRef = useRef<BuildPage>("categories");
-  const [buildDraft, setBuildDraft] = useState<BuildableStructure | null>(null);
   const buildAvailable = useRef(false);
   const buildMenu = useRef<React.ComponentRef<typeof View>>(null);
   const buildTrigger = useRef<React.ComponentRef<typeof View>>(null);
@@ -338,10 +340,6 @@ export function Game({
   const [emoteCooling, setEmoteCooling] = useState(false);
   const [emotes, setEmotes] = useState<Record<string, ActiveEmote>>({});
   const lastEmoteSentAt = useRef(0);
-  const setBuildPage = useCallback((page: BuildPage) => {
-    buildPageRef.current = page;
-    setBuildPageState(page);
-  }, []);
   const closeBuildMenu = useCallback((restoreFocus = false) => {
     if (!buildOpenRef.current) return;
     buildOpenRef.current = false;
@@ -359,18 +357,10 @@ export function Game({
       closeBuildMenu(true);
     } else if (buildAvailable.current) {
       closeEmotePicker();
-      setBuildPage("categories");
       buildOpenRef.current = true;
       setBuildOpen(true);
     }
-  }, [closeBuildMenu, closeEmotePicker, setBuildPage]);
-  const cancelBuildDraft = useCallback(() => {
-    setBuildDraft(null);
-    setPanel(null);
-    setBuildPage("structures");
-    buildOpenRef.current = true;
-    setBuildOpen(true);
-  }, [setBuildPage]);
+  }, [closeBuildMenu, closeEmotePicker]);
   const toggleEmotePicker = useCallback(() => {
     if (emoteOpenRef.current) {
       closeEmotePicker(true);
@@ -754,10 +744,12 @@ export function Game({
       if (event.key === "Escape" && !event.repeat) {
         event.preventDefault();
         clear();
-        if (panelRef.current === "build-structure") cancelBuildDraft();
-        else if (buildOpenRef.current && buildPageRef.current === "structures") setBuildPage("categories");
-        else if (buildOpenRef.current) closeBuildMenu(true);
+        if (buildOpenRef.current) closeBuildMenu(true);
         else if (emoteOpenRef.current) closeEmotePicker(true);
+        else if (!panelRef.current && editingRef.current) {
+          structureEditorRef.current?.commitName();
+          setEditing(false);
+        }
         else setPanel((open) => (open ? null : typing ? open : "settings"));
         return;
       }
@@ -857,7 +849,7 @@ export function Game({
       document.removeEventListener("visibilitychange", clear);
       clear();
     };
-  }, [cancelBuildDraft, closeBuildMenu, closeEmotePicker, isRoom, setBuildPage, standUp, startTackle, toggleBuildMenu, toggleEmotePicker]);
+  }, [closeBuildMenu, closeEmotePicker, isRoom, standUp, startTackle, toggleBuildMenu, toggleEmotePicker]);
 
   useEffect(() => {
     let frame = 0;
@@ -871,8 +863,7 @@ export function Game({
       const stick = joystick.current;
       // Landing under the parachute holds the character still, like a stun.
       const stunned = now < stunUntilRef.current || now < mySpawnAt.current + PARACHUTE_LAND_MS;
-      const editingStructure = panelRef.current === "structure" || panelRef.current === "build-structure";
-      const input = acting.current || stunned || editingStructure ? { x: 0, y: 0 } : stick.x || stick.y ? stick : keysToInput(keys.current);
+      const input = acting.current || stunned ? { x: 0, y: 0 } : stick.x || stick.y ? stick : keysToInput(keys.current);
       const dive = tackle.current;
       if (dive && (stunned || now >= dive.until)) tackle.current = null;
       const diving = dive && !stunned && previous < dive.until ? dive : null;
@@ -2134,13 +2125,20 @@ export function Game({
     }, groundSpotFor(meRef.current, spot, facing), spot);
   };
 
-  const selectStructureToBuild = (kind: BuildableStructure) => {
+  const showChair = !online || (roomStructureBuild && roomChairs !== undefined);
+  const showDecorations = !online || (roomStructureBuild && roomDecorations !== undefined);
+  const buildRandomStructure = () => {
     closeBuildMenu();
-    setBuildDraft(kind);
-    setPanel("build-structure");
+    if (!showChair && !showDecorations) return;
+    const chairCount = isRoom ? roomChairsRef.current?.length ?? MAX_CHAIRS : gardenRef.current.chairs?.length ?? 0;
+    const decorationCount = isRoom ? roomDecorationsRef.current?.length ?? MAX_DECORATIONS : gardenRef.current.decorations?.length ?? 0;
+    const kind = randomStructureKind(showChair, showDecorations, chairCount, decorationCount);
+    if (kind) buildStructure(kind);
+    else if (showChair) flash("build.chairLimit", { n: MAX_CHAIRS });
+    else flash("build.decorationLimit", { n: MAX_DECORATIONS });
   };
 
-  const buildStructure = (kind: BuildableStructure, { name, lit, flipped }: StructureEdits) => {
+  const buildStructure = (kind: BuildableStructure) => {
     if (!canCreate || linkRef.current !== "online" || acting.current || carryIdRef.current || carriedStructureRef.current || Date.now() < stunUntilRef.current) return;
     if (pendingHold.current || pendingStructure.current || (online && !roomStructureBuild)) return;
     const isChair = kind === "chair";
@@ -2153,52 +2151,63 @@ export function Game({
     if (existing.length >= limit) return flash(isChair ? "build.chairLimit" : "build.decorationLimit", { n: limit });
     const connection = roomSocket.current;
     if (isRoom && !connection) return;
-    setBuildDraft(null);
-    setPanel(null);
     if (mySeatedChairId || myPendingChairId) standUp();
-    const item = { id: newId(), ...clampToGarden(meRef.current), ...(name ? { name } : {}) };
-    const chair: Chair = { ...item, ...(flipped ? { flipped: true } : {}) };
-    const decoration: Decoration | undefined = isChair ? undefined : { ...item, kind, ...(kind === "lantern" && lit === false ? { lit: false } : {}) };
+    const item = { id: newId(), ...clampToGarden(meRef.current) };
+    const decoration: Decoration | undefined = isChair ? undefined : { ...item, kind };
     const held: CarriedStructure = { kind: isChair ? "chair" : "decoration", id: item.id };
     if (isRoom && connection) {
       pendingStructure.current = held;
       if (decoration) connection.placeDecoration(decoration, true);
-      else connection.placeChair(chair, true);
+      else connection.placeChair(item, true);
       return;
     }
-    play("create", { kind, lit: lit !== false, flipped: chair.flipped }, () => {
+    play("create", { kind, lit: true }, () => {
       const latest = gardenRef.current;
       if (Date.now() >= stunUntilRef.current) setCarriedStructure(held);
       onGarden(decoration
         ? { ...latest, decorations: [...(latest.decorations ?? NO_DECORATIONS), decoration] }
-        : { ...latest, chairs: [...(latest.chairs ?? NO_CHAIRS), chair] });
+        : { ...latest, chairs: [...(latest.chairs ?? NO_CHAIRS), item] });
     });
   };
 
   const structureActionsOn = !online || (isRoom && roomStructureActions);
   const canEditStructure = (item: { ownerKey?: string }) => canEditOthers || (isRoom && signedIn && !!ownerKey && item.ownerKey === ownerKey);
   const canEditHeldStructure = !!heldStructureItem && canEditStructure(heldStructureItem) && (!online || (isRoom && roomStructureEdit));
+  const canEditHeldSpeaker = !!carried && canEditSpeaker(carried);
   useEffect(() => {
-    if (panel === "structure" && !canEditHeldStructure) setPanel(null);
-  }, [canEditHeldStructure, panel]);
+    if (editing && !canEditHeldStructure && !canEditHeldSpeaker) setEditing(false);
+  }, [editing, canEditHeldStructure, canEditHeldSpeaker]);
 
   const saveHeldStructure = (edits: StructureEdits) => {
     if (!canEditHeldStructure || !carriedStructure || !sameStructure(carriedStructureRef.current, carriedStructure) || acting.current) return;
-    setPanel(null);
     const { kind, id } = carriedStructure;
     if (isRoom) {
       roomSocket.current?.editStructure(kind, id, edits);
     } else {
       const { name, lit, flipped } = edits;
       const current = gardenRef.current;
+      let next: MyGarden;
       if (kind === "chair") {
         const renamed = renameStructure(current.chairs ?? NO_CHAIRS, id, name);
-        onGarden({ ...current, chairs: flipped === undefined ? renamed : setChairFlipped(renamed, id, flipped) });
+        next = { ...current, chairs: flipped === undefined ? renamed : setChairFlipped(renamed, id, flipped) };
       } else {
         const renamed = renameStructure(current.decorations ?? NO_DECORATIONS, id, name);
-        onGarden({ ...current, decorations: lit === undefined ? renamed : setLanternLit(renamed, id, lit) });
+        next = { ...current, decorations: lit === undefined ? renamed : setLanternLit(renamed, id, lit) };
       }
+      gardenRef.current = next;
+      onGarden(next);
     }
+  };
+
+  const changeHeldStructureKind = (kind: BuildableStructure) => {
+    if (online || !canEditHeldStructure || !carriedStructure || !sameStructure(carriedStructureRef.current, carriedStructure) || acting.current) return;
+    const current = gardenRef.current;
+    const changed = changeStructureKind(current.chairs ?? NO_CHAIRS, current.decorations ?? NO_DECORATIONS, carriedStructure, kind);
+    if (!changed) return;
+    const next = { ...current, chairs: changed.chairs, decorations: changed.decorations };
+    gardenRef.current = next;
+    onGarden(next);
+    if (!sameStructure(carriedStructure, changed.held)) setCarriedStructure(changed.held);
   };
 
   /** 의자나 장식을 머리 위로 든다. 방에서는 서버가 허락한 뒤에 든다. */
@@ -2222,7 +2231,10 @@ export function Game({
     const held = carriedStructureRef.current;
     if (!held || acting.current) return;
     if (isRoom) {
-      if (roomStructureDiscard) roomSocket.current?.discardStructure(held.kind, held.id);
+      if (roomStructureDiscard) {
+        setEditing(false);
+        roomSocket.current?.discardStructure(held.kind, held.id);
+      }
       return;
     }
     setCarriedStructure(null);
@@ -2236,6 +2248,7 @@ export function Game({
   const putDownStructure = (spot?: Point) => {
     const held = carriedStructureRef.current;
     if (!held || (!spot && (acting.current || Date.now() < stunUntilRef.current))) return;
+    if (!spot) structureEditorRef.current?.commitName();
     const ahead = toGarden({ x: facingRef.current * 40, y: 14 });
     const at = clampToGarden(spot ?? { x: meRef.current.x + ahead.x, y: meRef.current.y + ahead.y });
     if (!spot && !reducedMotionRef.current) {
@@ -2594,7 +2607,7 @@ export function Game({
       content: (
         <View style={{ flexDirection: "row", gap: 6 }}>
           <Btn small variant="mint" title={t("hold.putDown")} onPress={putDown} testID="speaker-put-down" />
-          {!editing && <Btn small title={t("hold.edit")} onPress={() => setEditing(true)} testID="speaker-edit" />}
+          {!editing && canEditHeldSpeaker && <Btn small title={t("hold.edit")} onPress={() => setEditing(true)} testID="speaker-edit" />}
         </View>
       ),
     });
@@ -2609,7 +2622,7 @@ export function Game({
       offsetY: wide ? -30 : 34,
       content: (
         <BubbleMenu
-          key={`hold-${carriedStructure.kind}-${carriedStructure.id}`}
+          key={`hold-${carriedStructure.id}`}
           open
           direction="right"
           role="none"
@@ -2617,7 +2630,7 @@ export function Game({
           reducedMotion={reducedMotion}
           items={[
             { key: "put", label: t("hold.putDown") + fKey, testID: "structure-put-down", variant: "mint", onPress: () => putDownStructure() },
-            ...(canEditHeldStructure ? [{ key: "edit", label: t("hold.edit"), testID: "structure-edit", onPress: () => setPanel("structure") }] : []),
+            ...(!editing && canEditHeldStructure ? [{ key: "edit", label: t("hold.edit"), testID: "structure-edit", onPress: () => setEditing(true) }] : []),
             ...(!isRoom || roomStructureDiscard ? [{
               key: "discard",
               label: t(carriedStructure.kind === "chair" ? "build.removeChair" : "build.removeDecoration"),
@@ -2730,7 +2743,7 @@ export function Game({
       : chatLog,
     [chatLog, roomBlocks],
   );
-  const showEditor = editing && !!carried && !action;
+  const showEditor = editing && (canEditHeldSpeaker || canEditHeldStructure) && !action;
   const showChat = !showEditor && (isLocalTest || (online && link === "online"));
   const showComposer = showChat || (!online && !showEditor);
   const canOpenBuild = canCreate && !carried && !carriedStructure && !action && link === "online" && !panel && !askNature && !selectedMember;
@@ -2744,7 +2757,7 @@ export function Game({
       });
       return () => cancelAnimationFrame(frame);
     }
-  }, [canOpenBuild, closeBuildMenu, buildOpen, buildPage]);
+  }, [canOpenBuild, closeBuildMenu, buildOpen]);
   const buildLabel = t("top.create") + (Platform.OS === "web" ? " (B)" : "");
   const setBuildTrigger = useCallback((node: React.ComponentRef<typeof View> | null) => {
     buildTrigger.current = node;
@@ -2889,16 +2902,13 @@ export function Game({
                       />
                       <BuildMenu
                         open={buildOpen && canOpenBuild}
-                        page={buildPage}
                         reducedMotion={reducedMotion}
                         maxWidth={Math.min(260, Math.max(180, width - 20))}
                         menuRef={buildMenu}
-                        showChair={!online || (roomStructureBuild && roomChairs !== undefined)}
-                        showDecorations={!online || (roomStructureBuild && roomDecorations !== undefined)}
+                        showChair={showChair}
+                        showDecorations={showDecorations}
                         onBuildSpeaker={create}
-                        onShowStructures={() => setBuildPage("structures")}
-                        onSelectStructure={selectStructureToBuild}
-                        onBack={() => setBuildPage("categories")}
+                        onBuildStructure={buildRandomStructure}
                       />
                     </View>
                   )
@@ -2985,9 +2995,9 @@ export function Game({
         )}
       </View>
 
-      {showEditor && carried && (
+      {showEditor && (
         <View style={wide ? { width: 380, backgroundColor: colors.panel, borderLeftWidth: 2, borderLeftColor: colors.panelEdge, paddingTop: insets.top } : { height: "56%", backgroundColor: colors.panel, borderTopWidth: 2, borderTopColor: colors.panelEdge, paddingBottom: insets.bottom }}>
-          <SpeakerEditor
+          {carried && canEditHeldSpeaker ? <SpeakerEditor
             speaker={carried}
             onChange={(speaker) => changeSpeakers(updateSpeaker(placedRef.current, speaker.id, { name: speaker.name, sound: speaker.sound }), speaker.id)}
             onClose={() => setEditing(false)}
@@ -2996,7 +3006,17 @@ export function Game({
             presets={settings.speakerPresets}
             onSavePreset={onSaveSpeakerPreset}
             onDeletePreset={onDeleteSpeakerPreset}
-          />
+          /> : heldStructureItem && canEditHeldStructure && <StructureEditor
+            key={heldStructureItem.id}
+            ref={structureEditorRef}
+            item={heldStructureItem}
+            canName={!online || roomStructureEdit}
+            canFlipChair={!online || roomChairFlip}
+            canChangeKind={!online ? (kind) => kind === "chair" ? chairs.length < MAX_CHAIRS : decorations.length < MAX_DECORATIONS : undefined}
+            onKindChange={changeHeldStructureKind}
+            onChange={saveHeldStructure}
+            onClose={() => setEditing(false)}
+          />}
         </View>
       )}
     </View>
@@ -3031,16 +3051,6 @@ export function Game({
       <Modal hidden={panel !== "settings"} onClose={() => setPanel(null)}>
         {settingsCard}
       </Modal>
-      {panel === "structure" && canEditHeldStructure && heldStructureItem && (
-        <Modal onClose={() => setPanel(null)}>
-          <StructureEditor key={heldStructureItem.id} kind={"kind" in heldStructureItem ? heldStructureItem.kind : "chair"} item={heldStructureItem} canFlipChair={!online || roomChairFlip} onCancel={() => setPanel(null)} onSave={saveHeldStructure} />
-        </Modal>
-      )}
-      {panel === "build-structure" && buildDraft && (
-        <Modal onClose={cancelBuildDraft}>
-          <StructureEditor key={buildDraft} kind={buildDraft} canName={!online || roomStructureEdit} canFlipChair={!online || roomChairFlip} onCancel={cancelBuildDraft} onSave={(edits) => buildStructure(buildDraft, edits)} />
-        </Modal>
-      )}
       {panel === "login" && (
         <Modal onClose={() => setPanel(null)}>
           <LoginCard client={client} onLoggedIn={afterLogin} onClose={() => setPanel(null)} />

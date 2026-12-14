@@ -73,7 +73,7 @@ const COMPOSITION_SUBMIT_DELAY_MS = 30;
 
 type InputHandle = React.ComponentRef<typeof TextInput>;
 
-export function Input({ label, value, onChangeText, secure, onSubmit, onFocus, testID, maxLength, placeholder, inputRef, autoFocus, submitBehavior }: { label: string; value: string; onChangeText: (text: string) => void; secure?: boolean; onSubmit?: () => void; onFocus?: () => void; testID?: string; maxLength?: number; placeholder?: string; inputRef?: React.Ref<InputHandle>; autoFocus?: boolean; submitBehavior?: "submit" }) {
+export function Input({ label, value, onChangeText, secure, onSubmit, onFocus, onBlur, testID, maxLength, placeholder, inputRef, autoFocus, submitBehavior }: { label: string; value: string; onChangeText: (text: string) => void; secure?: boolean; onSubmit?: () => void; onFocus?: () => void; onBlur?: () => void; testID?: string; maxLength?: number; placeholder?: string; inputRef?: React.Ref<InputHandle>; autoFocus?: boolean; submitBehavior?: "submit" }) {
   const submitRef = useRef(onSubmit);
   submitRef.current = onSubmit;
   const lastSubmitAt = useRef(0);
@@ -105,7 +105,7 @@ export function Input({ label, value, onChangeText, secure, onSubmit, onFocus, t
     else if (inputRef) (inputRef as React.MutableRefObject<InputHandle | null>).current = instance;
   };
   return (
-    <TextInput ref={setRef} autoFocus={autoFocus} onFocus={onFocus} submitBehavior={submitBehavior}
+    <TextInput ref={setRef} autoFocus={autoFocus} onFocus={onFocus} onBlur={onBlur} submitBehavior={submitBehavior}
       onKeyPress={(event) => {
         const key = event.nativeEvent as unknown as KeyboardEvent;
         const composing = key.isComposing || key.keyCode === 229;

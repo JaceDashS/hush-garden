@@ -376,7 +376,7 @@ stateDiagram-v2
 - An oscillator panel has a dark display with two cycles of the wave, drawn taller as the level rises; four wave buttons that show the wave as a picture; and a frequency knob (logarithmic) and a level knob.
 - A knob turns by `(right − up) / 170 px` of drag, so vertical and horizontal drags both work.
 - Dragged controls call the drag lock while a finger is down; the editor's scroll view stops scrolling meanwhile. On the web they also set `touch-action: none` so the browser does not scroll with the same touch.
-- The editor is a side panel on screens at least 820 px wide and a bottom sheet of 56% of the height otherwise.
+- The speaker and structure editors share one panel in `Game`. It is 380 px wide on screens at least 820 px wide and a bottom sheet of 56% of the height otherwise. The carried item determines the content.
 - Scenario: On a phone the player drags the OSC A level knob up by 50 px → the level rises by about 0.29, the wave in the display grows, and the list does not scroll.
 
 ## Top Bar And Settings
@@ -514,9 +514,9 @@ flowchart LR
 ## Building Structures
 
 - Input — Build choices and nearby actions for speakers, chairs, planters and lanterns.
-- Output — `BuildMenu` renders an animated category page for Structures and Speaker and a second page with the available structures. The shared `BubbleMenu` also renders contextual and emote choices. It observes reduced motion and disables its choices as soon as it closes.
+- Output — `BuildMenu` renders two animated choices, Structures and Speaker. The shared `BubbleMenu` also renders contextual and emote choices. It observes reduced motion and disables its choices as soon as it closes.
 - Code — `src/components/BuildMenu.tsx`, `src/components/BubbleMenu.tsx`, `src/screens/Game.tsx`, `src/domain/chairs.ts`, `src/domain/garden.ts`, `src/api/roomSocket.ts` and `src/game/Scene.tsx`. `ChairArt.tsx` and `DecorationArt.tsx` supply the carried object and garden art.
-- Creation — For structures, `StructureEditor` drafts the initial properties. Confirming puts those properties directly into the new object and starts the existing character-specific `create` animation. Offline the action ends in a carry. In rooms advertising `structureBuild`, a single `structureHeld` event includes the configured object and carries it for the builder and observers. Late joiners receive the carried state in the room snapshot.
+- Creation — `randomStructureKind()` chooses uniformly among permitted kinds below `MAX_CHAIRS` or the shared `MAX_DECORATIONS` limit. `buildStructure()` rechecks availability before the existing character-specific `create` animation or room placement request. Offline the action ends in a carry. In rooms advertising `structureBuild`, a single `structureHeld` event includes the new object and carries it for the builder and observers. Late joiners receive the carried state in the room snapshot.
 - Capability detection: in room mode, Chair is shown when `roomHello` includes `chairs`, decorations (`planter`, `lantern`) are shown when `roomHello` includes `decorations`, and room seating is enabled when `roomHello` includes `seats`. Decorations stay separate from `chairs` on the wire so older clients never render them as chairs.
 - Seating state machine: in rooms, clicking Sit sends `sit` and displays a pending state until `seat` acknowledges it (or `sitDenied` reports `occupied`/`unavailable`). Moving or pressing Stand clears the local seat immediately, sends an ordered WS `stand`, ignores any late `seat` acceptance for a cancelled request until `stand` returns, and rebroadcasts the player's latest coordinates after authoritative `stand`. Seated players ignore stale P2P `move`/`helloPos` frames. Private garden seating is transient.
 - Seating animation: `seatApproachAt` eases the character from the current position to the chair, then raises the character into the seated pose. The camera follows the approach locally and observers animate from the last rendered peer position. Movement interrupts the approach at the current position. Reduced motion and late-join snapshots show the final pose immediately.
@@ -528,7 +528,8 @@ flowchart LR
 - Movement — The action timer releases the movement lock when the animation ends. The game reactivates its mounted guard whenever effects restart so an open garden can finish its actions after Fast Refresh.
 - Put-down animation — The local action and positioned `structureReleased` events use the reversed lift timeline. `Scene` projects the destination relative to the character each frame and enlarges the carried art to ground size. `heldStructureKeys` hides the ground copy and its actions until the animation finishes. Reduced motion shows the placed object immediately.
 - Discard — The held controls send `discardStructure` in rooms advertising `structureDiscard`. The server checks the carry and broadcasts the removed object and released hands. The offline action removes the item from the saved garden and clears the carry.
-- Editing — `StructureEditor` drafts the optional name, chair orientation and lantern light before saving. Its preview uses the same art as the garden. Offline it updates the current garden. In rooms advertising `structureEdit`, the editor sends `editStructure` for the held object and the server broadcasts the updated layout. Servers advertise chair orientation support with `chairFlip`.
+- Editing — `StructureEditor` uses the speaker editor's panel. It commits the name on submit, blur or close and sends switch changes immediately. In private and Test Gardens, `changeStructureKind()` updates the appropriate collections and carry together, preserving the id, position and name. The picture for a different kind is disabled when its collection is full. The new kind uses its default attributes.
+- Room editing — In rooms advertising `structureEdit`, the editor sends `editStructure` and the server broadcasts the updated layout. Chair orientation also requires `chairFlip`. The kind chooser is hidden in rooms because discard releases and deletes the original before a separate placement can be checked for permissions or capacity. Placement can fail independently and assigns ownership to the builder.
 - Watering and lanterns — `waterPlanter()` marks the planter in `wateredAt` for `WATERED_MS`, and `Scene` draws `PlanterArt` wet with `WaterDrops` (static under reduced motion). `toggleLantern()` uses `setLanternLit()`; `isLanternLit()` reads a missing `lit` as on, and `LanternArt` draws its glow and light pool only when lit.
 - New shared actions are gated by the room's `structureActions` capability. RoomSocket receives carry acknowledgements, release and watering events. Room-controlled position and lantern state arrive through the room layout; the disabled lantern value is optional so old layouts default to lit. Offline changes update the private layout through the existing storage path.
 
@@ -536,9 +537,9 @@ flowchart LR
 flowchart LR
     A["Build (B)"] --> B[Speaker]
     A --> C[Structures]
-    C --> D["Chair / Planter / Garden lantern"]
-    D --> H["Configure and confirm"]
-    H --> I["Create and carry"]
+    C --> D["Choose an available kind at random"]
+    D --> I["Create and carry"]
+    I --> H["Edit in the shared panel"]
     I --> J[Put down]
     J -- Chair --> E["Sit (F)"]
     E --> F[Seated on chair]
