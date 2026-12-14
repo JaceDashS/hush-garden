@@ -654,6 +654,13 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Steps — Choose a chair, planter or lantern. Wait for the animation. Put one object down and remove another while holding it. Observe the room from another participant's screen.
 - Result — The character plays the speaker-making animation and ends holding the selected object overhead. Put down and Remove become available when the animation completes. The other participant sees the same creation and carry, and the object appears on the ground when placed.
 
+### Move While Carrying A Structure
+
+- Input — A chair, planter or lantern in a private garden or shared room, with keyboard or joystick controls.
+- Steps — Create or lift the structure, wait for it to reach the overhead position, then move. In the development build, repeat after Fast Refresh with the garden still open.
+- Result — The character moves with the structure overhead. The held actions remain available, and releasing the movement input stops the character.
+- Test — Local web checks covered keyboard and joystick movement after lifting a chair following Fast Refresh, and keyboard movement with a newly built planter offline and lantern in a room.
+
 ### Put Down A Structure
 
 - Input — A character holding a chair, planter or lantern in a private garden or a shared room.

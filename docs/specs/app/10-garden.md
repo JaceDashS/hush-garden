@@ -272,7 +272,7 @@ A player can carry one structure at a time. An occupied chair cannot be lifted o
 
 Making a chair, planter or lantern plays the character's speaker-making animation with the selected object. The character ends holding it overhead. Put down places it at the chosen spot, and Remove discards it from the character's hands. Both actions appear after the animation.
 
-Lifting a placed chair or decoration plays the same pose and timing as lifting a speaker, with the selected object rising from the ground. Put down plays the reverse motion and lowers the structure from the character's hands onto its new spot. Participants see it settle in the same place. With reduced motion, placing is immediate. Rooms advertise in-hand building and discarding support separately.
+Lifting a placed chair or decoration plays the same pose and timing as lifting a speaker, with the selected object rising from the ground. After creating or lifting a structure, the character can walk while holding it overhead. Put down plays the reverse motion and lowers the structure from the character's hands onto its new spot. Participants see it settle in the same place. With reduced motion, placing is immediate. Rooms advertise in-hand building and discarding support separately.
 
 Room seating waits for the server and displays a pending state followed by an occupied or unavailable message when it fails. On acceptance, the character takes a short step toward the chair and settles onto the seat. Nearby participants see the same transition for built-in and custom characters. Movement interrupts the approach and releases the chair. With reduced motion, the character takes the seated pose immediately. Seated players cannot tackle or lift. On web, F performs the nearby primary action.
 

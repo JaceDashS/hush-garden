@@ -571,17 +571,18 @@ export function Game({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [audio, place]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // Effects can restart while the game and its animation timers are still mounted.
+    alive.current = true;
+    return () => {
       alive.current = false;
       for (const timer of Object.values(bonkTimers.current)) clearTimeout(timer);
       bonkTimers.current = {};
       for (const timer of Object.values(remoteTimers.current)) clearTimeout(timer);
       remoteTimers.current = {};
       void hidePlayback();
-    },
-    [],
-  );
+    };
+  }, []);
 
   const triggerBonkEffect = useCallback((actorKey: string, role: ImpactRole) => {
     clearTimeout(bonkTimers.current[actorKey]);
