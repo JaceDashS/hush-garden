@@ -161,7 +161,7 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 
 - Only when the app runs from the development server, the first screen also offers a test garden. The Vercel site and release apps never show it.
 - It works like the private garden but keeps its own speakers, so testing never changes the private garden.
-- It opens with the sound off (the top bar sound button shows sound off); pressing that button turns it on. The master volume setting is unchanged.
+- It opens muted, exactly as if M had been pressed once on entry: the sound button shows muted and M or the button turns the sound on. The master volume setting is unchanged.
 - In the web development build, players who enter Test Garden in tabs under the same browser profile and origin can see one another move and tackle each other. Player names show a short tab identifier. Speaker edits are local to the open tab until it reloads its saved garden.
 - Players in the web test garden can send nearby chat without signing in.
 - In the test garden nature sources can be chosen before the recordings are downloaded (or when the download failed or was declined). They are drawn and light the night like any nature source but stay silent until the recordings are on the device; a note under the source pictures says so.

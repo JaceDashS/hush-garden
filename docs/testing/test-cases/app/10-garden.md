@@ -818,3 +818,9 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Input — A player on the web standing by a lantern, a chair, a planter and a speaker in turn.
 - Steps — Look at the action bubbles and press G at each.
 - Result — Lift (G) is green and the other actions (Turn off (F), Sit (F), Water (F)) are white. G lifts the object; with hands full or nothing nearby it does nothing.
+
+### Test Garden Opens Muted
+
+- Input — The home screen in a development build.
+- Steps — Enter the test garden, then press M.
+- Result — The garden opens muted as if M had been pressed; pressing M turns the sound on and it stays on.

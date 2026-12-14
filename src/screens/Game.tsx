@@ -602,6 +602,20 @@ export function Game({
   const togglePlayRef = useRef(togglePlay);
   togglePlayRef.current = togglePlay;
 
+  // 테스트 정원은 들어오자마자 M 키를 한 번 누른 것처럼 소리를 끈 상태로 시작한다. 소리가 켜지는 순간을 기다렸다가 한 번만 끈다.
+  useEffect(() => {
+    if (mode !== "test") return;
+    let done = false;
+    const muteOnce = () => {
+      if (done || !audio.running) return;
+      done = true;
+      void togglePlayRef.current();
+    };
+    muteOnce();
+    const unsubscribe = audio.subscribe((running) => { if (running) muteOnce(); });
+    return () => { done = true; unsubscribe(); };
+  }, [audio, mode]);
+
   useEffect(() => {
     syncFloatingBubblePlaying(playing);
   }, [playing]);
