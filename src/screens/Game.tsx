@@ -2638,8 +2638,8 @@ export function Game({
       if (occupied) continue;
       const items: BubbleItem[] = [];
       const sit = canSitNow ? () => sitOnChair(chair) : null;
+      if (structureActionsOn && canEditStructure(chair)) items.push({ key: "lift", label: t("near.lift"), testID: "chair-lift", variant: "mint", onPress: () => liftStructure({ kind: "chair", id: chair.id }) });
       if (sit) items.push({ key: "sit", label: t("seat.sit") + fKey, testID: "chair-sit", variant: "mint", onPress: sit });
-      if (structureActionsOn && canEditStructure(chair)) items.push({ key: "lift", label: t("near.lift"), testID: "chair-lift", onPress: () => liftStructure({ kind: "chair", id: chair.id }) });
       if (items.length) nearTargets.push({ id: `chair-${chair.id}`, x: chair.x, y: chair.y, gap, items, primary: sit });
     }
     for (const item of decorations) {
@@ -2648,6 +2648,7 @@ export function Game({
       const editable = canEditStructure(item);
       const items: BubbleItem[] = [];
       let primary: (() => void) | null = null;
+      if (structureActionsOn && editable) items.push({ key: "lift", label: t("near.lift"), testID: "decoration-lift", variant: "mint", onPress: () => liftStructure({ kind: "decoration", id: item.id }) });
       if (structureActionsOn && item.kind === "planter") {
         primary = () => waterPlanter(item);
         items.push({ key: "water", label: t("structure.water") + fKey, testID: "planter-water", variant: "mint", onPress: primary });
@@ -2656,7 +2657,6 @@ export function Game({
         primary = () => toggleLantern(item);
         items.push({ key: "light", label: t(isLanternLit(item) ? "structure.lightOff" : "structure.lightOn") + fKey, testID: "lantern-toggle", variant: "mint", onPress: primary });
       }
-      if (structureActionsOn && editable) items.push({ key: "lift", label: t("near.lift"), testID: "decoration-lift", onPress: () => liftStructure({ kind: "decoration", id: item.id }) });
       if (items.length) nearTargets.push({ id: `decoration-${item.id}`, x: item.x, y: item.y, gap, items, primary });
     }
   }

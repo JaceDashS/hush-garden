@@ -631,8 +631,8 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ### Nearby Structure Actions
 
 - Input — A chair, planter and garden lantern in a private garden or a room with an editor and a guest.
-- Steps — Sit on the chair, try lifting it while occupied, stand, then lift and put it down. Water the planter and switch off the lantern. Rejoin the room and disconnect while carrying a decoration.
-- Result — Sitting and carrying exclude each other. The planter shows droplets to both players. A guest can water while lantern editing follows room permissions. The lantern remains off for a late joiner, and disconnect releases the carry at its last placed position.
+- Steps — Check the order and color of the nearby action bubbles. Sit on the chair, try lifting it while occupied, stand, then lift and put it down. Water the planter and switch off the lantern. Rejoin the room and disconnect while carrying a decoration.
+- Result — For editors, the green Lift bubble appears on the left, before Sit, Water or the lantern switch. Sitting and carrying exclude each other. The planter shows droplets to both players. A guest can water while lantern editing follows room permissions. The lantern remains off for a late joiner, and disconnect releases the carry at its last placed position.
 - Test — `tests/client.test.ts` and `tests/domain.test.ts` cover protocol decoding and structure state. The platform room tests exercise permission, occupancy and disconnect. Local browser checks covered chair carry and seating, lantern toggle and carry, and watering effects in both room tabs.
 
 ### Nearest Target And F Key

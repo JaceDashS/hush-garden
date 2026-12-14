@@ -268,6 +268,8 @@ Build structure opens a nonmodal vertical list of individual choice bubbles belo
 
 Each structure has a nearby action. Only the nearest structure within reach shows its actions, as a row of separate bubbles below it, so close structures never stack buttons. Players can carry and tune speakers, sit on chairs, water planters and switch garden lanterns on or off. Sitting and watering are available to guests. Lifting, moving, removing and changing a lantern follow existing room edit permissions. Watering briefly shows droplets to the participants. Lantern state is kept with the layout and shared with late arrivals.
 
+When Lift is available, its green button appears on the left of the action row. The F shortcut still performs the structure's primary action, such as sitting, watering or switching the light.
+
 A player can carry one structure at a time. An occupied chair cannot be lifted or removed, and a chair being carried cannot be used as a seat. Standing, being knocked or leaving the room clears occupancy. Disconnecting returns a carried chair or decoration to its last placed position or its creation spot if it has never been put down. An older server continues to offer the interactions it supports. Private seating and watering are transient. Speaker presets affect speakers, and garden reset clears placed structures.
 
 Making a chair, planter or lantern plays the character's speaker-making animation with the selected object. The character ends holding it overhead. Put down places it at the chosen spot, and Remove discards it from the character's hands. Both actions appear after the animation.
