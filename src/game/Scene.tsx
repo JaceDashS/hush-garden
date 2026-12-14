@@ -574,7 +574,7 @@ const ActorMemo = React.memo(ActorView, (a, b) =>
  * `carriedId` is the speaker a character holds: it is drawn in that character's hands, not on the ground, while
  * its sound shadow follows the position it has in `speakers`. `markers` are pressable things placed in the garden.
  */
-export function Scene({ me, actors, speakers, chairs, decorations, heldStructureKeys, wateredAt, mutedSpeakerIds, onInspectActor, carriedId, heldIds, chatRipples, markers, onInput, onJoystickStart, canFlick, onFlick }: { me: Point; actors: readonly Actor[]; speakers: readonly Speaker[]; chairs: readonly Chair[]; decorations?: readonly Decoration[]; heldStructureKeys?: ReadonlySet<string>; wateredAt?: Readonly<Record<string, number>>; mutedSpeakerIds?: ReadonlySet<string>; onInspectActor?: (peerId: string) => void; carriedId?: string | null; heldIds?: ReadonlySet<string>; chatRipples?: readonly ChatRipple[]; markers?: readonly Marker[]; onInput: (input: Point, run: boolean) => void; onJoystickStart?: () => void; canFlick: (now: number) => boolean; onFlick: (direction: Point) => void }) {
+export function Scene({ me, actors, speakers, chairs, decorations, heldStructureKeys, wateredAt, mutedSpeakerIds, onInspectActor, carriedId, heldIds, chatRipples, markers, onInput, onJoystickStart, tackleStart, canFlick, onFlick }: { me: Point; actors: readonly Actor[]; speakers: readonly Speaker[]; chairs: readonly Chair[]; decorations?: readonly Decoration[]; heldStructureKeys?: ReadonlySet<string>; wateredAt?: Readonly<Record<string, number>>; mutedSpeakerIds?: ReadonlySet<string>; onInspectActor?: (peerId: string) => void; carriedId?: string | null; heldIds?: ReadonlySet<string>; chatRipples?: readonly ChatRipple[]; markers?: readonly Marker[]; onInput: (input: Point, run: boolean) => void; onJoystickStart?: () => void; tackleStart: number; canFlick: (now: number) => boolean; onFlick: (direction: Point) => void }) {
   const t = useT();
   const reducedEmoteMotion = useReducedEmoteMotion();
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -601,15 +601,15 @@ export function Scene({ me, actors, speakers, chairs, decorations, heldStructure
     return () => node.removeEventListener("wheel", onWheel);
   }, [zoomAnim]);
   const origin = useRef({ x: 0, y: 0 });
-  const latest = useRef({ onInput, onJoystickStart, canFlick, onFlick });
-  latest.current = { onInput, onJoystickStart, canFlick, onFlick };
+  const latest = useRef({ onInput, onJoystickStart, tackleStart, canFlick, onFlick });
+  latest.current = { onInput, onJoystickStart, tackleStart, canFlick, onFlick };
   const touch = useRef({ x: 0, y: 0 });
   const track = useRef<StickTrack>([]);
   const joystickTouch = useRef<number | null>(null);
 
   const joystick = useMemo(() => {
     const readyFlick = (now: number) => {
-      const direction = flickDirection(track.current, JOYSTICK_RADIUS, now);
+      const direction = flickDirection(track.current, JOYSTICK_RADIUS, now, latest.current.tackleStart);
       return direction && latest.current.canFlick(now) ? direction : null;
     };
     const start = (pageX: number, pageY: number) => {

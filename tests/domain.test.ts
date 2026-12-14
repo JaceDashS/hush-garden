@@ -12,7 +12,7 @@ import { NOISE_CHUNK_SECONDS, NOISE_CROSSFADE_SECONDS, createNoiseState, fillNoi
 import { BUILT_IN_PRESETS, addSpeaker, applyPreset, defaultSpeakerName, deletePreset, initialGarden, moveSpeaker, normalizeMyGarden, removeSpeaker, resetGarden, savePreset, updateSpeaker } from "../src/domain/garden.ts";
 import { DEFAULT_TEMPO, RECORDINGS, TEMPO, defaultRecording } from "../src/domain/recordings.ts";
 import { MAX_OSCILLATORS, MAX_PAN, MAX_SPEAKERS, NATURE_SOURCES, REACH, WAVES, audibleCount, baseLevel, defaultSound, gainAt, isMono, isSynth, lookOf, loudnessAt, loudnessOf, mixFor, normalizeSound, reachOf, waveShape, withMono, withSource, type Speaker, type SpeakerSound, type SynthSound } from "../src/domain/sound.ts";
-import { FLICK_MS, GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, SCREEN_PX_PER_TILE, flickDirection, joystickToInput, keysToInput, nextZoom, step, stickStage, toGarden, toScreen, trackStick, updateMovementKey, type StickTrack } from "../src/domain/world.ts";
+import { FLICK_MS, GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, SCREEN_PX_PER_TILE, TACKLE_START_MAX, flickDirection, joystickToInput, keysToInput, nextZoom, step, stickStage, toGarden, toScreen, trackStick, updateMovementKey, type StickTrack } from "../src/domain/world.ts";
 import { TACKLE_EFFECT_MS, TACKLE_MS, slidePose, tackleDust, tackleTarget } from "../src/domain/tackle.ts";
 import { PARACHUTE_HEIGHT, PARACHUTE_LAND_MS, PARACHUTE_MS, parachuteAt } from "../src/domain/spawn.ts";
 import {
@@ -204,6 +204,21 @@ test("tackle requires the outward push to start at or beyond the run ring", () =
   assert.equal(pushFrom(60), null);
   assert.equal(pushFrom(64), null);
   assert.deepEqual(pushFrom(65), { x: 1, y: 0 });
+});
+
+test("the configured tackle start distance controls which outward pushes qualify", () => {
+  const push = (start: number, end: number, ms: number, startShare?: number) =>
+    flickDirection(dragStick([[0, start, 0], [ms, end, 0]]), 100, ms, startShare);
+
+  assert.equal(push(0, 100, 30), null);
+  assert.deepEqual(push(0, 100, 30, 0), { x: 1, y: 0 });
+  assert.deepEqual(push(70, 95, 50), { x: 1, y: 0 });
+  assert.equal(push(70, 95, 30, 0.75), null);
+  assert.equal(push(74, 95, 30, 0.75), null);
+  assert.deepEqual(push(75, 95, 50, 0.75), { x: 1, y: 0 });
+  assert.equal(push(85, 110, 50, TACKLE_START_MAX), null);
+  assert.equal(push(90, 100, 20, TACKLE_START_MAX), null);
+  assert.deepEqual(push(90, 110, 50, TACKLE_START_MAX), { x: 1, y: 0 });
 });
 
 test("steering a held run without increasing the pull never tackles", () => {

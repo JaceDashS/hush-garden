@@ -5,6 +5,7 @@ import { isCharacterId } from "./domain/imageCharacters";
 import { checkName } from "./domain/names";
 import { normalizeSpeakerPresets, type SpeakerPreset } from "./domain/speakerPresets";
 import { languageForLocale, normalizeLanguage, type Language } from "./domain/text";
+import { TACKLE_START_DEFAULT, TACKLE_START_MAX, TACKLE_START_MIN, TACKLE_START_STEP } from "./domain/world";
 
 /** A stored name that no longer passes the name rule is dropped. */
 function nameOrEmpty(value: unknown): string {
@@ -31,6 +32,8 @@ export interface Settings {
   cue: CueMode;
   /** Whether background OS notifications are enabled for nearby chat. */
   chatNotifications: boolean;
+  /** Minimum share of the joystick radius where an outward tackle push can start. */
+  tackleStart: number;
   /** The user agreed to location use for the public garden. */
   consent: boolean;
   /** The character the player chose. */
@@ -57,6 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
   mono: false,
   cue: "tone",
   chatNotifications: true,
+  tackleStart: TACKLE_START_DEFAULT,
   consent: false,
   character: DEFAULT_CHARACTER,
   customCharacter: "",
@@ -67,6 +71,14 @@ export const DEFAULT_SETTINGS: Settings = {
   speakerPresets: [],
 };
 
+/** Clamps and snaps the tackle start share from storage or the settings slider. */
+export function normalizeTackleStart(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return DEFAULT_SETTINGS.tackleStart;
+  const clamped = Math.max(TACKLE_START_MIN, Math.min(TACKLE_START_MAX, value));
+  const stepsPerRadius = 1 / TACKLE_START_STEP;
+  return Math.round(clamped * stepsPerRadius) / stepsPerRadius;
+}
+
 /** Turns stored JSON into valid settings; unknown or broken values fall back to defaults. A missing language becomes the device language. */
 export function normalizeSettings(value: unknown): Settings {
   const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
@@ -75,6 +87,7 @@ export function normalizeSettings(value: unknown): Settings {
     mono: v.mono === true,
     cue: v.cue === "dip" || v.cue === "off" || v.cue === "tone" ? v.cue : DEFAULT_SETTINGS.cue,
     chatNotifications: typeof v.chatNotifications === "boolean" ? v.chatNotifications : DEFAULT_SETTINGS.chatNotifications,
+    tackleStart: normalizeTackleStart(v.tackleStart),
     consent: v.consent === true,
     character: normalizeCharacter(v.character),
     customCharacter: isCharacterId(v.customCharacter) ? v.customCharacter : "",

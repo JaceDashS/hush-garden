@@ -144,17 +144,24 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 
 ### Push From The Center
 
-- Input — A centered joystick with a 100 px radius.
+- Input — A centered joystick with a 100 px radius and the default 65% tackle start distance.
 - Steps — Push straight from 0 to 100 px in 30 ms and release at the edge.
 - Result — The slide icon stays hidden and the release only stops movement.
 - Test: `tests/domain.test.ts`, "a quick push from the center to the edge does not tackle".
 
 ### Run Ring Boundary
 
-- Input — A joystick with a 100 px radius.
+- Input — A joystick with a 100 px radius and the default 65% tackle start distance.
 - Steps — Push from 60, 64, or 65 px to 95 px in 30 ms and release. Separately, drag from 40 to 90 to 95 px before releasing.
 - Result — Only the push starting at 65 px tackles. The other pushes start inside the ring or gain too little once past it.
 - Test — `tests/domain.test.ts`, "tackle requires the outward push to start at or beyond the run ring" and "a recent outward push tackles only from the run ring or beyond".
+
+### Tackle Start Setting
+
+- Input — A joystick with a 100 px radius and stored settings with a missing, invalid or out-of-range tackle start distance.
+- Steps — Load settings and check the default, limits and 5% steps. In Settings > Controls, set Tackle start distance to 0% and release after a 0 to 100 px push in 30 ms. At 75%, try starting just inside the threshold and at the threshold. At 90%, try pushes from 85 to 110 px in 50 ms, 90 to 100 px in 20 ms and 90 to 110 px in 50 ms. Reopen the app to check that the setting is retained.
+- Result — Missing or invalid values load as 65%. Numeric values snap to the nearest allowed step from 0% to 90%. At 0%, the slide icon appears for the center push and releasing tackles. At 75%, starting at the threshold and pushing far enough qualifies. At 90%, only the 90 to 110 px push qualifies. The slider selection stays saved on the device.
+- Test: `tests/client.test.ts`, "tackle start settings default, clamp, and snap to five percent steps" covers normalization. `tests/domain.test.ts`, "the configured tackle start distance controls which outward pushes qualify" covers gesture thresholds.
 
 ### Steering And Slow Pushes
 
@@ -509,7 +516,7 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 ## Top Bar And Settings
 - Input: the garden at phone size; the gear pressed.
 - Steps: open the garden at phone size and press the settings gear.
-- Result: speaker button left, centre status hidden below 820 px, sound button and gear right; settings show master volume, language, character name, chat cue, presets and leave the garden.
+- Result: speaker button left, centre status hidden below 820 px, sound button and gear right; settings show master volume, language, character name, chat cue, tackle start distance under Controls, presets and leave the garden.
 - Test: Browser check 2026-11-12; sound button and settings without the on and off button checked in Chrome 2026-11-14.
 
 ## Sound Button And M Key

@@ -12,9 +12,10 @@ import { BUILT_IN_PRESETS, MAX_PRESETS, type MyGarden } from "../domain/garden";
 import { CHARACTER_COLORS, CHAT_RIPPLE_COLORS } from "../domain/characters";
 import { NAME_MAX_LENGTH, checkName } from "../domain/names";
 import { LANGUAGES, LANGUAGE_NAMES, type TextKey } from "../domain/text";
+import { TACKLE_START_MAX, TACKLE_START_MIN } from "../domain/world";
 import { useT } from "../i18n";
 import { browserNotificationPermission, isOsNotificationSupported, requestBrowserChatNotificationPermission, sendNearbyChatNotification } from "../notifications";
-import type { Settings } from "../settings";
+import { normalizeTackleStart, type Settings } from "../settings";
 import { showMessage } from "../toasts";
 import { Btn, Card, Check, Chips, DragLockContext, Input, Slider, T, colors, ensureWebScrollbarStyle } from "../ui";
 import type { PatchPhase } from "../audio/patch";
@@ -285,6 +286,18 @@ export function SettingsCard({ client, open = true, playing = false, settings, u
                   )}
                 </View>
               )}
+            </Group>
+            <Group title={t("settings.controls")}>
+              <Slider
+                label={t("settings.tackleStart")}
+                value={settings.tackleStart}
+                min={TACKLE_START_MIN}
+                max={TACKLE_START_MAX}
+                format={(v) => Math.round(v * 100) + "%"}
+                onChange={(value) => onChange({ ...settings, tackleStart: normalizeTackleStart(value) })}
+                testID="settings-tackle-start"
+              />
+              <T size={12} tone="muted">{t("settings.tackleStartHelp")}</T>
             </Group>
             <Group title={t("settings.nature")}>
               {nature === "ready" ? (

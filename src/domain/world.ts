@@ -107,6 +107,12 @@ const FLICK_MIN_RADIUS_SHARE = 0.95;
 const FLICK_MIN_RADII_PER_SECOND = 4;
 const FLICK_INWARD_TOLERANCE = 0.08;
 
+/** Allowed tackle start distances as shares of the joystick radius. */
+export const TACKLE_START_MIN = 0;
+export const TACKLE_START_MAX = 0.9;
+export const TACKLE_START_STEP = 0.05;
+export const TACKLE_START_DEFAULT = JOYSTICK_RUN_ZONE;
+
 /** Recent raw joystick offsets, including the last known position before the window. */
 export type StickTrack = readonly (Point & { arrivedAt: number; at: number })[];
 
@@ -122,8 +128,8 @@ export function trackStick(track: StickTrack, dx: number, dy: number, now: numbe
   return [...track.slice(baseline), { x: dx, y: dy, arrivedAt: now, at: now }];
 }
 
-/** Returns the release direction after a fast outward push from the run ring or beyond to the edge. */
-export function flickDirection(track: StickTrack, radius: number, now: number): Point | null {
+/** Returns the release direction after a fast outward push starting at or beyond the given share of the radius. */
+export function flickDirection(track: StickTrack, radius: number, now: number, startShare = TACKLE_START_DEFAULT): Point | null {
   const release = track.at(-1);
   if (!release || now - release.arrivedAt > FLICK_MS) return null;
   const length = Math.hypot(release.x, release.y);
@@ -134,7 +140,7 @@ export function flickDirection(track: StickTrack, radius: number, now: number): 
     if (pull - length > radius * FLICK_INWARD_TOLERANCE) return null;
     const elapsed = Math.max(1, release.arrivedAt - point.at);
     const gain = length - pull;
-    flick ||= pull >= radius * JOYSTICK_RUN_ZONE
+    flick ||= pull >= radius * startShare
       && elapsed <= FLICK_MS && gain >= radius * FLICK_OUTWARD_PULL
       && gain * 1000 >= radius * FLICK_MIN_RADII_PER_SECOND * elapsed;
   }

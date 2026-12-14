@@ -2864,6 +2864,7 @@ export function Game({
             joystickRun.current = run;
           }}
           onJoystickStart={() => { closeEmotePicker(); closeBuildMenu(); }}
+          tackleStart={settings.tackleStart}
           canFlick={(now) => canTackle(now, true)}
           onFlick={(direction) => startTackle(direction, true)}
         />
