@@ -179,7 +179,9 @@ export default function App() {
     if (next === "mine" || next === "test") {
       audio.setVolume(settings.volume);
       audio.setMono(settings.mono);
-      void audio.start().catch(() => undefined);
+      // The test garden opens with the sound off; its sound button turns it on.
+      if (next === "test") void audio.pause().catch(() => undefined);
+      else void audio.start().catch(() => undefined);
     }
     if (next === "test" && typeof BroadcastChannel === "function") {
       requestDefaultBrowserChatNotifications(settings.chatNotifications);
