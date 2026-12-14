@@ -824,3 +824,9 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Input — The home screen in a development build.
 - Steps — Enter the test garden, then press M.
 - Result — The garden opens muted as if M had been pressed; pressing M turns the sound on and it stays on.
+
+### Edit With G While Holding
+
+- Input — A player on the web in the test garden.
+- Steps — Build a structure and press G; close the editor, discard it, build a speaker and press G.
+- Result — The hold buttons read Put down (F) and Edit (G); G opens the structure editor and then the speaker editor in the side panel, and the Edit button disappears while the editor is open. Checked in Orca's browser 2026-12-15.

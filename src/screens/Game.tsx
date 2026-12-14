@@ -2663,6 +2663,7 @@ export function Game({
   */
   if (carried && !action) {
     liftAction = putDown;
+    if (!editing && canEditHeldSpeaker) primaryAction = () => setEditing(true);
     markers.push({
       id: "hold",
       x: me.x,
@@ -2672,13 +2673,14 @@ export function Game({
       content: (
         <View style={{ flexDirection: "row", gap: 6 }}>
           <Btn small variant="mint" title={t("hold.putDown") + liftKey} onPress={putDown} testID="speaker-put-down" />
-          {!editing && canEditHeldSpeaker && <Btn small title={t("hold.edit")} onPress={() => setEditing(true)} testID="speaker-edit" />}
+          {!editing && canEditHeldSpeaker && <Btn small title={t("hold.edit") + actionKey} onPress={() => setEditing(true)} testID="speaker-edit" />}
         </View>
       ),
     });
   }
   if (carriedStructure && !action) {
     liftAction = () => putDownStructure();
+    if (!editing && canEditHeldStructure) primaryAction = () => setEditing(true);
     markers.push({
       id: "structure-hold",
       x: me.x,
@@ -2695,7 +2697,7 @@ export function Game({
           reducedMotion={reducedMotion}
           items={[
             { key: "put", label: t("hold.putDown") + liftKey, testID: "structure-put-down", variant: "mint", onPress: () => putDownStructure() },
-            ...(!editing && canEditHeldStructure ? [{ key: "edit", label: t("hold.edit"), testID: "structure-edit", onPress: () => setEditing(true) }] : []),
+            ...(!editing && canEditHeldStructure ? [{ key: "edit", label: t("hold.edit") + actionKey, testID: "structure-edit", onPress: () => setEditing(true) }] : []),
           ]}
         />
       ),
