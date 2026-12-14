@@ -15,7 +15,7 @@ import { NO_TOUCH_SCROLL, T, colors } from "../ui";
 import { CHARACTER_FEET, CHARACTER_SIZE, Character } from "./characters";
 import { ImageCharacter, SheetLoading, useSheet } from "./imageCharacter";
 import { FxView, PropView } from "./props";
-import { isLanternLit, seatApproachAt, type Chair, type Decoration, type DecorationKind, type SeatApproach } from "../domain/chairs";
+import { isLanternLit, seatApproachAt, type CarriedStructure, type Chair, type Decoration, type DecorationKind, type SeatApproach } from "../domain/chairs";
 import { CHAIR_SIZE, ChairArt } from "./ChairArt";
 import { DECORATION_SIZES, DecorationArt } from "./DecorationArt";
 import type { ActiveEmote } from "../domain/emotes";
@@ -35,7 +35,7 @@ export interface Actor {
   carrying?: SourceLook;
   /** 머리 위로 들고 있는 의자나 장식의 모습이다. */
   carryingStructure?: CarriedStructureLook;
-  action?: { name: ActionName; startedAt: number; look: SourceLook | CarriedStructureLook; ground?: GroundSpot };
+  action?: { name: ActionName; startedAt: number; look: SourceLook | CarriedStructureLook; ground?: GroundSpot; placement?: StructurePlacement };
   bubble?: string;
   emote?: ActiveEmote;
   /** Which of the ten characters to draw. */
@@ -53,6 +53,12 @@ export interface Actor {
   bonk?: { role: ImpactRole; startedAt: number };
   /** When the character spawned; it drifts down under a parachute for a short while after. */
   spawnedAt?: number;
+}
+
+export interface StructurePlacement {
+  structure: CarriedStructure;
+  at: Point;
+  belowFeet: number;
 }
 
 /** 들고 있는 구조물을 그리는 데 필요한 종류와 랜턴의 불빛이다. */
@@ -400,8 +406,10 @@ function ActorBody({ actor, moment, progress, sheet, bonkProgress, bonkStunProgr
   }
   const look = action!.look;
   const creatingStructure = action!.name === "create" && typeof look !== "string";
+  const placingStructure = action!.name === "putDown" && typeof look !== "string";
+  const carryProgress = placingStructure ? 1 - progress : creatingStructure ? 1 : progress;
   return (
-    <View testID={creatingStructure ? `creating-structure-${actor.id}` : undefined} style={[{ width: CHARACTER_SIZE.width, height: CHARACTER_SIZE.height }, hitTransform]}>
+    <View testID={creatingStructure ? `creating-structure-${actor.id}` : placingStructure ? `placing-structure-${actor.id}` : undefined} style={[{ width: CHARACTER_SIZE.width, height: CHARACTER_SIZE.height }, hitTransform]}>
       {actor.custom ? (
         <ImageCharacter id={actor.custom} sheet={sheet} facing={facing} muted={actor.muted} action={{ name: action!.name, progress }} />
       ) : (
@@ -410,7 +418,7 @@ function ActorBody({ actor, moment, progress, sheet, bonkProgress, bonkStunProgr
       <GrayscaleContext.Provider value={!!actor.grayscaleProp}>
         {typeof look === "string" || moment.form !== "speaker"
           ? <PropView prop={moment.prop} form={moment.form} look={typeof look === "string" ? look : "brown"} facing={facing} origin={CHARACTER_FEET} />
-          : <CarriedStructureView look={look} prop={moment.prop} facing={facing} progress={creatingStructure ? 1 : progress} />}
+          : <CarriedStructureView look={look} prop={moment.prop} facing={facing} progress={carryProgress} />}
       </GrayscaleContext.Provider>
       {moment.effects.map((effect, index) => (
         <FxView key={effect.kind + index + effect.x} kind={effect.kind} x={effect.x} y={effect.y} progress={effect.progress} facing={facing} origin={CHARACTER_FEET} />
@@ -459,7 +467,9 @@ function ActorView({ actor, onInspect, reducedEmoteMotion }: { actor: Actor; onI
   const falling = !!drop && !drop.landed;
   const sheet = useSheet(actor.custom);
   const kind = actionKindOf(actor.kind, actor.custom);
-  const moment = action ? actionAt(kind, action.name, now - action.startedAt, action.ground) : null;
+  const placement = action?.placement;
+  const ground = placement ? groundSpotFor(actor, placement.at, actor.facing ?? 1, placement.belowFeet) : action?.ground;
+  const moment = action ? actionAt(kind, action.name, now - action.startedAt, ground) : null;
   const length = action ? actionDuration(kind, action.name === "putDown" ? "lift" : action.name) : 0;
   const progress = action && length > 0 ? Math.max(0, Math.min(1, (now - action.startedAt) / length)) : 0;
   const impactDuration = bonk?.role === "tackle" ? TACKLE_EFFECT_MS : bonk?.role === "knockdown" ? STUN_MS : BONK_MS;

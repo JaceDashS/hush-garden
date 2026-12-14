@@ -654,6 +654,13 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Steps — Choose a chair, planter or lantern. Wait for the animation. Put one object down and remove another while holding it. Observe the room from another participant's screen.
 - Result — The character plays the speaker-making animation and ends holding the selected object overhead. Put down and Remove become available when the animation completes. The other participant sees the same creation and carry, and the object appears on the ground when placed.
 
+### Put Down A Structure
+
+- Input — A character holding a chair, planter or lantern in a private garden or a shared room.
+- Steps — Select Put down or press F. In a room, watch the same placement from another participant's screen.
+- Result — The character lowers the structure from overhead to the new ground position. The floor copy and its action bubbles appear only after the animation. With reduced motion, the structure appears at its destination immediately.
+- Test — Local web checks covered the three structure types in a private garden and an observer watching a lantern placement in a shared room.
+
 ### Lift And Discard
 
 - Input — An empty-handed player near a chair, planter or lantern.

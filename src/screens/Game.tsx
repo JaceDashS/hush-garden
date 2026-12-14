@@ -89,7 +89,7 @@ import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, TACKLE_MS, TACKLE_SPEED, tackleTarg
 import { EMOTE_CHOICES, EMOTE_COOLDOWN_MS, EMOTE_DURATION_MS, EMOTE_ICONS, type ActiveEmote, type Emote } from "../domain/emotes";
 import type { TextKey } from "../domain/text";
 import { GARDEN_SIZE, TILE_WIDTH, WALK_SPEED, clampToGarden, distance, keysToInput, step, toGarden, toScreen, updateMovementKey, type Point } from "../domain/world";
-import { Scene, groundSpotFor, type Actor, type CarriedStructureLook, type ChatRipple, type Marker } from "../game/Scene";
+import { Scene, groundSpotFor, type Actor, type CarriedStructureLook, type ChatRipple, type Marker, type StructurePlacement } from "../game/Scene";
 import { useReducedEmoteMotion } from "../game/EmoteOverlay";
 import { useT } from "../i18n";
 import { requestCoordinates } from "../location";
@@ -975,9 +975,9 @@ export function Game({
     return () => cancelAnimationFrame(frame);
   }, [audio, clearSeatApproach, isLocalTest, isRoom, standUp, triggerBonkEffect]);
 
-  const play = useCallback((name: ActionName, look: ActionLook, after: () => void, ground?: GroundSpot, spot?: Point) => {
+  const play = useCallback((name: ActionName, look: ActionLook, after: () => void, ground?: GroundSpot, spot?: Point, placement?: StructurePlacement) => {
     acting.current = true;
-    setAction({ name, startedAt: Date.now(), look, ground, spot });
+    setAction({ name, startedAt: Date.now(), look, ground, spot, placement });
     setTimeout(() => {
       if (!alive.current) return;
       acting.current = false;
@@ -986,9 +986,9 @@ export function Game({
     }, actionDuration(actionKindOf(settingsRef.current.character, settingsRef.current.customCharacter), name));
   }, []);
 
-  const playRemote = useCallback((playerId: string, kind: ReturnType<typeof actionKindOf>, name: ActionName, look: ActionLook, ground?: GroundSpot) => {
+  const playRemote = useCallback((playerId: string, kind: ReturnType<typeof actionKindOf>, name: ActionName, look: ActionLook, ground?: GroundSpot, placement?: StructurePlacement) => {
     clearTimeout(remoteTimers.current[playerId]);
-    setRemoteActions((current) => ({ ...current, [playerId]: { name, startedAt: Date.now(), look, ground } }));
+    setRemoteActions((current) => ({ ...current, [playerId]: { name, startedAt: Date.now(), look, ground, placement } }));
     remoteTimers.current[playerId] = setTimeout(() => {
       delete remoteTimers.current[playerId];
       if (!alive.current) return;
@@ -1471,6 +1471,11 @@ export function Game({
         }
         case "structureHeld": {
           const held = { kind: message.kind, id: message.id };
+          setAction((current) => sameStructure(current?.placement?.structure, held) ? undefined : current);
+          setRemoteActions((current) => {
+            const placing = Object.keys(current).find((id) => sameStructure(current[id]?.placement?.structure, held));
+            return placing ? { ...current, [placing]: undefined } : current;
+          });
           const built = message.built;
           if (built && "kind" in built) {
             const current = roomDecorationsRef.current ?? [];
@@ -1515,9 +1520,20 @@ export function Game({
               setAction((current) => typeof current?.look === "object" ? undefined : current);
             }
           } else {
-            setRemoteActions((current) => typeof current[message.playerId]?.look === "object"
-              ? { ...current, [message.playerId]: undefined }
-              : current);
+            const other = othersRef.current[message.playerId];
+            const target = structureLiftTarget(held, roomChairsRef.current ?? [], roomDecorationsRef.current ?? []);
+            if (!reducedMotionRef.current && other && sameStructure(other.carryingStructure, held) && target
+              && message.x !== undefined && message.y !== undefined) {
+              playRemote(other.id, actionKindOf(other.character, other.custom), "putDown", target.look, undefined, {
+                structure: held,
+                at: { x: message.x, y: message.y },
+                belowFeet: target.belowFeet,
+              });
+            } else {
+              setRemoteActions((current) => typeof current[message.playerId]?.look === "object" && !current[message.playerId]?.placement
+                ? { ...current, [message.playerId]: undefined }
+                : current);
+            }
             setOthers((cur) => (cur[message.playerId] && sameStructure(cur[message.playerId].carryingStructure, held)
               ? { ...cur, [message.playerId]: { ...cur[message.playerId], carryingStructure: undefined } }
               : cur));
@@ -1526,6 +1542,7 @@ export function Game({
         }
         case "structureDenied": {
           const held = { kind: message.kind, id: message.id };
+          setAction((current) => sameStructure(current?.placement?.structure, held) ? undefined : current);
           if (sameStructure(pendingStructure.current, held)) {
             pendingStructure.current = null;
             flash(message.reason === "forbidden" ? "notice.noPermission" : `structure.${message.reason}`);
@@ -2152,12 +2169,18 @@ export function Game({
       : { ...current, decorations: current.decorations?.filter((item) => item.id !== held.id) });
   };
 
-  /** 들고 있는 구조물을 한 걸음 앞(또는 `spot`)에 내려놓는다. 방에서는 바로 옮겨 보이고 서버가 확정한다. */
+  /** 한 걸음 앞에 내려놓거나, 넘어질 때는 지정된 위치에 바로 떨어뜨린다. */
   const putDownStructure = (spot?: Point) => {
     const held = carriedStructureRef.current;
-    if (!held) return;
+    if (!held || (!spot && (acting.current || Date.now() < stunUntilRef.current))) return;
     const ahead = toGarden({ x: facingRef.current * 40, y: 14 });
     const at = clampToGarden(spot ?? { x: meRef.current.x + ahead.x, y: meRef.current.y + ahead.y });
+    if (!spot && !reducedMotionRef.current) {
+      const availableChairs = isRoom ? roomChairsRef.current : gardenRef.current.chairs;
+      const availableDecorations = isRoom ? roomDecorationsRef.current : gardenRef.current.decorations;
+      const target = structureLiftTarget(held, availableChairs ?? NO_CHAIRS, availableDecorations ?? NO_DECORATIONS);
+      if (target) play("putDown", target.look, () => undefined, undefined, undefined, { structure: held, at, belowFeet: target.belowFeet });
+    }
     setCarriedStructure(null);
     if (isRoom) {
       if (held.kind === "chair") {
@@ -2165,7 +2188,9 @@ export function Game({
         roomChairsRef.current = next;
         setRoomChairs(next);
       } else {
-        setRoomDecorations((current) => current && moveStructure(current, held.id, at));
+        const next = moveStructure(roomDecorationsRef.current ?? [], held.id, at);
+        roomDecorationsRef.current = next;
+        setRoomDecorations(next);
       }
       roomSocket.current?.placeStructure(held.kind, held.id, at);
       return;
@@ -2387,10 +2412,15 @@ export function Game({
   }, [chairById, decorationById]);
   const heldStructureKeys = useMemo(() => {
     const keys = new Set<string>();
-    for (const player of Object.values(others)) if (player.carryingStructure) keys.add(`${player.carryingStructure.kind}:${player.carryingStructure.id}`);
-    if (carriedStructure) keys.add(`${carriedStructure.kind}:${carriedStructure.id}`);
+    const hide = (structure?: CarriedStructure | null) => {
+      if (structure) keys.add(`${structure.kind}:${structure.id}`);
+    };
+    for (const player of Object.values(others)) hide(player.carryingStructure);
+    for (const remote of Object.values(remoteActions)) hide(remote?.placement?.structure);
+    hide(carriedStructure);
+    hide(action?.placement?.structure);
     return keys;
-  }, [others, carriedStructure]);
+  }, [others, remoteActions, carriedStructure, action]);
   // 들고 있던 구조물이 배치에서 사라지면(정원 초기화, 다른 편집자) 손을 비운다.
   useEffect(() => {
     if (carriedStructure && !structureLook(carriedStructure)) setCarriedStructure(null);
