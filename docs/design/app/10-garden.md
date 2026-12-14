@@ -377,6 +377,8 @@ stateDiagram-v2
 - A knob turns by `(right − up) / 170 px` of drag, so vertical and horizontal drags both work.
 - Dragged controls call the drag lock while a finger is down; the editor's scroll view stops scrolling meanwhile. On the web they also set `touch-action: none` so the browser does not scroll with the same touch.
 - The speaker and structure editors share one panel in `Game`. It is 380 px wide on screens at least 820 px wide and a bottom sheet of 56% of the height otherwise. The carried item determines the content.
+- `EditorPanel` animates its layout width or height using a 240 ms ease-out transition. The full-size editor stays aligned to the moving edge while the panel clips the portion outside the garden. Closing keeps the last content visible until the animation finishes. Switching editor content keeps the same panel and animation progress. Reduced motion applies the final dimensions immediately.
+- [Editor Panel Motion test case](../../testing/test-cases/app/10-garden.md#editor-panel-motion).
 - Scenario: On a phone the player drags the OSC A level knob up by 50 px → the level rises by about 0.29, the wave in the display grows, and the list does not scroll.
 
 ## Top Bar And Settings

@@ -50,6 +50,7 @@ import { dismissToast, showMessage, showToast } from "../toasts";
 import { loadNotices, showNotices } from "../api/notices";
 import { GardenStatus } from "../components/GardenStatus";
 import { BuildMenu } from "../components/BuildMenu";
+import { EditorPanel } from "../components/EditorPanel";
 import { BubbleMenu, type BubbleItem } from "../components/BubbleMenu";
 import { SOUND_KEY_CODE, SoundButton } from "../components/SoundButton";
 import { SpeakerEditor } from "../components/SpeakerEditor";
@@ -176,6 +177,7 @@ export function Game({
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const wide = width >= 820;
+  const [gardenHeight, setGardenHeight] = useState(0);
   const isRoom = mode === "room";
   const online = mode === "public" || isRoom;
   const isLocalTest = TEST_GARDEN && mode === "test" && Platform.OS === "web" && typeof BroadcastChannel === "function";
@@ -2870,7 +2872,7 @@ export function Game({
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.sky, flexDirection: "column" }}>
-    <View style={{ flex: 1, flexDirection: wide ? "row" : "column" }}>
+    <View onLayout={(event) => setGardenHeight(event.nativeEvent.layout.height)} style={{ flex: 1, flexDirection: wide ? "row" : "column" }}>
       <View style={{ flex: 1 }}>
         <Scene me={me} actors={actors} speakers={speakers} chairs={chairs} decorations={decorations} heldStructureKeys={heldStructureKeys} wateredAt={wateredAt} mutedSpeakerIds={mutedSpeakerIds} onInspectActor={isRoom ? inspectMember : undefined} carriedId={carryId} heldIds={heldIds} chatRipples={chatRipples} markers={markers} onInput={(input, run) => {
             joystick.current = input;
@@ -2995,8 +2997,7 @@ export function Game({
         )}
       </View>
 
-      {showEditor && (
-        <View style={wide ? { width: 380, backgroundColor: colors.panel, borderLeftWidth: 2, borderLeftColor: colors.panelEdge, paddingTop: insets.top } : { height: "56%", backgroundColor: colors.panel, borderTopWidth: 2, borderTopColor: colors.panelEdge, paddingBottom: insets.bottom }}>
+      <EditorPanel open={showEditor} wide={wide} availableHeight={gardenHeight} insetTop={insets.top} insetBottom={insets.bottom} reducedMotion={reducedMotion}>
           {carried && canEditHeldSpeaker ? <SpeakerEditor
             speaker={carried}
             onChange={(speaker) => changeSpeakers(updateSpeaker(placedRef.current, speaker.id, { name: speaker.name, sound: speaker.sound }), speaker.id)}
@@ -3017,8 +3018,7 @@ export function Game({
             onChange={saveHeldStructure}
             onClose={() => setEditing(false)}
           />}
-        </View>
-      )}
+      </EditorPanel>
     </View>
     <AdBanner visible={!panel && !askNature && !(online && (link === "consent" || link === "entering" || link === "replaced" || link === "adminClosed"))} />
 

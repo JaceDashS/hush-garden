@@ -716,6 +716,13 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Result — The object changes in hand and keeps its id, name and position while moving between collections. The lantern starts lit and the chair starts unflipped. Full destinations are disabled. The room editor offers the supported field edits.
 - Test: `tests/domain.test.ts`, "changing a private held structure moves it between collections and resets kind specific properties".
 
+### Editor Panel Motion
+
+- Input — A held structure or speaker on wide and narrow screens, with reduced motion off.
+- Steps — Open Edit and close it. Repeat for each held item, then repeat with reduced motion on.
+- Result — Both panels slide from the right on wide screens and from the bottom on narrow screens. The garden resizes throughout and the editor stays visible while sliding out. With reduced motion, the garden and panel resize immediately.
+- [Speaker Editor Design](../../../design/app/10-garden.md#speaker-editor).
+
 ### Lift And Discard
 
 - Input — An empty-handed player near a chair, planter or lantern.
