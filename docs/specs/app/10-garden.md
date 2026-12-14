@@ -276,7 +276,7 @@ Each structure has a nearby action. Only the nearest structure within reach show
 
 When Lift is available, its green button appears on the left of the action row; the other actions (sit, water, switch the light) are white buttons. F lifts the nearest speaker or structure that shows Lift and puts down what the character holds. G performs the nearest object's interaction: sitting, standing up, watering or switching the light. On the web the buttons show their keys, such as Lift (F), Put down (F), Sit (G) and Turn off (G).
 
-A lit lantern or a sounding campfire keeps lighting the night while it is being lifted or put down; its light stays around the character until the object settles.
+A lit lantern or a sounding campfire keeps lighting the night while it is being lifted or put down; its light moves smoothly with the object from the ground to overhead and back, without jumping.
 
 A player can carry one structure at a time. An occupied chair cannot be lifted or removed, and a chair being carried cannot be used as a seat. Standing, being knocked or leaving the room clears occupancy. Disconnecting returns a carried chair or decoration to its last placed position or its creation spot if it has never been put down. An older server continues to offer the interactions it supports. Private seating and watering are transient. Speaker presets affect speakers, and garden reset clears placed structures.
 

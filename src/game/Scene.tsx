@@ -222,9 +222,32 @@ const depth = (point: Point) => Math.round((point.x + point.y) * 10);
 /** Height of a placed lantern's light pool centre above its ground point: a little above the ground, below the lamp. */
 const LIGHT_ABOVE_GROUND = 14;
 /** The same for a lantern held overhead, which lights the ground around the carrier. */
-const CARRIED_LIGHT_ABOVE_GROUND = 60;
-/** Light height while an object is being lifted or put down: between the ground and overhead. */
-const MOVING_LIGHT_ABOVE_GROUND = 37;
+const CARRIED_LIGHT_ABOVE_GROUND = CARRY.y + LIGHT_ABOVE_GROUND;
+/**
+ * Where the light of an object being lifted, put down, made or discarded is at `now`: on the object exactly as
+ * `ActorBody` draws it (`actionAt()` from the actor's feet), raised like a placed light, so the light travels with the
+ * object instead of jumping between the ground and overhead. Null while the object is hidden.
+ */
+function actionLightSpot(actor: Actor, now: number): { left: number; top: number } | null {
+  const action = actor.action;
+  if (!action) return null;
+  const facing = actor.facing ?? 1;
+  const kind = actionKindOf(actor.kind, actor.custom);
+  const belowFeet = action.placement?.belowFeet ?? SPEAKER_BELOW_FEET;
+  const ground = action.placement ? groundSpotFor(actor, action.placement.at, facing, belowFeet) : action.ground;
+  const elapsed = now - action.startedAt;
+  const moment = actionAt(kind, action.name, elapsed, ground);
+  if (moment.prop.opacity <= 0.05 || moment.prop.scale <= 0.05) return null;
+  const length = actionDuration(kind, action.name === "putDown" ? "lift" : action.name);
+  const progress = length > 0 ? Math.max(0, Math.min(1, elapsed / length)) : 1;
+  // The ground spot sits `belowFeet` under the object's own ground point; blend that offset out as it leaves the ground.
+  const onGround = action.name === "lift" ? 1 - progress : action.name === "putDown" ? progress : 0;
+  const at = place(actor);
+  return {
+    left: Math.round(at.left + moment.prop.x * facing),
+    top: Math.round(at.top - moment.prop.y - LIGHT_ABOVE_GROUND - belowFeet * onGround),
+  };
+}
 const LANTERN_LIGHT_COLOR = "#ffd27a";
 const CAMPFIRE_LIGHT_COLOR = "#ff9f4a";
 
@@ -602,6 +625,20 @@ export function Scene({ me, actors, speakers, chairs, decorations, heldStructure
     });
     return () => zoomAnim.removeListener(id);
   }, [zoomAnim]);
+  // 빛을 내는 물건을 들거나 내려놓는 동안에는 매 프레임 다시 그려, 빛이 물건과 함께 부드럽게 움직이게 한다.
+  const lightInMotion = !!daylight && daylight.lanternGlow > 0 && actors.some((actor) => {
+    const look = actor.action?.look;
+    return look === "campfire" || (typeof look === "object" && look.kind === "lantern" && look.lit);
+  });
+  const [, setLightFrame] = useState(0);
+  useEffect(() => {
+    if (!lightInMotion) return;
+    let frame = requestAnimationFrame(function tick() {
+      setLightFrame((count) => count + 1);
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [lightInMotion]);
   const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number; run: boolean; tackleReady: boolean } | null>(null);
   const root = useRef<React.ComponentRef<typeof View>>(null);
   useEffect(() => {
@@ -730,6 +767,7 @@ export function Scene({ me, actors, speakers, chairs, decorations, heldStructure
   };
   const camera = place(me);
   const lights: LightSpot[] = [];
+  const frameNow = Date.now();
   if (daylight && daylight.lanternGlow > 0) {
     const addLight = (point: Point, aboveGround: number, strength: number, color: string) => {
       const at = place(point);
@@ -746,15 +784,16 @@ export function Scene({ me, actors, speakers, chairs, decorations, heldStructure
       if (strength > 0) addLight(speaker, LIGHT_ABOVE_GROUND, strength, CAMPFIRE_LIGHT_COLOR);
     }
     for (const actor of actors) {
-      // 들거나 내려놓는 동작 중에도 켜진 랜턴과 캠프파이어는 꺼지지 않게, 캐릭터 위 중간 높이에서 계속 비춘다.
+      // 들거나 내려놓는 동작 중에는 빛이 그려지는 물건을 그대로 따라 움직여, 바닥과 머리 위 사이를 끊김 없이 오간다.
       const moving = actor.action?.look;
       if (moving !== undefined) {
-        if (moving === "campfire") {
-          const strength = campfireLightStrength(actor.carryingLoudness ?? 0);
-          if (strength > 0) addLight(actor, MOVING_LIGHT_ABOVE_GROUND, strength, CAMPFIRE_LIGHT_COLOR);
-        } else if (typeof moving === "object" && moving.kind === "lantern" && moving.lit) {
-          addLight(actor, MOVING_LIGHT_ABOVE_GROUND, moving.brightness ?? 1, LANTERN_LIGHT_COLOR);
-        }
+        const lit = moving === "campfire"
+          ? { strength: campfireLightStrength(actor.carryingLoudness ?? 0), color: CAMPFIRE_LIGHT_COLOR }
+          : typeof moving === "object" && moving.kind === "lantern" && moving.lit
+            ? { strength: moving.brightness ?? 1, color: LANTERN_LIGHT_COLOR }
+            : null;
+        const spot = lit && lit.strength > 0 ? actionLightSpot(actor, frameNow) : null;
+        if (lit && spot) lights.push({ ...spot, strength: lit.strength, color: lit.color });
         continue;
       }
       if (actor.carrying === "campfire") {

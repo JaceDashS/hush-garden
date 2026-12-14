@@ -811,7 +811,7 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 
 - Input — The test garden at night with a placed lit lantern and a placed sounding campfire speaker.
 - Steps — Stand by the campfire, press F to lift it and F again to put it down; repeat at the lantern.
-- Result — Both lights stay on through the whole lift and put down. Checked in Orca's browser 2026-12-15 by sampling the lights every 100 ms.
+- Result — Both lights stay on through the whole lift and put down and move smoothly with the object, ending exactly at the placed or carried light. Checked in Orca's browser 2026-12-15 by sampling the light centre every 60 ms: the lantern's light rose from its ground point to overhead in steps of at most about 25 px and came back to within 1 px of its start.
 
 ### Lift Shortcut And Button Colours
 
