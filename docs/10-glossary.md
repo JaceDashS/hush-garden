@@ -158,8 +158,8 @@
 - Code: `GardenAudio.spectrum()`
 
 ## Holding
-- Definition: Having a speaker in the character's hands, overhead. A speaker is lifted or made into the hands and leaves them by being put down or discarded. Only a held speaker can be edited.
-- Code: `carryId`, `lift()`, `putDown()`, `CARRY`
+- Definition: Having a speaker, chair or decoration in the character's hands, overhead. One thing at a time is held. A speaker is lifted or made into the hands and leaves them by being put down or discarded; a chair or decoration is lifted and put down. Only a held speaker can be edited.
+- Code: `carryId`, `lift()`, `putDown()`, `CARRY`; `carriedStructure`, `liftStructure()`, `putDownStructure()` for chairs and decorations
 - UI text: 들기, 내려놓기, 편집
 - Avoid: "edit mode", "select" (they no longer exist).
 
@@ -176,8 +176,13 @@
 - Code: `PropState`, `PropForm`, `PropView`
 
 ## Marker
-- Definition: A pressable button placed in the garden beside a speaker or the character.
+- Definition: A pressable button placed in the garden beside a speaker, a structure or the character. Only the nearest structure shows its actions, as one row of bubbles.
 - Code: `Marker` in `src/game/Scene.tsx`
+
+## Bubble Menu
+- Definition: A set of choices drawn as separate rounded bubbles that pop out of their anchor one after another, with no panel behind them. Build structure, Emotes and nearby structure actions use it.
+- Code: `BubbleMenu` in `src/components/BubbleMenu.tsx`, `bubbleWindow()` in `src/domain/bubbles.ts`
+- Avoid: "picker panel", "dropdown card" (there is no panel)
 
 ## Native Google Challenge
 - Definition: A single-use nonce returned by the platform before Android Google account selection, bound to the subsequent ID token exchange. This is distinct from the garden socket ticket.
@@ -211,6 +216,7 @@ An in app writing dialog that posts a public comment with the canonical product 
 
 ## Placed Structure
 
-- A movable garden object placed through Build structure. Speakers provide tunable audio, chairs seat one player, planters can be watered and garden lanterns can be switched on or off.
+- A movable garden object placed through Build structure. Speakers provide tunable audio, chairs seat one player, planters can be watered and garden lanterns can be switched on or off. Players who may edit a structure can lift it and put it down elsewhere.
+- UI text — 물 주기 / Water, 불 켜기 / Turn on, 불 끄기 / Turn off.
 - Code — `Speaker`, `Chair`, `Decoration`, `BuildMenu`, `Game` and `Scene`.
 - [Building Structures](design/app/10-garden.md#building-structures).

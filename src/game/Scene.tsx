@@ -159,7 +159,7 @@ function CarriedStructureView({ look }: { look: CarriedStructureLook }) {
   const width = Math.round(size.width * 0.82);
   const height = Math.round(size.height * 0.82);
   return (
-    <View testID={`carried-structure-${look.kind}`} pointerEvents="none" style={{ position: "absolute", left: CHARACTER_FEET.x - width / 2, top: CHARACTER_FEET.y - CARRY.y - height + 14, width, height }}>
+    <View testID={`carried-structure-${look.kind}`} pointerEvents="none" style={{ position: "absolute", left: CHARACTER_FEET.x - width / 2, top: CHARACTER_FEET.y - CARRY.y - height + 4, width, height }}>
       {look.kind === "chair" ? <ChairArt shadow={false} width={width} height={height} /> : <DecorationArt kind={look.kind} lit={look.lit} shadow={false} width={width} height={height} />}
     </View>
   );

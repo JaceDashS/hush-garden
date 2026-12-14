@@ -2549,7 +2549,7 @@ export function Game({
     if (!canOpenEmotes) closeEmotePicker();
     else if (emoteOpen && Platform.OS === "web") {
       const picker = emotePicker.current as unknown as HTMLElement | null;
-      console.log("DBG emote focus", !!picker, picker?.querySelectorAll("[role=button]").length); picker?.querySelector<HTMLElement>('[role="button"]')?.focus(); console.log("DBG after", document.activeElement?.getAttribute("data-testid"));
+      picker?.querySelector<HTMLElement>('[role="button"]')?.focus();
     }
   }, [canOpenEmotes, closeEmotePicker, emoteOpen]);
   const emoteLabel = t("emote.open") + (Platform.OS === "web" ? " (E)" : "");

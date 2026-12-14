@@ -618,7 +618,7 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Input — An empty-handed player in a private garden or a room.
 - Steps — Toggle the nonmodal Build structure dropdown with B or click, navigate with Up/Down/Enter/Escape, place a chair, planter, and garden lantern, sit on the chair (F or button), move to stand up, verify occupied removal rejection and room seat races/cancel-before-ack/late-join, apply a speaker preset, and reset the garden.
 - Result — The dropdown anchors below the top-left button without blocking the scene, closes on emote picker/chat/ground gesture/other panels, and returns focus to the Build button. Sitting snaps the character onto the chair art, blocks tackles/lifting, stands on movement, and cancels pending sits cleanly before rebroadcasting position on authoritative release. Planter and lantern persist offline, sync separately from chairs in rooms, survive speaker presets, and clear on garden reset.
-- Test: `tests/domain.test.ts` covers decoration normalization, old payload compatibility, speaker-only presets, garden reset, and the room seat state machine (`requestRoomSit`, `cancelOrStandRoomSeat`, `applyLocalSeatAck`, `applyLocalSeatDenied`, `applyLocalStandAck`). `tests/client.test.ts` covers `roomHello` capability detection (`chairs`, `decorations`, `seats`), `decorations`, `seat`, `stand`, and `sitDenied` decoding. Platform `services/api/scripts/test-hush-garden-rooms.ts` covers simultaneous guests, late join, occupied removal rejection, carrying/sitting mutual exclusion, block invariants, leave/kick/reconnect release, and decoration permissions/limits.
+- Test: `tests/domain.test.ts` covers decoration normalization, old payload compatibility, speaker-only presets, garden reset, structure helpers (`setLanternLit`, `isLanternLit`, `moveStructure`, `readCarriedStructure`, `sameStructure`), and the room seat state machine (`requestRoomSit`, `cancelOrStandRoomSeat`, `applyLocalSeatAck`, `applyLocalSeatDenied`, `applyLocalStandAck`). `tests/client.test.ts` covers `roomHello` capability detection (`chairs`, `decorations`, `seats`, `structureActions`), member `carryingStructure`, `decorations` with `lit`, `seat`, `stand`, `sitDenied`, `structureHeld`, `structureReleased`, `structureDenied` and `watered` decoding. Platform `services/api/scripts/test-hush-garden-rooms.ts` covers simultaneous guests, late join, occupied removal rejection, carrying/sitting mutual exclusion, block invariants, leave/kick/reconnect release, and decoration permissions/limits.
 - [Design](../../../design/app/10-garden.md#building-structures).
 
 ### Nearby Structure Actions
@@ -627,3 +627,16 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Steps — Sit on the chair, try lifting it while occupied, stand, then lift and put it down. Water the planter and switch off the lantern. Rejoin the room and disconnect while carrying a decoration.
 - Result — Sitting and carrying exclude each other. The planter shows droplets to both players. A guest can water while lantern editing follows room permissions. The lantern remains off for a late joiner, and disconnect releases the carry at its last placed position.
 - Test — `tests/client.test.ts` and `tests/domain.test.ts` cover protocol decoding and structure state. The platform room tests exercise permission, occupancy and disconnect. Local browser checks covered chair carry and seating, lantern toggle and carry, and watering effects in both room tabs.
+
+### Nearest Target And F Key
+
+- Input — A private garden with a chair next to the character, then a planter, then a lantern, at desktop width and at 320 × 640 with touch emulation.
+- Steps — Use F beside each structure; lift the chair, try B, walk and press F; reload after switching the lantern off.
+- Result — Only the nearest structure shows bubbles (Sit, Lift and Remove chair fit inside 320 px with 44 px targets). F sits and stands, waters (the planter dries after about 2.4 seconds), and switches the lantern. While the chair is held, B does nothing and F puts it down one step ahead. The lantern is still off after the reload. Taps on Lift and Put down work with touch emulation.
+
+### Older Room Server
+
+- Input — A room whose `roomHello` has no `structureActions`.
+- Steps — Stand by a planter, a lantern and a chair.
+- Result — Only Sit and Remove appear; Water, the lantern switch and Lift stay hidden.
+- Test: `tests/client.test.ts` → room socket parses structure actions and keeps older servers without them.
