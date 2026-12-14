@@ -189,6 +189,7 @@ export function Game({
   }));
   const [facing, setFacing] = useState<1 | -1>(1);
   const [walking, setWalking] = useState(false);
+  const walkingRef = useRef(false);
   const [playing, setPlaying] = useState(audio.running);
   const playingRef = useRef(playing);
   playingRef.current = playing;
@@ -623,7 +624,6 @@ export function Game({
       setMe(spot);
     }
     setFacing(chairFacing(chair));
-    setWalking(false);
   }, []);
 
   const standUp = useCallback(() => {
@@ -844,7 +844,6 @@ export function Game({
   useEffect(() => {
     let frame = 0;
     let last = Date.now();
-    let wasWalking = false;
     const tick = () => {
       frame = requestAnimationFrame(tick);
       const now = Date.now();
@@ -882,8 +881,8 @@ export function Game({
           if (finished) clearSeatApproach();
         }
       }
-      if (active !== wasWalking) {
-        wasWalking = active;
+      if (active !== walkingRef.current) {
+        walkingRef.current = active;
         setWalking(active);
       }
 

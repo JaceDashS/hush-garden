@@ -340,6 +340,12 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Result: four different pictures; the left foot lifts on the first step and the right on the second with the body raised; frame 4 equals frame 0; standing is the still pose.
 - Test: "a walking character cycles through different pictures and a standing one keeps still".
 
+### Interrupt A Seat While Moving
+
+- Input — A character next to a chair with a movement key held.
+- Steps — Start walking, click Sit while continuing to hold the movement key, then release the key.
+- Result — Movement cancels the seat approach, the feet continue cycling while the character moves, and releasing the key restores the standing pose.
+
 ## Equalizer Curve
 - Input: a flat equalizer; one with low shelf +9 dB, bell -12 dB (Q 2) and high shelf +6 dB; one with cuts at 500 Hz and 2 kHz.
 - Result: 0 dB in the middle of the flat one with the far ends cut; about +9, +4.5, -12 and +6 dB at 40 Hz, 200 Hz, 1 kHz and 12 kHz; -3 dB at each cut frequency.
