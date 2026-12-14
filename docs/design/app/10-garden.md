@@ -571,11 +571,12 @@ flowchart LR
 
 ## Time Of Day
 
-- Input — The clock, the host's time zone in a room, the test garden preview, and placed or carried lanterns and campfire speakers.
+- Input — The clock, `RoomDetail.time` and `hostTimeZone`, the test garden preview, and placed or carried lanterns and campfire speakers.
 - Output — A tinted layer over the garden with warm pools around lit lanterns and campfires.
-- Code: `src/domain/daylight.ts` → `minutesOfDay()`, `daylightAt()`, `daylightNow()`, `deviceTimeZone()`, `DAY_PREVIEWS`, `coverArea()`; `src/game/Daylight.tsx` → `DaylightLayer`, `LIGHT_RX`, `LIGHT_RY`; `src/game/Scene.tsx` → `daylight` prop and light spots; `src/screens/Game.tsx` → `daylight`, `clockZone`, `dayPreview`, `DAYLIGHT_REFRESH_MS`; `src/api/client.ts` → `createRoom()`, `joinRoom()` send `timeZone`; `src/api/roomSocket.ts` reads `hostTimeZone` from room details and `hostChanged`.
+- Code — `src/domain/daylight.ts` resolves room minutes and blends daylight. `src/game/Daylight.tsx` draws the spots collected by `src/game/Scene.tsx`. `src/screens/Game.tsx` controls the clock and test preview. `src/components/RoomPanel.tsx` sends host settings through `src/api/roomSocket.ts`. The socket and `src/api/client.ts` parse room time with `readRoomTime()`.
 - `minutesOfDay()` reads the hour and minute in the given IANA zone with `Intl.DateTimeFormat`; a missing or unknown zone uses the device clock. `daylightAt()` blends linearly between key moments of the day (shade 0.68 deep blue at night, warm tints at 07:00 and 18:00, clear from 08:30 to 16:30) and wraps at midnight. `lanternGlow` rises from 0 at shade 0.08 to 1 at full night.
-- `Game` recomputes the light every `DAYLIGHT_REFRESH_MS` (30 s) and whenever the followed zone or preview changes, and only sets new state when a value changed. In a room the zone is the host's; the server sends it in room summaries and details and in `hostChanged` (platform repository, `docs/api/75-hush-garden-room-socket.md` → Host Time Zone).
+- `Game` recomputes the light every 30 seconds and when the preview, room clock or followed zone changes. The test preview takes priority. `roomMinutesOfDay()` uses the stored minute in fixed mode. Running mode adds `(Date.now() - since) / 60000` to the anchor minute and wraps at midnight. Host mode uses `hostTimeZone` from room details and `hostChanged`, with device time as the fallback. The server sets the running anchor in `updateSettings` and publishes it in `roomUpdated` (platform repository, `docs/api/75-hush-garden-room-socket.md` → Room Time Of Day).
+- The room panel offers three mode chips to the host of an ordinary room. Choosing a new timed mode starts from the current garden time rounded to a quarter hour. The time slider shows HH:MM and commits when released. In running mode the slider displays the starting time.
 - `Scene` positions each lit lantern or unmuted campfire speaker's pool 14 px above its ground point or 60 px above the actor when carried. Campfire uses strength 1.2 and orange `#ff9f4a`. Lanterns use their stored brightness and gold `#ffd27a`. `normalizeLanternBrightness()` rounds to tenths and clamps to 0.1–3. Layouts omit the default of 1.
 - `DaylightLayer` uses an SVG above the scene and below the action buttons. `lightPool()` scales the base radii of 124 and 86 px by the square root of strength, clears the tint by `min(1, 0.92 × sqrt(strength)) × lanternGlow` at the centre and caps the warm opacity at 0.6 after scaling `0.32 × min(strength, 2) × lanternGlow`. Each strength and colour pair shares its radial gradients.
 - `coverArea()` snaps the covered area to a 256 px grid around the camera and sizes it for the view at the current zoom (tracked in 0.05 steps), so the memoized layer redraws only when the camera crosses a grid line, the zoom step changes or the light changes. In plain daylight the layer renders nothing.
@@ -584,3 +585,12 @@ flowchart LR
   - Steps — Adjust brightness to 200%, release the slider, place the lantern and switch it off.
   - Result — The pool widens when applied, stays with the lantern when placed and disappears when switched off.
 - Spec: [Time Of Day](../../specs/app/10-garden.md#time-of-day). All scenarios: [Time Of Day](../../testing/test-cases/app/10-garden.md#time-of-day). Architecture: [Scene](#scene).
+
+```mermaid
+flowchart LR
+    Panel[Host selects time] --> Socket[Room socket updateSettings]
+    Socket --> Server[Server validates and anchors running time]
+    Server --> Update[roomUpdated to all players]
+    Update --> Game[Game resolves room minutes]
+    Game --> Light[Daylight layer]
+```

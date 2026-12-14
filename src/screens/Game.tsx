@@ -237,11 +237,13 @@ export function Game({
   const [roomDetail, setRoomDetail] = useState<RoomDetail | null>(initialRoom?.room ?? null);
   /** Test garden only: a fixed time of day to preview instead of the clock. */
   const [dayPreview, setDayPreview] = useState<DayPreview>("auto");
-  /** In a room the garden follows the host's clock; the private and test gardens follow this device. */
   const clockZone = isRoom ? roomDetail?.hostTimeZone ?? null : null;
+  const roomTime = isRoom ? roomDetail?.time : undefined;
   const readDaylight = useCallback(
-    (): Daylight => (dayPreview === "auto" ? daylightNow(Date.now(), clockZone) : daylightAt(DAY_PREVIEWS[dayPreview])),
-    [clockZone, dayPreview],
+    (): Daylight => mode === "test" && dayPreview !== "auto"
+      ? daylightAt(DAY_PREVIEWS[dayPreview])
+      : daylightNow(Date.now(), clockZone, roomTime),
+    [clockZone, dayPreview, mode, roomTime],
   );
   const [daylight, setDaylight] = useState<Daylight>(readDaylight);
   useEffect(() => {

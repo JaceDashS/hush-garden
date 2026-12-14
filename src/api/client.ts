@@ -1,6 +1,6 @@
 import { normalizeCharacter, type CharacterKind } from "../domain/characters";
 import { normalizeSpeakers } from "../domain/garden";
-import { deviceTimeZone } from "../domain/daylight";
+import { deviceTimeZone, readRoomTime } from "../domain/daylight";
 import { isCharacterId, normalizeCharacterList, type CharacterList } from "../domain/imageCharacters";
 import type { Speaker, SpeakerSound } from "../domain/sound";
 import { MAX_SPEAKER_PRESETS, normalizeSpeakerPresets } from "../domain/speakerPresets";
@@ -210,16 +210,17 @@ export class HushClient {
     deviceId?: string;
   }): Promise<RoomEntryResponse> {
     const { coordinates, customCharacter, deviceId, ...rest } = params;
-    return this.serialize(() =>
-      this.call<RoomEntryResponse>("/hush-garden/rooms/create", {
+    return this.serialize(async () => {
+      const response = await this.call<RoomEntryResponse>("/hush-garden/rooms/create", {
         consent: true,
         ...rest,
         ...deviceTimeZoneField(),
         ...(customCharacter ? { customCharacter } : {}),
         ...(deviceId ? { deviceId } : {}),
         ...(coordinates ?? {}),
-      }),
-    );
+      });
+      return { ...response, room: { ...response.room, time: readRoomTime(response.room.time) } };
+    });
   }
 
   /** Joins an existing P2P room by room id or invite code. */
@@ -232,16 +233,17 @@ export class HushClient {
     deviceId?: string;
   }): Promise<RoomEntryResponse> {
     const { coordinates, customCharacter, deviceId, ...rest } = params;
-    return this.serialize(() =>
-      this.call<RoomEntryResponse>("/hush-garden/rooms/join", {
+    return this.serialize(async () => {
+      const response = await this.call<RoomEntryResponse>("/hush-garden/rooms/join", {
         consent: true,
         ...rest,
         ...deviceTimeZoneField(),
         ...(customCharacter ? { customCharacter } : {}),
         ...(deviceId ? { deviceId } : {}),
         ...(coordinates ?? {}),
-      }),
-    );
+      });
+      return { ...response, room: { ...response.room, time: readRoomTime(response.room.time) } };
+    });
   }
 
   /**

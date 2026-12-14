@@ -793,3 +793,10 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Input — A host in `Asia/Seoul` and a player in `Europe/Berlin` in one room at 21:00 Seoul time.
 - Steps — Both look at the garden; the host leaves so the Berlin player becomes host.
 - Result — Both see night first and an afternoon garden after the host change. With an older server without `hostTimeZone`, each sees their own clock.
+
+### Host Sets The Room Time
+
+- Input — An ordinary room with a host and a guest, the permanent room and an older server response without a time setting.
+- Steps — Set 23:50 in running mode and advance 15 minutes. Transfer the host, choose fixed time, then switch back to the host clock. Attempt edits as a guest and in the permanent room.
+- Result — The running clock crosses midnight to 00:05 and keeps its anchor through the host change. Fixed mode holds its selected minute. Host mode follows the current host's zone. The guest cannot edit the clock and the permanent room stays in host mode. Old responses default to host mode.
+- Test: `tests/domain.test.ts` covers the three clock modes and wrapping. `tests/client.test.ts` covers room socket parsing. Platform `services/api/scripts/test-hush-garden-rooms.ts` covers server validation, permissions, the timestamp and host handoff.

@@ -1,10 +1,11 @@
 import { normalizeChairs, normalizeDecorations, normalizeSeats, readCarriedStructure, type Chair, type Decoration, type StructureEdits, type StructureKind } from "../domain/chairs";
 import { normalizeCharacter, type CharacterKind } from "../domain/characters";
+import { readRoomTime } from "../domain/daylight";
 import { normalizeSpeakers } from "../domain/garden";
 import { isCharacterId } from "../domain/imageCharacters";
 import type { Speaker } from "../domain/sound";
 import type { Point } from "../domain/world";
-import { SPEAKER_EDIT_ACCESS, readStructureDeniedReason, type CountryInfo, type RoomBlocks, type RoomDetail, type RoomMember, type RoomServerMessage, type SpeakerEditAccess } from "./types";
+import { SPEAKER_EDIT_ACCESS, readStructureDeniedReason, type CountryInfo, type RoomBlocks, type RoomDetail, type RoomMember, type RoomServerMessage, type RoomSettingsPatch } from "./types";
 
 function stringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
@@ -59,6 +60,7 @@ function toRoomDetail(raw: unknown): RoomDetail | null {
     hostName: typeof v.hostName === "string" ? v.hostName : "",
     hostCountry: toCountry(v.hostCountry),
     hostTimeZone: typeof v.hostTimeZone === "string" ? v.hostTimeZone : null,
+    time: readRoomTime(v.time),
     playerCount: typeof v.playerCount === "number" ? v.playerCount : 0,
     maxPlayers: typeof v.maxPlayers === "number" ? v.maxPlayers : 8,
     allowInteraction: v.allowInteraction !== false,
@@ -251,7 +253,7 @@ export class RoomSocket {
     this.sendJson({ t: "relay", to, data });
   }
 
-  updateSettings(patch: { maxPlayers?: number; allowInteraction?: boolean; speakerEditAccess?: SpeakerEditAccess }): void {
+  updateSettings(patch: RoomSettingsPatch): void {
     this.sendJson({ t: "updateSettings", ...patch });
   }
 

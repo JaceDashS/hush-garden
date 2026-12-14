@@ -1,5 +1,6 @@
 import type { CarriedStructure, Chair, Decoration, SeatAssignment, StructureKind } from "../domain/chairs";
 import type { CharacterKind } from "../domain/characters";
+import type { RoomTime, RoomTimeSetting } from "../domain/daylight";
 import type { SourceLook, Speaker } from "../domain/sound";
 import type { SpeakerPreset } from "../domain/speakerPresets";
 
@@ -48,8 +49,9 @@ export interface PublicRoomSummary {
   name: string;
   hostName: string;
   hostCountry: CountryInfo;
-  /** IANA time zone of the host's device; the garden's time of day follows it. Missing or null: use this device's clock. */
+  /** IANA time zone of the host's device. In host mode an unknown zone falls back to the device clock. */
   hostTimeZone?: string | null;
+  time?: RoomTime;
   playerCount: number;
   maxPlayers: number;
   allowInteraction: boolean;
@@ -78,7 +80,15 @@ export interface RoomDetail extends PublicRoomSummary {
   code: string;
   visibility: "public" | "private";
   hostPeerId: string | null;
+  time: RoomTime;
   speakerEditorPeerIds?: string[];
+}
+
+export interface RoomSettingsPatch {
+  maxPlayers?: number;
+  allowInteraction?: boolean;
+  speakerEditAccess?: SpeakerEditAccess;
+  time?: RoomTimeSetting;
 }
 
 export interface RoomMember {

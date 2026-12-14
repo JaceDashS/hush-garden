@@ -1,6 +1,6 @@
 /**
  * Time of day in the garden: how dark the scene is, its tint, and how strongly lit garden lanterns shine.
- * Pure functions of the clock, so every player in a room who uses the same time zone sees the same sky.
+ * Pure functions of the clock and room settings, so players in a room share the garden's sky.
  */
 
 /** The device's IANA time zone (e.g. `Asia/Seoul`), or undefined when the runtime cannot tell. */
@@ -13,6 +13,25 @@ export function deviceTimeZone(): string | undefined {
 }
 
 const MINUTES_PER_DAY = 24 * 60;
+const wrapMinutes = (minutes: number) => ((minutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+
+export type RoomTimeSetting = { mode: "host" } | { mode: "fixed" | "running"; minutes: number };
+export type RoomTime =
+  | { mode: "host" }
+  | { mode: "fixed"; minutes: number }
+  | { mode: "running"; minutes: number; since: number };
+
+/** Reads the room clock from a server response, using host mode for old or invalid payloads. */
+export function readRoomTime(value: unknown): RoomTime {
+  if (value && typeof value === "object") {
+    const { mode, minutes, since } = value as Record<string, unknown>;
+    if (typeof minutes === "number" && Number.isInteger(minutes) && minutes >= 0 && minutes < MINUTES_PER_DAY) {
+      if (mode === "fixed") return { mode, minutes };
+      if (mode === "running" && typeof since === "number" && Number.isFinite(since)) return { mode, minutes, since };
+    }
+  }
+  return { mode: "host" };
+}
 
 /**
  * Minutes since midnight at `now` in `timeZone`. Without a zone, or with one the runtime does not know, the device's
@@ -25,13 +44,20 @@ export function minutesOfDay(now: number, timeZone?: string | null): number {
       const hour = Number(parts.find((part) => part.type === "hour")?.value);
       const minute = Number(parts.find((part) => part.type === "minute")?.value);
       // 일부 런타임은 자정을 24시로 돌려주므로 하루 안으로 접는다.
-      if (Number.isFinite(hour) && Number.isFinite(minute)) return ((hour * 60 + minute) % MINUTES_PER_DAY + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+      if (Number.isFinite(hour) && Number.isFinite(minute)) return wrapMinutes(hour * 60 + minute);
     } catch {
       // Unknown zone: fall through to the device clock.
     }
   }
   const date = new Date(now);
   return date.getHours() * 60 + date.getMinutes();
+}
+
+/** Resolves the room's fixed or running time, then falls back to the host or device clock. */
+export function roomMinutesOfDay(now: number, time?: RoomTime, hostTimeZone?: string | null): number {
+  if (time?.mode === "fixed") return time.minutes;
+  if (time?.mode === "running") return wrapMinutes(time.minutes + (now - time.since) / 60_000);
+  return minutesOfDay(now, hostTimeZone);
 }
 
 /** The light over the garden at one moment. */
@@ -77,7 +103,7 @@ const mixHex = (a: string, b: string, t: number) =>
 
 /** The light at `minutes` after midnight (any number; it wraps to one day). */
 export function daylightAt(minutes: number): Daylight {
-  const m = ((minutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+  const m = wrapMinutes(minutes);
   let index = KEYS.length - 1;
   for (let i = 0; i < KEYS.length; i++) if (KEYS[i][0] <= m) index = i;
   const [fromAt, fromTint, fromShade] = KEYS[index];
@@ -88,9 +114,9 @@ export function daylightAt(minutes: number): Daylight {
   return { shade: Math.round(shade * 1000) / 1000, tint: mixHex(fromTint, toTint, t), lanternGlow: Math.round(lanternGlow * 1000) / 1000 };
 }
 
-/** The light at `now` in `timeZone` (the device clock when the zone is missing or unknown). */
-export function daylightNow(now: number, timeZone?: string | null): Daylight {
-  return daylightAt(minutesOfDay(now, timeZone));
+/** The light at `now` using the room clock, the followed zone or the device clock. */
+export function daylightNow(now: number, timeZone?: string | null, time?: RoomTime): Daylight {
+  return daylightAt(roomMinutesOfDay(now, time, timeZone));
 }
 
 /** Fixed times the test garden can preview, in minutes after midnight. */

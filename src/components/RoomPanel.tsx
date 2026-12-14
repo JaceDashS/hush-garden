@@ -2,12 +2,23 @@
 import * as Clipboard from "expo-clipboard";
 import React from "react";
 import { ScrollView, View } from "react-native";
-import { roomTitle, speakerEditAccess, type RoomDetail, type RoomMember, type SpeakerEditAccess } from "../api/types";
+import { roomTitle, speakerEditAccess, type RoomDetail, type RoomMember, type RoomSettingsPatch } from "../api/types";
+import { roomMinutesOfDay, type RoomTime } from "../domain/daylight";
 import { useT } from "../i18n";
 import { showMessage } from "../toasts";
-import { Btn, Card, Check, T, colors } from "../ui";
+import { Btn, Card, Check, Chips, Slider, T, colors } from "../ui";
 import { countryFlag } from "./RoomLobby";
 import { SpeakerEditSetting } from "./SpeakerEditSetting";
+
+const TIME_MODES = ["host", "running", "fixed"] as const;
+const TIME_STEP = 15;
+const LAST_TIME_STEP = 24 * 60 - TIME_STEP;
+
+function formatRoomTime(minutes: number): string {
+  const hours = String(Math.floor(minutes / 60)).padStart(2, "0");
+  const remainder = String(minutes % 60).padStart(2, "0");
+  return `${hours}:${remainder}`;
+}
 
 export function RoomPanel({
   room,
@@ -24,7 +35,7 @@ export function RoomPanel({
   room: RoomDetail;
   myPeerId: string;
   members: readonly RoomMember[];
-  onUpdateSettings: (patch: { maxPlayers?: number; allowInteraction?: boolean; speakerEditAccess?: SpeakerEditAccess }) => void;
+  onUpdateSettings: (patch: RoomSettingsPatch) => void;
   onTransferHost: (peerId: string) => void;
   onSetSpeakerEditor: (peerId: string, allowed: boolean) => void;
   onInspectMember: (peerId: string) => void;
@@ -34,8 +45,20 @@ export function RoomPanel({
 }) {
   const t = useT();
   const isHost = room.hostPeerId === myPeerId;
+  const time = room.time;
   const editAccess = speakerEditAccess(room);
   const sortedMembers = [...members].sort((a, b) => a.joinedAt - b.joinedAt || a.peerId.localeCompare(b.peerId));
+
+  const setTimeMode = (mode: RoomTime["mode"]) => {
+    if (mode === time.mode) return;
+    if (mode === "host") {
+      onUpdateSettings({ time: { mode } });
+      return;
+    }
+    const current = roomMinutesOfDay(Date.now(), time, room.hostTimeZone);
+    const minutes = Math.min(LAST_TIME_STEP, Math.round(current / TIME_STEP) * TIME_STEP);
+    onUpdateSettings({ time: { mode, minutes } });
+  };
 
   const copyCode = async () => {
     try {
@@ -78,6 +101,29 @@ export function RoomPanel({
                   onChange={(allowInteraction) => onUpdateSettings({ allowInteraction })}
                   testID="room-toggle-interaction"
                 />
+                <View style={{ gap: 6 }}>
+                  <T size={13} weight="700">{t("room.timeOfDay")}</T>
+                  <Chips
+                    label={t("room.timeOfDay")}
+                    options={TIME_MODES.map((value) => ({ value, label: t(`room.time.${value}`) }))}
+                    value={time.mode}
+                    onChange={setTimeMode}
+                    testID="room-time-mode"
+                  />
+                  {time.mode !== "host" && (
+                    <Slider
+                      label={t(time.mode === "running" ? "room.timeStart" : "room.timeValue")}
+                      min={0}
+                      max={LAST_TIME_STEP}
+                      value={time.minutes}
+                      accessibilityStep={TIME_STEP}
+                      commitOnRelease
+                      format={formatRoomTime}
+                      onChange={(minutes) => onUpdateSettings({ time: { mode: time.mode, minutes } })}
+                      testID="room-time-minutes"
+                    />
+                  )}
+                </View>
               </>
             )}
             <SpeakerEditSetting value={editAccess} onChange={(speakerEditAccess) => onUpdateSettings({ speakerEditAccess })} />

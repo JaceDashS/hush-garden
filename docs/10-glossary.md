@@ -222,6 +222,6 @@ An in app writing dialog that posts a public comment with the canonical product 
 - [Building Structures](design/app/10-garden.md#building-structures).
 
 ## Time Of Day
-- Definition — The garden's light, from clear day through warm dawn and dusk to dark night, following the device clock or, in a room, the host's clock. Lit garden lanterns and campfire speakers light their surroundings as it darkens.
-- Code: `daylightAt()`, `daylightNow()`, `minutesOfDay()`, `Daylight`, `DaylightLayer`, `hostTimeZone`
+- Definition — The garden's light, from clear day through warm dawn and dusk to dark night. A private or test garden follows the device clock. Room time follows the host's clock, runs from a host-selected time or stays fixed. Lit lanterns and campfire speakers light their surroundings as it darkens.
+- Code — `daylightAt()`, `roomMinutesOfDay()`, `RoomTime`, `DaylightLayer`, `hostTimeZone`.
 - [Time Of Day](design/app/10-garden.md#time-of-day)

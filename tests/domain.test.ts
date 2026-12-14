@@ -15,7 +15,7 @@ import { MAX_OSCILLATORS, MAX_PAN, MAX_SPEAKERS, NATURE_SOURCES, REACH, WAVES, a
 import { FLICK_MS, GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, SCREEN_PX_PER_TILE, TACKLE_START_MAX, flickDirection, joystickToInput, keysToInput, nextZoom, step, stickStage, toGarden, toScreen, trackStick, updateMovementKey, type StickTrack } from "../src/domain/world.ts";
 import { TACKLE_EFFECT_MS, TACKLE_MS, slidePose, tackleDust, tackleTarget } from "../src/domain/tackle.ts";
 import { PARACHUTE_HEIGHT, PARACHUTE_LAND_MS, PARACHUTE_MS, parachuteAt } from "../src/domain/spawn.ts";
-import { coverArea, daylightAt, daylightNow, lightPool, minutesOfDay } from "../src/domain/daylight.ts";
+import { coverArea, daylightAt, daylightNow, lightPool, minutesOfDay, roomMinutesOfDay } from "../src/domain/daylight.ts";
 import {
   EMPTY_LOCAL_SEAT,
   MAX_CHAIRS,
@@ -1149,6 +1149,21 @@ test("a room's time of day follows the host's time zone", () => {
   const local = device.getHours() * 60 + device.getMinutes();
   assert.equal(minutesOfDay(instant, null), local);
   assert.equal(minutesOfDay(instant, "Mars/Olympus"), local);
+});
+
+test("room time follows the host, stays fixed or runs across midnight", () => {
+  const since = Date.UTC(2026, 11, 15, 12);
+  assert.equal(roomMinutesOfDay(since, { mode: "host" }, "Asia/Seoul"), 21 * 60);
+  assert.equal(roomMinutesOfDay(since), minutesOfDay(since));
+  const fixed = { mode: "fixed", minutes: 720 } as const;
+  assert.equal(roomMinutesOfDay(since, fixed, "Asia/Seoul"), 720);
+  assert.equal(roomMinutesOfDay(since + 60_000, fixed), 720);
+  assert.deepEqual(daylightNow(since, "Asia/Seoul", fixed), daylightAt(720));
+  const running = { mode: "running", minutes: 1430, since } as const;
+  assert.equal(roomMinutesOfDay(since, running), 1430);
+  assert.equal(roomMinutesOfDay(since + 30_000, running), 1430.5);
+  assert.equal(roomMinutesOfDay(since + 15 * 60_000, running), 5);
+  assert.equal(roomMinutesOfDay(since - 1431 * 60_000, running), 1439);
 });
 
 test("the daylight layer covers the whole view at any zoom and moves in coarse steps", () => {

@@ -814,6 +814,26 @@ test("room socket parses decorations, seats, and preserves capability absence fo
   assert.deepEqual(parseRoomServerMessage(JSON.stringify({ t: "sitDenied", id: "c1", reason: "other" })), { t: "sitDenied", id: "c1", reason: "unavailable" });
 });
 
+test("room socket parses time modes and defaults missing or malformed time to the host clock", () => {
+  const room = { id: "r", code: "ABCDEF", name: "R", hostTimeZone: "Asia/Seoul" };
+  const running = { mode: "running", minutes: 1430, since: 1797321600000 };
+  const hello = parseRoomServerMessage(JSON.stringify({ t: "roomHello", peerId: "me", room: { ...room, time: running }, members: [] }));
+  assert.ok(hello?.t === "roomHello");
+  assert.deepEqual(hello.room.time, running);
+
+  const host = { mode: "host" };
+  const fixed = { mode: "fixed", minutes: 0 };
+  for (const [time, expected] of [
+    [host, host], [fixed, fixed], [undefined, host],
+    [{ mode: "fixed", minutes: 1440 }, host], [{ mode: "fixed", minutes: 1.2 }, host],
+    [{ mode: "running", minutes: 1430 }, host], [{ mode: "unknown" }, host],
+  ]) {
+    const updated = parseRoomServerMessage(JSON.stringify({ t: "roomUpdated", room: { ...room, time } }));
+    assert.ok(updated?.t === "roomUpdated");
+    assert.deepEqual(updated.room.time, expected);
+  }
+});
+
 test("room socket parses structure actions and keeps older servers without them", () => {
   const room = { id: "r", code: "ABCDEF", name: "R", visibility: "public", hostPeerId: null, hostName: "", hostCountry: { code: "KR", name: "South Korea" }, playerCount: 1, maxPlayers: 8, allowInteraction: true, allowGuestEdit: false, createdAt: 1 };
   const hello = parseRoomServerMessage(JSON.stringify({

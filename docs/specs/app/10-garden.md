@@ -293,10 +293,11 @@ Room seating waits for the server and displays a pending state followed by an oc
 
 ## Time Of Day
 
-The garden follows the clock. It is clear by day, turns warm at sunrise and sunset, and darkens to a deep blue at night. The change is gradual and checked about every 30 seconds.
+The garden is clear by day, turns warm at sunrise and sunset, and darkens to a deep blue at night. The change is gradual and checked about every 30 seconds. A new time setting applies immediately.
 
 - Private and test gardens follow the device's own clock.
-- A room follows the host's local time, so everyone in the room sees the same sky wherever they are. When the host changes, the sky follows the new host. With no host, a host who sent no time zone, or an older server, each player sees their own clock.
+- A room starts on the host's clock. The sky follows the current host's time zone. If no zone is available, each player sees their own clock.
+- The host can choose Host's clock, Runs from a time or Fixed time in the room panel. Running time advances from a selected time and wraps at midnight. Fixed time holds at the selected minute. The host can set these times with a 24-hour slider in 15-minute steps. A host change preserves the mode and any selected time. The permanent room always follows the host's clock.
 - Night (20:30 to 05:00) is darkest. It brightens from 05:00 through a blue and then warm dawn to full day at 08:30, stays clear until 16:30, and darkens through a warm sunset and a purple dusk to night at 20:30.
 - A lit garden lantern clears the darkness around it in a soft oval and adds a warm glow. The pool grows stronger as the garden darkens: faint at dusk, full at night, none by day. Each lantern has its own brightness from 10% to 300% in 10% steps, starting at 100%. Higher brightness makes the pool wider and stronger. A switched-off lantern keeps its brightness setting. A lit lantern held overhead lights the ground around its carrier.
 - A campfire speaker casts a steady orange pool at 120% brightness when placed and unmuted or when held overhead.
