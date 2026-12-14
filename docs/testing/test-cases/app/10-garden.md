@@ -671,9 +671,9 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ### Edit A Held Structure
 
 - Input — A held chair, planter or lantern in a private garden or a room supporting structure editing.
-- Steps — Open Edit after the lift or creation. Set a name, switch off the lantern if present, and save. Put it down and reload or join as another participant. Open the editor again and cancel a draft change.
-- Result — The character keeps carrying the object on save. The placed label and lantern light state match the saved values after reload or room join. Cancelling preserves the previous settings.
-- Test — Web checks confirmed all three names survived a private garden reload and a room participant received the saved lantern settings before it was put down.
+- Steps — Open Edit after the lift or creation. Set a name, flip the chair or switch off the lantern, and save. Put it down and reload or join as another participant. Sit on the flipped chair, then lift it and cancel a draft edit.
+- Result — The preview changes immediately. The character keeps carrying the object on save. The label, chair direction and lantern light state match the saved values after reload or room join. A seated character faces the direction of the chair. Cancelling preserves the previous settings.
+- Test — Web checks covered the reversed seated pose, both preview light states, and saving the chair direction and lantern light across a private garden reload. The room tests cover sharing and restoring the chair orientation.
 
 ### Lift And Discard
 

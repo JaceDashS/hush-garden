@@ -22,8 +22,10 @@ import {
   applyLocalSeatDenied,
   applyLocalStandAck,
   cancelOrStandRoomSeat,
+  chairFacing,
   isLanternLit,
   moveStructure,
+  normalizeChairs,
   normalizeDecorations,
   normalizeSeats,
   readCarriedStructure,
@@ -31,6 +33,7 @@ import {
   requestRoomSit,
   seatApproachAt,
   sameStructure,
+  setChairFlipped,
   setLanternLit,
   startSeatApproach,
 } from "../src/domain/chairs.ts";
@@ -992,6 +995,9 @@ test("structure helpers move, switch and identify carried chairs and decorations
   const moved = moveStructure([{ id: "c1", x: 4, y: 4 }], "c1", { x: -10, y: 7 });
   assert.equal(moved[0].y, 7);
   assert.ok(moved[0].x > 0, "a structure is put down inside the garden");
+  const flipped = setChairFlipped(moved, "c1", true);
+  assert.equal(chairFacing(normalizeChairs(flipped)[0]), -1, "a reloaded flipped chair seats players facing left");
+  assert.deepEqual(setChairFlipped(flipped, "c1", false), moved, "turning off the flip restores the original layout");
   assert.deepEqual(readCarriedStructure({ kind: "chair", id: "c1" }), { kind: "chair", id: "c1" });
   assert.equal(readCarriedStructure({ kind: "speaker", id: "c1" }), null);
   assert.equal(sameStructure({ kind: "chair", id: "a" }, { kind: "decoration", id: "a" }), false);

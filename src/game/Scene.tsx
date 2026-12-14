@@ -61,10 +61,11 @@ export interface StructurePlacement {
   belowFeet: number;
 }
 
-/** 들고 있는 구조물을 그리는 데 필요한 종류와 랜턴의 불빛이다. */
+/** 들고 있는 구조물의 종류, 정원등 불빛, 의자 방향이다. */
 export interface CarriedStructureLook {
   kind: "chair" | DecorationKind;
   lit: boolean;
+  flipped?: true;
 }
 
 /** Something pressable placed in the garden, such as the lift button beside a speaker. */
@@ -173,7 +174,7 @@ function CarriedStructureView({ look, prop = CARRY, facing = 1, progress = 1 }: 
       transform: [{ scaleX: prop.scale }, { scaleY: prop.scale * prop.squash }],
     }}>
       <View style={{ transform: [{ rotate: `${prop.spin * facing}deg` }] }}>
-        {look.kind === "chair" ? <ChairArt shadow={false} width={width} height={height} /> : <DecorationArt kind={look.kind} lit={look.lit} shadow={false} width={width} height={height} />}
+        {look.kind === "chair" ? <ChairArt shadow={false} width={width} height={height} flipped={look.flipped} /> : <DecorationArt kind={look.kind} lit={look.lit} shadow={false} width={width} height={height} />}
       </View>
     </View>
   );
@@ -492,7 +493,7 @@ function ActorView({ actor, onInspect, reducedEmoteMotion }: { actor: Actor; onI
     ...actor,
     walking: seat.walking,
     seated: seat.lift >= 0.5,
-    facing: seat.walking ? seatApproach.facing : 1 as const,
+    facing: seat.walking ? seatApproach.facing : actor.facing,
   } : actor;
   // While lifting or putting down, the name rises and sinks with the speaker instead of jumping.
   const lifting = action && (action.name === "lift" || action.name === "putDown") && moment;
@@ -563,6 +564,7 @@ const ActorMemo = React.memo(ActorView, (a, b) =>
   a.actor.carrying === b.actor.carrying &&
   a.actor.carryingStructure?.kind === b.actor.carryingStructure?.kind &&
   a.actor.carryingStructure?.lit === b.actor.carryingStructure?.lit &&
+  a.actor.carryingStructure?.flipped === b.actor.carryingStructure?.flipped &&
   a.actor.action === b.actor.action);
 
 /**
@@ -778,7 +780,7 @@ export function Scene({ me, actors, speakers, chairs, decorations, heldStructure
           return (
             <View key={chair.id} testID={`chair-${chair.id}`} pointerEvents="none" style={{ position: "absolute", left: at.left - CHAIR_SIZE.width / 2, top: at.top - CHAIR_SIZE.height + 5, zIndex: depth(chair) }}>
               {!!chair.name && <StructureName name={chair.name} />}
-              <ChairArt />
+              <ChairArt flipped={chair.flipped} />
             </View>
           );
         })}

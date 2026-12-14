@@ -10,6 +10,27 @@ export interface Chair extends Point {
   id: string;
   name?: string;
   ownerKey?: string;
+  flipped?: true;
+}
+
+export interface StructureEdits {
+  name: string;
+  lit?: boolean;
+  flipped?: boolean;
+}
+
+export function chairFacing(chair: Chair): 1 | -1 {
+  return chair.flipped ? -1 : 1;
+}
+
+export function setChairFlipped(chairs: readonly Chair[], id: string, flipped: boolean): Chair[] {
+  return chairs.map((chair) => {
+    if (chair.id !== id || !!chair.flipped === flipped) return chair;
+    const next = { ...chair };
+    if (flipped) next.flipped = true;
+    else delete next.flipped;
+    return next;
+  });
 }
 
 export interface Decoration extends Point {
@@ -139,11 +160,16 @@ export function normalizeChairs(value: unknown): Chair[] {
   const chairs = new Map<string, Chair>();
   for (const item of Array.isArray(value) ? value : []) {
     if (!item || typeof item !== "object") continue;
-    const { id, x, y, ownerKey, name: rawName } = item as Record<string, unknown>;
+    const { id, x, y, ownerKey, name: rawName, flipped } = item as Record<string, unknown>;
     if (typeof id !== "string" || !VALID_ID.test(id) || chairs.has(id)) continue;
     if (typeof x !== "number" || !Number.isFinite(x) || typeof y !== "number" || !Number.isFinite(y)) continue;
     const name = cleanStructureName(rawName);
-    chairs.set(id, { id, ...clampToGarden({ x, y }), ...(typeof ownerKey === "string" ? { ownerKey } : {}), ...(name ? { name } : {}) });
+    chairs.set(id, {
+      id, ...clampToGarden({ x, y }),
+      ...(typeof ownerKey === "string" ? { ownerKey } : {}),
+      ...(name ? { name } : {}),
+      ...(flipped === true ? { flipped: true } : {}),
+    });
     if (chairs.size === MAX_CHAIRS) break;
   }
   return [...chairs.values()];

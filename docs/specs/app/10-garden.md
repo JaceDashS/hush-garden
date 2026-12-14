@@ -274,7 +274,7 @@ A player can carry one structure at a time. An occupied chair cannot be lifted o
 
 Making a chair, planter or lantern plays the character's speaker-making animation with the selected object. The character ends holding it overhead. Put down places it at the chosen spot, and Remove discards it from the character's hands. Both actions appear after the animation.
 
-Edit also appears while holding a chair, planter or lantern. Set a name to label the placed object, or leave the name blank. A held lantern can also be switched on or off in the editor. Save keeps the object in the character's hands. Room editing follows the existing structure edit permissions.
+Edit also appears while holding a chair, planter or lantern. Set a name to label the placed object, or leave the name blank. The editor previews a chair flipping horizontally and a lantern switching on or off. A character sitting in a flipped chair faces the other way. Save keeps the object in the character's hands. Room editing follows the existing structure edit permissions.
 
 Lifting a placed chair or decoration plays the same pose and timing as lifting a speaker, with the selected object rising from the ground. After creating or lifting a structure, the character can walk while holding it overhead. Put down plays the reverse motion and lowers the structure from the character's hands onto its new spot. Participants see it settle in the same place. With reduced motion, placing is immediate. Rooms advertise in-hand building and discarding support separately.
 

@@ -64,10 +64,12 @@ import {
   MAX_CHAIRS,
   MAX_DECORATIONS,
   WATERED_MS,
+  chairFacing,
   isLanternLit,
   moveStructure,
   renameStructure,
   sameStructure,
+  setChairFlipped,
   setLanternLit,
   applyLocalSeatAck,
   applyLocalSeatDenied,
@@ -82,6 +84,7 @@ import {
   type DecorationKind,
   type LocalSeatState,
   type SeatApproach,
+  type StructureEdits,
 } from "../domain/chairs";
 import { addSpeaker, applyPreset, deletePreset, moveSpeaker, removeSpeaker, resetGarden, savePreset, updateSpeaker, type MyGarden } from "../domain/garden";
 import { MAX_SPEAKERS, audibleCount, defaultSound, lookOf, type Speaker, type SpeakerSound } from "../domain/sound";
@@ -106,7 +109,7 @@ type GardenPlayer = RemotePlayer & { seatApproach?: SeatApproach };
 function structureLiftTarget(held: CarriedStructure, chairs: readonly Chair[], decorations: readonly Decoration[]) {
   if (held.kind === "chair") {
     const point = chairs.find((chair) => chair.id === held.id);
-    return point && { point, look: { kind: "chair", lit: true } satisfies CarriedStructureLook, belowFeet: 1 };
+    return point && { point, look: { kind: "chair", lit: true, flipped: point.flipped } satisfies CarriedStructureLook, belowFeet: 1 };
   }
   const point = decorations.find((item) => item.id === held.id);
   return point && { point, look: { kind: point.kind, lit: isLanternLit(point) }, belowFeet: 2 };
@@ -263,6 +266,7 @@ export function Game({
   const [roomStructureDiscard, setRoomStructureDiscard] = useState(false);
   const [roomStructureBuild, setRoomStructureBuild] = useState(false);
   const [roomStructureEdit, setRoomStructureEdit] = useState(false);
+  const [roomChairFlip, setRoomChairFlip] = useState(false);
   const [wateredAt, setWateredAt] = useState<Record<string, number>>({});
   const lastWaterAt = useRef(0);
   const markWatered = useCallback((id: string) => {
@@ -618,7 +622,7 @@ export function Game({
       meRef.current = spot;
       setMe(spot);
     }
-    setFacing(1);
+    setFacing(chairFacing(chair));
     setWalking(false);
   }, []);
 
@@ -1248,6 +1252,7 @@ export function Game({
           setRoomStructureDiscard(message.structureDiscard === true);
           setRoomStructureBuild(message.structureBuild === true);
           setRoomStructureEdit(message.structureEdit === true);
+          setRoomChairFlip(message.chairFlip === true);
           setRoomSeatsSupported(message.seats !== undefined);
           setRoomStructureActions(message.structureActions === true);
           pendingStructure.current = null;
@@ -1436,7 +1441,7 @@ export function Game({
                 return { ...cur, [player.id]: { ...player, x: chair.x, y: chair.y, seatApproach } };
               });
             }
-            setMotion((cur) => ({ ...cur, [message.playerId]: { facing: 1, walking: false } }));
+            setMotion((cur) => ({ ...cur, [message.playerId]: { facing: chair ? chairFacing(chair) : 1, walking: false } }));
           }
           break;
         }
@@ -1903,6 +1908,7 @@ export function Game({
     setRoomStructureDiscard(false);
     setRoomStructureBuild(false);
     setRoomStructureEdit(false);
+    setRoomChairFlip(false);
     setRoomStructureActions(false);
     pendingStructure.current = null;
     setCarriedStructure(null);
@@ -2149,16 +2155,18 @@ export function Game({
     if (panel === "structure" && !canEditHeldStructure) setPanel(null);
   }, [canEditHeldStructure, panel]);
 
-  const saveHeldStructure = (name: string, lit?: boolean) => {
+  const saveHeldStructure = (edits: StructureEdits) => {
     if (!canEditHeldStructure || !carriedStructure || !sameStructure(carriedStructureRef.current, carriedStructure) || acting.current) return;
     setPanel(null);
     const { kind, id } = carriedStructure;
     if (isRoom) {
-      roomSocket.current?.editStructure(kind, id, name, lit);
+      roomSocket.current?.editStructure(kind, id, edits);
     } else {
+      const { name, lit, flipped } = edits;
       const current = gardenRef.current;
       if (kind === "chair") {
-        onGarden({ ...current, chairs: renameStructure(current.chairs ?? NO_CHAIRS, id, name) });
+        const renamed = renameStructure(current.chairs ?? NO_CHAIRS, id, name);
+        onGarden({ ...current, chairs: flipped === undefined ? renamed : setChairFlipped(renamed, id, flipped) });
       } else {
         const renamed = renameStructure(current.decorations ?? NO_DECORATIONS, id, name);
         onGarden({ ...current, decorations: lit === undefined ? renamed : setLanternLit(renamed, id, lit) });
@@ -2434,7 +2442,10 @@ export function Game({
   const decorationById = useMemo(() => new Map(decorations.map((item) => [item.id, item])), [decorations]);
   const structureLook = useCallback((held: CarriedStructure | null | undefined): CarriedStructureLook | undefined => {
     if (!held) return undefined;
-    if (held.kind === "chair") return chairById.has(held.id) ? { kind: "chair", lit: true } : undefined;
+    if (held.kind === "chair") {
+      const chair = chairById.get(held.id);
+      return chair ? { kind: "chair", lit: true, flipped: chair.flipped } : undefined;
+    }
     const item = decorationById.get(held.id);
     return item ? { kind: item.kind, lit: isLanternLit(item) } : undefined;
   }, [chairById, decorationById]);
@@ -2470,7 +2481,7 @@ export function Game({
         emote: blocked ? undefined : emotes[player.id],
         kind: player.character,
         custom: player.custom,
-        facing: seatedChair ? 1 : motion[player.id]?.facing,
+        facing: seatedChair ? chairFacing(seatedChair) : motion[player.id]?.facing,
         walking: seatedChair ? false : motion[player.id]?.walking,
         seated: !!seatedChair,
         seatApproach: seatedChair ? player.seatApproach : undefined,
@@ -2495,7 +2506,7 @@ export function Game({
       emote: emotes.me,
       kind: settings.character,
       custom: settings.customCharacter || undefined,
-      facing: myChair ? 1 : facing,
+      facing: myChair ? chairFacing(myChair) : facing,
       walking: myChair ? false : walking,
       seated: !!myChair,
       seatApproach: myChair ? seatApproach : undefined,
@@ -2992,7 +3003,7 @@ export function Game({
       </Modal>
       {panel === "structure" && canEditHeldStructure && heldStructureItem && (
         <Modal onClose={() => setPanel(null)}>
-          <StructureEditor key={heldStructureItem.id} item={heldStructureItem} onCancel={() => setPanel(null)} onSave={saveHeldStructure} />
+          <StructureEditor key={heldStructureItem.id} item={heldStructureItem} canFlipChair={!online || roomChairFlip} onCancel={() => setPanel(null)} onSave={saveHeldStructure} />
         </Modal>
       )}
       {panel === "login" && (

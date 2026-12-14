@@ -1,4 +1,4 @@
-import { normalizeChairs, normalizeDecorations, normalizeSeats, readCarriedStructure, type Chair, type Decoration, type StructureKind } from "../domain/chairs";
+import { normalizeChairs, normalizeDecorations, normalizeSeats, readCarriedStructure, type Chair, type Decoration, type StructureEdits, type StructureKind } from "../domain/chairs";
 import { normalizeCharacter, type CharacterKind } from "../domain/characters";
 import { normalizeSpeakers } from "../domain/garden";
 import { isCharacterId } from "../domain/imageCharacters";
@@ -110,6 +110,7 @@ export function parseRoomServerMessage(text: string): RoomServerMessage | null {
         ...(m.structureDiscard === true ? { structureDiscard: true } : {}),
         ...(m.structureBuild === true ? { structureBuild: true } : {}),
         ...(m.structureEdit === true ? { structureEdit: true } : {}),
+        ...(m.chairFlip === true ? { chairFlip: true } : {}),
         ownerKey: typeof m.ownerKey === "string" ? m.ownerKey : undefined,
         blocks: toBlocks(m.blocks),
       };
@@ -322,8 +323,8 @@ export class RoomSocket {
     this.sendJson({ t: "discardStructure", kind, id });
   }
 
-  editStructure(kind: StructureKind, id: string, name: string, lit?: boolean): void {
-    this.sendJson({ t: "editStructure", kind, id, name, lit });
+  editStructure(kind: StructureKind, id: string, edits: StructureEdits): void {
+    this.sendJson({ t: "editStructure", kind, id, ...edits });
   }
 
   water(id: string): void {
