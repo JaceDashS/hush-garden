@@ -93,6 +93,7 @@ import {
 import { addSpeaker, applyPreset, deletePreset, moveSpeaker, removeSpeaker, resetGarden, savePreset, updateSpeaker, type MyGarden } from "../domain/garden";
 import { MAX_SPEAKERS, audibleCount, defaultSound, lookOf, type Speaker, type SpeakerSound } from "../domain/sound";
 import { MAX_STAMINA, RUN_SPEED, initialStaminaState, spendTackleStamina, stepStamina, type StaminaState } from "../domain/stamina";
+import { DAY_PREVIEWS, daylightAt, daylightNow, type DayPreview, type Daylight } from "../domain/daylight";
 import { LATE_JOIN_MS, PARACHUTE_LAND_MS, PARACHUTE_MS } from "../domain/spawn";
 import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, TACKLE_MS, TACKLE_SPEED, tackleTarget, type ImpactRole } from "../domain/tackle";
 import { EMOTE_CHOICES, EMOTE_COOLDOWN_MS, EMOTE_DURATION_MS, EMOTE_ICONS, type ActiveEmote, type Emote } from "../domain/emotes";
@@ -104,7 +105,7 @@ import { useT } from "../i18n";
 import { requestCoordinates } from "../location";
 import { isNotificationWindowBackground, sendNearbyChatNotification } from "../notifications";
 import type { Settings } from "../settings";
-import { Btn, GearIcon, IconBtn, Input, Modal, T, colors } from "../ui";
+import { Btn, Chips, GearIcon, IconBtn, Input, Modal, T, colors } from "../ui";
 
 type Panel = null | "settings" | "presets" | "login" | "room";
 type ActionLook = NonNullable<Actor["action"]>["look"];
@@ -123,6 +124,8 @@ const NO_DECORATIONS: readonly Decoration[] = [];
 const INITIAL_BUILD_BUTTON_WIDTH = 76;
 type Link = "consent" | "entering" | "online" | "lost" | "replaced" | "adminClosed";
 
+/** How often the garden checks the clock for the time of day. */
+const DAYLIGHT_REFRESH_MS = 30_000;
 const SAVE_DELAY_MS = 350;
 const RETRY_MS = 3000;
 // const BONK_RANGE = 2.5;
@@ -231,6 +234,24 @@ export function Game({
   const [enterError, setEnterError] = useState<TextKey | "">("");
   const [entry, setEntry] = useState<Entry | null>(initialRoom?.entry ?? null);
   const [roomDetail, setRoomDetail] = useState<RoomDetail | null>(initialRoom?.room ?? null);
+  /** Test garden only: a fixed time of day to preview instead of the clock. */
+  const [dayPreview, setDayPreview] = useState<DayPreview>("auto");
+  /** In a room the garden follows the host's clock; the private and test gardens follow this device. */
+  const clockZone = isRoom ? roomDetail?.hostTimeZone ?? null : null;
+  const readDaylight = useCallback(
+    (): Daylight => (dayPreview === "auto" ? daylightNow(Date.now(), clockZone) : daylightAt(DAY_PREVIEWS[dayPreview])),
+    [clockZone, dayPreview],
+  );
+  const [daylight, setDaylight] = useState<Daylight>(readDaylight);
+  useEffect(() => {
+    const refresh = () => setDaylight((current) => {
+      const next = readDaylight();
+      return next.shade === current.shade && next.tint === current.tint && next.lanternGlow === current.lanternGlow ? current : next;
+    });
+    refresh();
+    const timer = setInterval(refresh, DAYLIGHT_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [readDaylight]);
   const roomDetailRef = useRef<RoomDetail | null>(roomDetail);
   roomDetailRef.current = roomDetail;
   const [roomMembers, setRoomMembers] = useState<Record<string, RoomMember>>({});
@@ -1591,7 +1612,7 @@ export function Game({
         }
         case "hostChanged": {
           setRoomDetail((cur) =>
-            cur ? { ...cur, hostPeerId: message.hostPeerId, hostCountry: message.hostCountry } : cur,
+            cur ? { ...cur, hostPeerId: message.hostPeerId, hostCountry: message.hostCountry, hostTimeZone: message.hostTimeZone } : cur,
           );
           if (message.hostPeerId === myId.current) {
             showMessage(t("room.hostNow"));
@@ -2821,6 +2842,7 @@ export function Game({
               <Btn small title={t("dev.notice")} onPress={() => settingsHandlers.current.developer.notice()} testID="dev-notice" />
               <Btn small title={t("dev.notices")} onPress={() => settingsHandlers.current.developer.notices()} testID="dev-notices" />
               <Btn small title={t("dev.flash")} onPress={() => settingsHandlers.current.developer.flash()} testID="dev-flash" />
+              <Chips label={t("dev.dayPreview")} value={dayPreview} options={(["auto", ...Object.keys(DAY_PREVIEWS)] as DayPreview[]).map((value) => ({ value, label: t(("dev.day." + value) as TextKey) }))} onChange={setDayPreview} testID="dev-day-preview" />
             </View>
           ) : undefined
         }
@@ -2834,7 +2856,7 @@ export function Game({
         onClose={() => setPanel(null)}
       />
     ),
-    [settingsOpen, playing, settings, entry?.user, online, myName, nameError, t, patch?.phase, client, loggedIn, mode],
+    [settingsOpen, playing, settings, entry?.user, online, myName, nameError, t, patch?.phase, client, loggedIn, mode, dayPreview],
   );
   const lostText = online && link === "lost" ? t(enterError || "notice.lost") : "";
   useEffect(() => {
@@ -2881,7 +2903,7 @@ export function Game({
     <View style={{ flex: 1, backgroundColor: colors.sky, flexDirection: "column" }}>
     <View onLayout={(event) => setGardenHeight(event.nativeEvent.layout.height)} style={{ flex: 1, flexDirection: wide ? "row" : "column" }}>
       <View style={{ flex: 1 }}>
-        <Scene me={me} actors={actors} speakers={speakers} chairs={chairs} decorations={decorations} heldStructureKeys={heldStructureKeys} wateredAt={wateredAt} mutedSpeakerIds={mutedSpeakerIds} onInspectActor={isRoom ? inspectMember : undefined} carriedId={carryId} heldIds={heldIds} chatRipples={chatRipples} markers={markers} onInput={(input, run) => {
+        <Scene daylight={daylight} me={me} actors={actors} speakers={speakers} chairs={chairs} decorations={decorations} heldStructureKeys={heldStructureKeys} wateredAt={wateredAt} mutedSpeakerIds={mutedSpeakerIds} onInspectActor={isRoom ? inspectMember : undefined} carriedId={carryId} heldIds={heldIds} chatRipples={chatRipples} markers={markers} onInput={(input, run) => {
             joystick.current = input;
             joystickRun.current = run;
           }}

@@ -21,6 +21,8 @@ import { DECORATION_SIZES, DecorationArt } from "./DecorationArt";
 import type { ActiveEmote } from "../domain/emotes";
 import { EmoteOverlay, useReducedEmoteMotion } from "./EmoteOverlay";
 import { GrayscaleContext } from "./GardenSvg";
+import { DaylightLayer, type LightSpot } from "./Daylight";
+import { coverArea, type Daylight } from "../domain/daylight";
 import { GROUND_OFFSET_X, Ground, SPEAKER_SIZE, SoundShadow, SourceArt, TREES, TREE_SIZE, Tree, shadowSize } from "./sprites";
 
 export interface Actor {
@@ -214,6 +216,10 @@ const place = (point: Point) => {
   return { left: screen.x + GROUND_OFFSET_X, top: screen.y };
 };
 const depth = (point: Point) => Math.round((point.x + point.y) * 10);
+/** Height of a placed lantern's light pool centre above its ground point: a little above the ground, below the lamp. */
+const LANTERN_LIGHT_ABOVE_GROUND = 14;
+/** The same for a lantern held overhead, which lights the ground around the carrier. */
+const CARRIED_LANTERN_LIGHT_ABOVE_GROUND = 60;
 
 function StructureName({ name }: { name: string }) {
   return (
@@ -574,12 +580,21 @@ const ActorMemo = React.memo(ActorView, (a, b) =>
  * `carriedId` is the speaker a character holds: it is drawn in that character's hands, not on the ground, while
  * its sound shadow follows the position it has in `speakers`. `markers` are pressable things placed in the garden.
  */
-export function Scene({ me, actors, speakers, chairs, decorations, heldStructureKeys, wateredAt, mutedSpeakerIds, onInspectActor, carriedId, heldIds, chatRipples, markers, onInput, onJoystickStart, tackleStart, canFlick, onFlick }: { me: Point; actors: readonly Actor[]; speakers: readonly Speaker[]; chairs: readonly Chair[]; decorations?: readonly Decoration[]; heldStructureKeys?: ReadonlySet<string>; wateredAt?: Readonly<Record<string, number>>; mutedSpeakerIds?: ReadonlySet<string>; onInspectActor?: (peerId: string) => void; carriedId?: string | null; heldIds?: ReadonlySet<string>; chatRipples?: readonly ChatRipple[]; markers?: readonly Marker[]; onInput: (input: Point, run: boolean) => void; onJoystickStart?: () => void; tackleStart: number; canFlick: (now: number) => boolean; onFlick: (direction: Point) => void }) {
+export function Scene({ me, actors, speakers, chairs, decorations, heldStructureKeys, wateredAt, mutedSpeakerIds, onInspectActor, carriedId, heldIds, chatRipples, markers, onInput, onJoystickStart, tackleStart, canFlick, onFlick, daylight }: { me: Point; actors: readonly Actor[]; speakers: readonly Speaker[]; chairs: readonly Chair[]; decorations?: readonly Decoration[]; heldStructureKeys?: ReadonlySet<string>; wateredAt?: Readonly<Record<string, number>>; mutedSpeakerIds?: ReadonlySet<string>; onInspectActor?: (peerId: string) => void; carriedId?: string | null; heldIds?: ReadonlySet<string>; chatRipples?: readonly ChatRipple[]; markers?: readonly Marker[]; onInput: (input: Point, run: boolean) => void; onJoystickStart?: () => void; tackleStart: number; canFlick: (now: number) => boolean; onFlick: (direction: Point) => void; daylight?: Daylight }) {
   const t = useT();
   const reducedEmoteMotion = useReducedEmoteMotion();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const targetZoom = useRef(1);
   const zoomAnim = useRef(new Animated.Value(1)).current;
+  /** The zoom in steps of 0.05, so the daylight layer can cover the whole view without redrawing every zoom frame. */
+  const [coarseZoom, setCoarseZoom] = useState(1);
+  useEffect(() => {
+    const id = zoomAnim.addListener(({ value }) => {
+      const stepped = Math.floor(value * 20) / 20;
+      setCoarseZoom((current) => (current === stepped ? current : stepped));
+    });
+    return () => zoomAnim.removeListener(id);
+  }, [zoomAnim]);
   const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number; run: boolean; tackleReady: boolean } | null>(null);
   const root = useRef<React.ComponentRef<typeof View>>(null);
   useEffect(() => {
@@ -707,6 +722,20 @@ export function Scene({ me, actors, speakers, chairs, decorations, heldStructure
     joystick.finish(released);
   };
   const camera = place(me);
+  const lights: LightSpot[] = [];
+  if (daylight && daylight.lanternGlow > 0) {
+    for (const decoration of decorations ?? []) {
+      if (decoration.kind !== "lantern" || !isLanternLit(decoration) || heldStructureKeys?.has(`decoration:${decoration.id}`)) continue;
+      const at = place(decoration);
+      lights.push({ left: Math.round(at.left), top: Math.round(at.top - LANTERN_LIGHT_ABOVE_GROUND) });
+    }
+    for (const actor of actors) {
+      if (actor.carryingStructure?.kind !== "lantern" || !actor.carryingStructure.lit || actor.carrying) continue;
+      const at = place(actor);
+      lights.push({ left: Math.round(at.left), top: Math.round(at.top - CARRIED_LANTERN_LIGHT_ABOVE_GROUND) });
+    }
+  }
+  const cover = coverArea(camera, size, Math.max(coarseZoom - 0.05, 0.05));
   return (
     <View
       ref={root}
@@ -799,6 +828,7 @@ export function Scene({ me, actors, speakers, chairs, decorations, heldStructure
           );
         })}
         {actors.map((actor) => <ActorMemo key={actor.id} actor={actor} onInspect={actor.id === "me" ? undefined : onInspectActor} reducedEmoteMotion={reducedEmoteMotion} />)}
+        {daylight && <DaylightLayer daylight={daylight} lights={lights} {...cover} />}
         {(markers ?? []).map((marker) => {
           const at = place(marker);
           return (

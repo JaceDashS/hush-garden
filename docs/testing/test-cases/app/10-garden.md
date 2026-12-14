@@ -743,3 +743,39 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Steps — Move a mouse pointer over the trash button and then away. Repeat while pressing and releasing on a touch device. Repeat with reduced motion enabled and while the button is disabled.
 - Result — Only the lid and handle tilt around the left hinge. They open and close over about 150 ms with ease-out. Reduced motion switches the angle immediately. The lid remains closed and stationary while disabled.
 - [Top Bar And Settings design](../../../design/app/10-garden.md#top-bar-and-settings).
+
+## Time Of Day
+- Design: [Time Of Day](../../../design/app/10-garden.md#time-of-day)
+
+### Day And Night Curve
+
+- Input — Times of day 00:00, 06:00 to 08:00, 12:00, 18:00 to 20:00, -01:00 and 24:30.
+- Steps — `daylightAt()` for each.
+- Result — Midnight is shade 0.68 in `#0e1533` with full lantern glow; noon is clear with no glow; mornings get lighter and evenings darker hour by hour; 07:00 is the warm `#ff9a6b`; dusk gives a partial glow; times wrap around midnight.
+- Test — `tests/domain.test.ts`, "the garden is dark at night, clear by day and blends through dawn and dusk".
+
+### Host Clock
+
+- Input — 12:00 UTC on 2026-12-15, with the zones `Asia/Seoul`, `Europe/Berlin`, none and `Mars/Olympus`.
+- Steps — `minutesOfDay()` and `daylightNow()`.
+- Result — Seoul is 21:00 and night; Berlin is 13:00; no zone and an unknown zone use the device clock.
+- Test — `tests/domain.test.ts`, "a room's time of day follows the host's time zone".
+
+### Layer Coverage
+
+- Input — A 900 by 600 view at zoom 0.45, 1 and 2.2, with the camera at several positions.
+- Steps — `coverArea()`.
+- Result — The area always covers the whole view, and small camera moves inside one grid cell give the same area.
+- Test — `tests/domain.test.ts`, "the daylight layer covers the whole view at any zoom and moves in coarse steps".
+
+### Lantern Light At Night
+
+- Input — The test garden with the night preview and a lit lantern.
+- Steps — Hold the lantern, put it down, switch it off and on, then choose the evening and noon previews.
+- Result — A held or placed lit lantern clears a warm oval in the dark tint; its buttons stay bright; switching it off removes the pool; the evening pool is faint and noon shows no tint and no pool.
+
+### Room Follows The Host
+
+- Input — A host in `Asia/Seoul` and a player in `Europe/Berlin` in one room at 21:00 Seoul time.
+- Steps — Both look at the garden; the host leaves so the Berlin player becomes host.
+- Result — Both see night first and an afternoon garden after the host change. With an older server without `hostTimeZone`, each sees their own clock.

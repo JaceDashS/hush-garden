@@ -58,6 +58,7 @@ function toRoomDetail(raw: unknown): RoomDetail | null {
     hostPeerId: typeof v.hostPeerId === "string" ? v.hostPeerId : null,
     hostName: typeof v.hostName === "string" ? v.hostName : "",
     hostCountry: toCountry(v.hostCountry),
+    hostTimeZone: typeof v.hostTimeZone === "string" ? v.hostTimeZone : null,
     playerCount: typeof v.playerCount === "number" ? v.playerCount : 0,
     maxPlayers: typeof v.maxPlayers === "number" ? v.maxPlayers : 8,
     allowInteraction: v.allowInteraction !== false,
@@ -178,7 +179,7 @@ export function parseRoomServerMessage(text: string): RoomServerMessage | null {
     }
     case "hostChanged":
       if (typeof m.hostPeerId !== "string" && m.hostPeerId !== null) return null;
-      return { t: "hostChanged", hostPeerId: m.hostPeerId, hostCountry: toCountry(m.hostCountry) };
+      return { t: "hostChanged", hostPeerId: m.hostPeerId, hostCountry: toCountry(m.hostCountry), hostTimeZone: typeof m.hostTimeZone === "string" ? m.hostTimeZone : null };
     case "peerRenamed":
       return typeof m.peerId === "string" && typeof m.name === "string" ? { t: "peerRenamed", peerId: m.peerId, name: m.name } : null;
     case "peerLook":

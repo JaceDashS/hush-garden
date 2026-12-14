@@ -48,6 +48,8 @@ export interface PublicRoomSummary {
   name: string;
   hostName: string;
   hostCountry: CountryInfo;
+  /** IANA time zone of the host's device; the garden's time of day follows it. Missing or null: use this device's clock. */
+  hostTimeZone?: string | null;
   playerCount: number;
   maxPlayers: number;
   allowInteraction: boolean;
@@ -198,7 +200,7 @@ export type RoomServerMessage =
   /** A peer game message the server forwarded because the direct link to that peer is not open. */
   | { t: "relay"; from: string; data: unknown }
   | { t: "roomUpdated"; room: RoomDetail }
-  | { t: "hostChanged"; hostPeerId: string | null; hostCountry: CountryInfo }
+  | { t: "hostChanged"; hostPeerId: string | null; hostCountry: CountryInfo; hostTimeZone: string | null }
   | { t: "peerRenamed"; peerId: string; name: string }
   | { t: "peerLook"; peerId: string; character: CharacterKind; custom?: string | null }
   | { t: "peerMuted"; peerId: string; muted: boolean }

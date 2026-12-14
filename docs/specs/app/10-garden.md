@@ -163,7 +163,7 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - It works like the private garden but keeps its own speakers, so testing never changes the private garden.
 - In the web development build, players who enter Test Garden in tabs under the same browser profile and origin can see one another move and tackle each other. Player names show a short tab identifier. Speaker edits are local to the open tab until it reloads its saved garden.
 - Players in the web test garden can send nearby chat without signing in.
-- Its settings add developer options: download the nature sounds again from scratch (asking again), show a temporary notice, fetch the platform notices again (showing them again), and show a short message.
+- Its settings add developer options: download the nature sounds again from scratch (asking again), show a temporary notice, fetch the platform notices again (showing them again), show a short message, and preview a time of day (automatic, dawn, noon, evening or night) instead of the clock.
 
 ## Notices And Messages
 
@@ -290,3 +290,17 @@ Room seating waits for the server and displays a pending state followed by an oc
 - Steps — Open Edit on the held structure and choose Chair. Put it down, sit with F, then walk away. Build again, choose Planter in Edit, put it down and apply a speaker preset.
 - Result — The dropdown closes cleanly on selection, the character sits on the chair and stands immediately on movement, and the chair and planter survive the speaker preset change.
 - [Design](../../design/app/10-garden.md#building-structures).
+
+## Time Of Day
+
+The garden follows the clock. It is clear by day, turns warm at sunrise and sunset, and darkens to a deep blue at night. The change is gradual and checked about every 30 seconds.
+
+- Private and test gardens follow the device's own clock.
+- A room follows the host's local time, so everyone in the room sees the same sky wherever they are. When the host changes, the sky follows the new host. With no host, a host who sent no time zone, or an older server, each player sees their own clock.
+- Night (20:30 to 05:00) is darkest. It brightens from 05:00 through a blue and then warm dawn to full day at 08:30, stays clear until 16:30, and darkens through a warm sunset and a purple dusk to night at 20:30.
+- A lit garden lantern clears the darkness around it in a soft oval and adds a warm glow. The pool grows stronger as the garden darkens: faint at dusk, full at night, none by day. A lantern that is switched off casts no light. A lit lantern held overhead lights the ground around its carrier.
+- Buttons beside objects and the character (lift, put down, edit and the structure actions) stay bright at night.
+- Input — A room whose host is in Seoul, joined by a player in Berlin at 21:00 Seoul time (13:00 in Berlin), with one lit lantern.
+- Steps — Both players look at the garden; the host switches the lantern off, then leaves so the Berlin player becomes host.
+- Result — Both first see a night garden with a warm pool around the lantern. Switching it off removes the pool. After the host change both see an afternoon garden.
+- Design: [Time Of Day](../../design/app/10-garden.md#time-of-day). Test cases: [Time Of Day](../../testing/test-cases/app/10-garden.md#time-of-day).

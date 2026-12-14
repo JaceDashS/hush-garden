@@ -15,6 +15,7 @@ import { MAX_OSCILLATORS, MAX_PAN, MAX_SPEAKERS, NATURE_SOURCES, REACH, WAVES, a
 import { FLICK_MS, GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, SCREEN_PX_PER_TILE, TACKLE_START_MAX, flickDirection, joystickToInput, keysToInput, nextZoom, step, stickStage, toGarden, toScreen, trackStick, updateMovementKey, type StickTrack } from "../src/domain/world.ts";
 import { TACKLE_EFFECT_MS, TACKLE_MS, slidePose, tackleDust, tackleTarget } from "../src/domain/tackle.ts";
 import { PARACHUTE_HEIGHT, PARACHUTE_LAND_MS, PARACHUTE_MS, parachuteAt } from "../src/domain/spawn.ts";
+import { coverArea, daylightAt, daylightNow, minutesOfDay } from "../src/domain/daylight.ts";
 import {
   EMPTY_LOCAL_SEAT,
   MAX_CHAIRS,
@@ -1094,4 +1095,46 @@ test("bubble menu items pop in one after another inside the whole animation", ()
   for (let i = 1; i < windows.length; i++) assert.ok(windows[i][0] > windows[i - 1][0], "each bubble starts after the previous one");
   assert.equal(windows[3][1], 1, "the last bubble ends with the animation");
   assert.deepEqual(bubbleWindow(0, 1), [0, 1]);
+});
+
+test("the garden is dark at night, clear by day and blends through dawn and dusk", () => {
+  const midnight = daylightAt(0);
+  assert.equal(midnight.shade, 0.68);
+  assert.equal(midnight.tint, "#0e1533");
+  assert.equal(midnight.lanternGlow, 1);
+  const noon = daylightAt(12 * 60);
+  assert.equal(noon.shade, 0);
+  assert.equal(noon.lanternGlow, 0);
+  // Morning brightens and evening darkens step by step.
+  assert.ok(daylightAt(6 * 60).shade > daylightAt(7 * 60).shade && daylightAt(7 * 60).shade > daylightAt(8 * 60).shade);
+  assert.ok(daylightAt(18 * 60).shade < daylightAt(19 * 60).shade && daylightAt(19 * 60).shade < daylightAt(20 * 60).shade);
+  // Dawn and dusk are warm; lanterns already glow softly at dusk.
+  assert.equal(daylightAt(7 * 60).tint, "#ff9a6b");
+  assert.ok(daylightAt(19 * 60).lanternGlow > 0 && daylightAt(19 * 60).lanternGlow < 1);
+  // Minutes wrap around midnight.
+  assert.deepEqual(daylightAt(-60), daylightAt(23 * 60));
+  assert.deepEqual(daylightAt(24 * 60 + 30), daylightAt(30));
+});
+
+test("a room's time of day follows the host's time zone", () => {
+  const instant = Date.UTC(2026, 11, 15, 12, 0);
+  assert.equal(minutesOfDay(instant, "Asia/Seoul"), 21 * 60);
+  assert.equal(minutesOfDay(instant, "Europe/Berlin"), 13 * 60);
+  assert.equal(daylightNow(instant, "Asia/Seoul").shade, daylightAt(21 * 60).shade);
+  const device = new Date(instant);
+  const local = device.getHours() * 60 + device.getMinutes();
+  assert.equal(minutesOfDay(instant, null), local);
+  assert.equal(minutesOfDay(instant, "Mars/Olympus"), local);
+});
+
+test("the daylight layer covers the whole view at any zoom and moves in coarse steps", () => {
+  const view = { width: 900, height: 600 };
+  for (const zoom of [0.45, 1, 2.2]) {
+    for (const camera of [{ left: 0, top: 0 }, { left: 517, top: -233 }, { left: -1301, top: 811 }]) {
+      const area = coverArea(camera, view, zoom);
+      assert.ok(area.left <= camera.left - view.width / zoom / 2 && area.left + area.width >= camera.left + view.width / zoom / 2);
+      assert.ok(area.top <= camera.top - view.height / zoom / 2 && area.top + area.height >= camera.top + view.height / zoom / 2);
+    }
+  }
+  assert.deepEqual(coverArea({ left: 10, top: 10 }, view, 1), coverArea({ left: 40, top: 40 }, view, 1));
 });

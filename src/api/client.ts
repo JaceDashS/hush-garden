@@ -1,5 +1,6 @@
 import { normalizeCharacter, type CharacterKind } from "../domain/characters";
 import { normalizeSpeakers } from "../domain/garden";
+import { deviceTimeZone } from "../domain/daylight";
 import { isCharacterId, normalizeCharacterList, type CharacterList } from "../domain/imageCharacters";
 import type { Speaker, SpeakerSound } from "../domain/sound";
 import { MAX_SPEAKER_PRESETS, normalizeSpeakerPresets } from "../domain/speakerPresets";
@@ -16,6 +17,12 @@ import {
 } from "./types";
 
 /** Account, profile, speaker preset, and P2P room lobby API. Requests run one at a time so session updates never race. */
+/** The device time zone as a request field, so a room can follow its host's clock; empty when unknown. */
+const deviceTimeZoneField = (): { timeZone?: string } => {
+  const timeZone = deviceTimeZone();
+  return timeZone ? { timeZone } : {};
+};
+
 export class HushClient {
   private tail: Promise<unknown> = Promise.resolve();
   private user: User | null = null;
@@ -207,6 +214,7 @@ export class HushClient {
       this.call<RoomEntryResponse>("/hush-garden/rooms/create", {
         consent: true,
         ...rest,
+        ...deviceTimeZoneField(),
         ...(customCharacter ? { customCharacter } : {}),
         ...(deviceId ? { deviceId } : {}),
         ...(coordinates ?? {}),
@@ -228,6 +236,7 @@ export class HushClient {
       this.call<RoomEntryResponse>("/hush-garden/rooms/join", {
         consent: true,
         ...rest,
+        ...deviceTimeZoneField(),
         ...(customCharacter ? { customCharacter } : {}),
         ...(deviceId ? { deviceId } : {}),
         ...(coordinates ?? {}),

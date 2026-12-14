@@ -220,3 +220,9 @@ An in app writing dialog that posts a public comment with the canonical product 
 - UI text — 물 주기 / Water, 불 켜기 / Turn on, 불 끄기 / Turn off.
 - Code — `Speaker`, `Chair`, `Decoration`, `BuildMenu`, `Game` and `Scene`.
 - [Building Structures](design/app/10-garden.md#building-structures).
+
+## Time Of Day
+- Definition: The garden's light, from clear day through warm dawn and dusk to dark night, following the device clock or, in a room, the host's clock. Lit garden lanterns light their surroundings as it darkens.
+- Code: `daylightAt()`, `daylightNow()`, `minutesOfDay()`, `Daylight`, `DaylightLayer`, `hostTimeZone`
+- Avoid: "weather" (there is none), "brightness setting" (it is not a setting)
+- [Time Of Day](design/app/10-garden.md#time-of-day)
