@@ -15,7 +15,7 @@ import type { TextKey } from "../domain/text";
 import { SHADOW_TINT, SourceArt, WavePicture } from "../game/sprites";
 import { useT } from "../i18n";
 import { showMessage } from "../toasts";
-import { Btn, Chips, DragLockContext, HIDDEN_READY, IconBtn, Input, Knob, Prepared, Slider, T, Tabs, colors } from "../ui";
+import { Btn, Chips, DragLockContext, HIDDEN_READY, IconBtn, Input, Knob, Modal, Prepared, Slider, T, Tabs, colors } from "../ui";
 import { DEFAULT_TEMPO, RECORDINGS, TEMPO, hasTempo } from "../domain/recordings";
 import { EqGraph, type Spectrum } from "./EqGraph";
 
@@ -208,8 +208,20 @@ export function SpeakerEditor({
   const cleanedPreset = cleanPresetName(presetName);
   const canOverwritePreset = cleanedPreset ? presets.some((p) => p.name === cleanedPreset) : false;
   const canSavePreset = !!onSavePreset && !!cleanedPreset && (presets.length < MAX_SPEAKER_PRESETS || canOverwritePreset);
-  const handleSavePreset = async () => {
+  /** The saved preset waiting for the player to confirm that the current sound should replace it. */
+  const [confirmOverwrite, setConfirmOverwrite] = useState<SpeakerPreset | null>(null);
+  const overwritePreset = (preset: SpeakerPreset) => {
+    if (!onSavePreset) return;
+    void runPresetChange(() => onSavePreset(preset.name, sound, preset.id), "speakerPreset.overwritten");
+  };
+  const handleSavePreset = async (confirmed = false) => {
     if (!onSavePreset || !canSavePreset || savingPreset) return;
+    // 같은 이름의 프리셋이 있으면 덮어쓰기 전에 먼저 확인한다.
+    const existing = presets.find((p) => p.name === cleanedPreset);
+    if (existing && !confirmed) {
+      setConfirmOverwrite(existing);
+      return;
+    }
     setSavingPreset(true);
     try {
       await onSavePreset(cleanedPreset, sound);
@@ -353,7 +365,7 @@ export function SpeakerEditor({
                     preset={preset}
                     busy={savingPreset}
                     onApply={() => onChange({ ...speaker, name: preset.name, sound: normalizeSound(preset.sound) })}
-                    onOverwrite={onSavePreset ? () => void runPresetChange(() => onSavePreset(preset.name, sound, preset.id), "speakerPreset.overwritten") : undefined}
+                    onOverwrite={onSavePreset ? () => setConfirmOverwrite(preset) : undefined}
                     onRename={onSavePreset ? (name) => renamePreset(preset, name) : undefined}
                     onDelete={onDeletePreset ? () => void runPresetChange(() => onDeletePreset(preset.id), "speakerPreset.deleted") : undefined}
                   />
@@ -362,6 +374,29 @@ export function SpeakerEditor({
             )}
           </View>
         </ScrollView>
+        {confirmOverwrite && (
+          <Modal onClose={() => setConfirmOverwrite(null)}>
+            <View testID="speaker-preset-overwrite-confirm" style={{ backgroundColor: colors.panel, borderRadius: 20, borderWidth: 2, borderColor: colors.panelEdge, padding: 16, gap: 12 }}>
+              <T size={15} weight="800">{t("speakerPreset.overwriteTitle")}</T>
+              <T size={13}>{t("speakerPreset.overwriteConfirm", { name: confirmOverwrite.name })}</T>
+              <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
+                <Btn title={t("common.cancel")} onPress={() => setConfirmOverwrite(null)} testID="speaker-preset-overwrite-cancel" />
+                <Btn
+                  variant="mint"
+                  title={t("speakerPreset.overwrite")}
+                  onPress={() => {
+                    const preset = confirmOverwrite;
+                    setConfirmOverwrite(null);
+                    // 새 이름 칸에서 온 저장이면 그 경로로, 목록의 저장 버튼이면 해당 프리셋을 덮어쓴다.
+                    if (preset.name === cleanedPreset && presetName.trim()) void handleSavePreset(true);
+                    else overwritePreset(preset);
+                  }}
+                  testID="speaker-preset-overwrite-ok"
+                />
+              </View>
+            </View>
+          </Modal>
+        )}
       </View>
       </Prepared>
     </DragLockContext.Provider>

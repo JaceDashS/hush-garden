@@ -274,8 +274,8 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 
 ### Overwrite A Preset With The Current Sound
 - Input: presets "Rain" (synth) and "Fire"; the held speaker plays a campfire.
-- Steps: Press Save on "Rain".
-- Result: "Rain" keeps its name and place in the list and now has the campfire sound; "Fire" is unchanged.
+- Steps: Press Save on "Rain"; press Cancel in the popup; press Save again and choose Overwrite. Separately, type "Rain" as a new preset name and press Save.
+- Result: The popup asks whether to replace "Rain" with the current sound. Cancel leaves it unchanged; Overwrite gives "Rain" the campfire sound while it keeps its name and place, and "Fire" is unchanged. Saving under the existing name shows the same popup. Checked in Orca's browser 2026-12-15 with a preset "Calm".
 - Test: `tests/client.test.ts` → "a preset is renamed and overwritten by its id, and a rename cannot copy another preset's name"
 
 ### Rename A Preset

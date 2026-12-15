@@ -380,9 +380,10 @@ stateDiagram-v2
 - Code: `src/components/SpeakerEditor.tsx` → `PresetRow`, `renamePreset()`, `runPresetChange()`; `src/domain/speakerPresets.ts` → `upsertSpeakerPreset()`, `presetNameTaken()`, `removeSpeakerPreset()`, `MAX_SPEAKER_PRESETS`; `src/App.tsx` → `handleSaveSpeakerPreset(name, sound, presetId?)`, `handleDeleteSpeakerPreset()`; `src/api/client.ts` → `saveSpeakerPreset()`, `deleteSpeakerPreset()`.
 - Load sends the preset name and normalized sound through the editor's existing `onChange` callback. The held speaker keeps its ID, position and ownership.
 - Save and rename both send the preset's id with its name and sound. The server and `upsertSpeakerPreset()` replace the preset with that id first and fall back to the exact name only when no id is given or found, so renaming never touches another preset. The editor checks `presetNameTaken()` before a rename because the server does not keep names unique.
+- Overwriting asks first: a row's Save and a new-preset save whose name matches an existing preset set `confirmOverwrite`, which shows a `Modal` inside the editor (`speaker-preset-overwrite-confirm`, with Cancel and Overwrite). Overwrite then runs the same change as before; Cancel leaves the preset untouched.
 - One change runs at a time (`savingPreset`); each shows a short toast, and a failed request shows the request failure toast.
 - Server contract: the jace-s platform repository, `services/api/src/routes/hushGarden.ts` → `POST /hush-garden/presets/save {id?, name, sound}` (no API reference document yet).
-- Scenario: The player edits a held speaker and presses Save on "Rain" → `onSavePreset("Rain", sound, "<rain id>")` → the server updates that row → the list returns with the new sound and the toast says the preset was overwritten.
+- Scenario: The player edits a held speaker, presses Save on "Rain" and confirms Overwrite → `onSavePreset("Rain", sound, "<rain id>")` → the server updates that row → the list returns with the new sound and the toast says the preset was overwritten.
 - All test cases: [Speaker Preset Editing](../../testing/test-cases/app/10-garden.md#speaker-preset-editing)
 
 ## Speaker Editor
