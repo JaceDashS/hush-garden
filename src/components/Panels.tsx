@@ -1,6 +1,7 @@
 /** Cards shown over the garden: location consent, login, presets and settings. */
 import { FeedbackDialog } from "./FeedbackDialog";
 import { WebDocDialog } from "./WebDocDialog";
+import { ShortcutsDialog } from "./ShortcutsDialog";
 import React, { useEffect, useState } from "react";
 import { AppState, Linking, Platform, Pressable, ScrollView, View } from "react-native";
 import type { HushClient } from "../api/client";
@@ -195,6 +196,7 @@ function Section({ children }: { children: React.ReactNode }) {
 export function SettingsCard({ client, open = true, playing = false, settings, user, online, shownName, nameError, nature, onDownloadNature, developer, custom, onChange, onName, onPresets, onLogin, onLogout, onExit, onClose }: { client: HushClient; playing?: boolean; settings: Settings; user: { name: string } | null; online: boolean; shownName: string; nameError: string; nature: PatchPhase | null; onDownloadNature: () => void; developer?: React.ReactNode; custom?: React.ReactNode; onChange: (settings: Settings) => void; onName: (name: string) => void; onPresets: () => void; onLogin: () => void; onLogout: () => void; onExit: () => void; onClose: () => void; open?: boolean }) {
   const t = useT();
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [webDoc, setWebDoc] = useState<{ title: string; url: string } | null>(null);
   const [name, setName] = useState(settings.name);
   const bubbleSupported = isFloatingBubbleSupported();
@@ -260,6 +262,7 @@ export function SettingsCard({ client, open = true, playing = false, settings, u
   return (
     <>
     {feedbackOpen && open && <FeedbackDialog client={client} language={settings.language} signedIn={!!client.currentUser} onClose={() => setFeedbackOpen(false)} />}
+    {shortcutsOpen && open && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
     {webDoc && open && <WebDocDialog title={webDoc.title} url={webDoc.url} language={settings.language} onClose={() => setWebDoc(null)} />}
     <Card title={t("settings.title")} style={{ maxHeight: "100%" }}>
       <DragLockContext.Provider value={setDragging}>
@@ -299,6 +302,11 @@ export function SettingsCard({ client, open = true, playing = false, settings, u
                 testID="settings-tackle-start"
               />
               <T size={12} tone="muted">{t("settings.tackleStartHelp")}</T>
+              {Platform.OS === "web" && (
+                <View style={{ flexDirection: "row", flexWrap: "wrap", paddingTop: 4 }}>
+                  <Btn small title={t("settings.shortcuts")} onPress={() => setShortcutsOpen(true)} testID="settings-shortcuts" />
+                </View>
+              )}
             </Group>
             <Group title={t("settings.nature")}>
               {nature === "ready" ? (

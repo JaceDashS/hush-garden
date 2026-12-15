@@ -4,6 +4,7 @@ import { CARRY, actionAt, actionDuration, actionFrames, actionKindOf, liftTravel
 import { SHEET, SHEET_ROWS, fallbackKind, normalizeCharacterList, readPngSize, sheetFrame, sheetUrl } from "../src/domain/imageCharacters.ts";
 import { characterPrompt } from "../src/domain/characterPrompt.ts";
 import { CHARACTER_KINDS, STANDING, WALK_FRAMES, nextWalkFrame, normalizeCharacter, poseFor, scrollToShow, stepCharacter } from "../src/domain/characters.ts";
+import { KEYBOARD_SHORTCUT_GROUPS } from "../src/domain/shortcuts.ts";
 import { LANGUAGES, TEXTS, languageForLocale, normalizeLanguage, translate, type TextKey } from "../src/domain/text.ts";
 import { checkName, isReservedName } from "../src/domain/names.ts";
 import { CHAT_RANGE, CHAT_ROW_HEIGHT, DEFAULT_CHAT_ROWS, MAX_CHAT_ROWS, MIN_CHAT_ROWS, appendChatEntry, cleanMessage, cueFor, formatChatTime, shouldNotifyNearbyChat, snapChatRows } from "../src/domain/chat.ts";
@@ -1245,4 +1246,20 @@ test("keyboard zoom keys map Minus to zoom out and Equal to zoom in using nextZo
   assert.equal(zoomDeltaFromKey("KeyA"), 0);
   assert.equal(nextZoom(1, zoomDeltaFromKey("Minus")), nextZoom(1, 100));
   assert.equal(nextZoom(1, zoomDeltaFromKey("Equal")), nextZoom(1, -100));
+});
+
+test("keyboard shortcut catalog groups all shortcuts with localized labels in every language", () => {
+  assert.deepEqual(KEYBOARD_SHORTCUT_GROUPS.map((g) => g.id), ["move", "objects", "menus"]);
+  const items = KEYBOARD_SHORTCUT_GROUPS.flatMap((g) => g.items);
+  assert.equal(items.length, 11);
+  assert.equal(new Set(items.map((item) => item.id)).size, items.length);
+  for (const lang of LANGUAGES) {
+    for (const group of KEYBOARD_SHORTCUT_GROUPS) {
+      assert.ok(translate(lang, group.title).length > 0);
+      for (const item of group.items) {
+        assert.ok(item.keys.length > 0);
+        assert.ok(translate(lang, item.label).length > 0);
+      }
+    }
+  }
 });

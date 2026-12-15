@@ -143,6 +143,7 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - Escape opens the settings and closes them, or any other open panel, again (web and desktop).
 - Settings hold everything else: master volume, nature sound download, character, language, character name, nearby chat cue, tackle start distance, presets (private garden), account (public garden) and leaving the garden.
 - Under Controls, Tackle start distance ranges from 0% to 200% of the joystick radius in 5% steps. The default is 120% and applies when there is no valid saved choice. The slider changes only the joystick tackle gesture. The dashed run ring stays at 65%, and the keyboard shortcut is Space while running.
+- On web and desktop, Controls also shows a Keyboard shortcuts button (`settings-shortcuts`) that opens a grouped shortcut reference dialog (Move, Objects, Menus), closable with its Close button or Escape; the button is hidden on native phones.
 - On web and desktop, `-` and `=` zoom out and in using the same steps as the mouse wheel (ignored while typing).
 
 ## Languages

@@ -904,6 +904,13 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Result — `-` zooms out and `=` zooms in by the same steps as the mouse wheel; Space while running triggers a slide tackle without scrolling the page; while typing in chat none of the three shortcuts fire.
 - Test: `tests/domain.test.ts` → "keyboard zoom keys map Minus to zoom out and Equal to zoom in using nextZoom steps".
 
+### Settings Keyboard Shortcuts Dialog
+
+- Input — Settings opened on web/desktop (and checked on native phone gating).
+- Steps — Click the Keyboard shortcuts button (`settings-shortcuts`), inspect the Move, Objects, and Menus groups in `shortcuts-dialog`, then close with Escape and reopen and close with the Close button.
+- Result — The dialog lists all 11 shortcuts in the three groups in the active language; Escape closes only the dialog while leaving Settings open; the button is hidden when `Platform.OS !== "web"`.
+- Test: `tests/domain.test.ts` → "keyboard shortcut catalog groups all shortcuts with localized labels in every language".
+
 ### Live Lantern Brightness And Editor Buttons
 
 - Input — The test garden at night with a held chair, then the same item changed to a lantern.
