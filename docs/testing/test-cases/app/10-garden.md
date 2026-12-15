@@ -848,6 +848,12 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Result — The rising and setting points are a quarter of the half width inside the field's ends and 0.1 of it below the corners' line, the top is 0.6 of it above the line over the middle, and with no inset or drop the path runs corner to corner. In Orca's browser 2026-12-15 the sun was fully hidden behind the field at 06:00 and peeked out behind the left-edge trees at 06:55; no fading was used.
 - Test — `tests/domain.test.ts`, "the sun crosses the sky by day and the moon by night" and "the sun and moon rise and set inside the field's ends, below its corners, and peak above the middle".
 
+### Room Time Slider And Mode Button
+
+- Input — A host in a room on a wide screen and on a phone-width screen, with another player in the room.
+- Steps — Choose Runs from a time and drag the time slider slowly; on the phone-width screen press the mode button three times.
+- Result — The host's garden follows the slider while it moves and does not jump back when it stops; the other player sees the time update a few times a second and end on the released value. The wide panel shows the three modes on one line; on the phone the button reads Host's clock, Runs from a time, Fixed time and Host's clock again. Not yet checked in a live room.
+
 ## My Room Scenarios
 
 - Design: [My Room](../../../design/app/10-garden.md#my-room)

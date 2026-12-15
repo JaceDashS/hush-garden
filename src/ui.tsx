@@ -480,11 +480,11 @@ export function Prepared({ children, hidden = false, style }: { children: React.
 }
 
 /** A centred card over a dimmed backdrop. With `hidden` it is kept prepared but not shown, so it opens at once. */
-export function Modal({ children, onClose, hidden = false }: { children: React.ReactNode; onClose?: () => void; hidden?: boolean }) {
+export function Modal({ children, onClose, hidden = false, maxWidth = 380 }: { children: React.ReactNode; onClose?: () => void; hidden?: boolean; maxWidth?: number }) {
   return (
     <Prepared hidden={hidden} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: hidden ? -1 : 50, alignItems: "center", justifyContent: "center", padding: 16 }}>
       <Pressable accessibilityLabel="닫기" onPress={onClose} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(74, 64, 56, 0.45)" }} />
-      <View style={{ width: "100%", maxWidth: 380, maxHeight: "92%" }}>{children}</View>
+      <View style={{ width: "100%", maxWidth, maxHeight: "92%" }}>{children}</View>
     </Prepared>
   );
 }

@@ -21,21 +21,7 @@ import {
 import { ADMIN_KICKED_CODE, GardenSocket, REPLACED_CODE, socketUrl } from "../api/socket";
 import { connectTestGarden } from "../api/testGarden";
 import { getDeviceId } from "../deviceId";
-import {
-  ApiError,
-  EMPTY_ROOM_BLOCKS,
-  canEditRoomSpeakers,
-  roomTitle,
-  type RoomBlocks,
-  type Entry,
-  type RemotePlayer,
-  type RoomDetail,
-  type RoomEntryResponse,
-  type RoomMember,
-  type RoomServerMessage,
-  type ServerMessage,
-  type User,
-} from "../api/types";
+import { ApiError, EMPTY_ROOM_BLOCKS, canEditRoomSpeakers, roomTitle, type RoomBlocks, type Entry, type RemotePlayer, type RoomDetail, type RoomEntryResponse, type RoomMember, type RoomServerMessage, type ServerMessage, type User, type RoomSettingsPatch } from "../api/types";
 import type { GardenAudio } from "../audio/engine";
 import { onFloatingBubbleEvents, syncFloatingBubblePlaying } from "../audio/floatingBubble";
 import { hidePlayback, onPlaybackButtons, showPlayback } from "../audio/session";
@@ -44,7 +30,7 @@ import { AdBanner } from "../components/AdBanner";
 import { ChatLog } from "../components/ChatLog";
 import { ConsentCard, LoginCard, NatureDownloadCard, PresetCard, SettingsCard } from "../components/Panels";
 import { countryFlag } from "../components/RoomLobby";
-import { RoomPanel } from "../components/RoomPanel";
+import { ROOM_PANEL_WIDTH, RoomPanel } from "../components/RoomPanel";
 import { PlayerInfo } from "../components/PlayerInfo";
 import { dismissToast, showMessage, showToast } from "../toasts";
 import { loadNotices, showNotices } from "../api/notices";
@@ -94,7 +80,7 @@ import {
 import { addSpeaker, applyPreset, deletePreset, moveSpeaker, removeSpeaker, resetGarden, savePreset, updateSpeaker, type MyGarden } from "../domain/garden";
 import { MAX_SPEAKERS, audibleCount, baseLevel, defaultSound, lookOf, loudnessOf, soundTempo, type Speaker, type SpeakerSound } from "../domain/sound";
 import { MAX_STAMINA, RUN_SPEED, initialStaminaState, spendTackleStamina, stepStamina, type StaminaState } from "../domain/stamina";
-import { TEST_GARDEN_START_MINUTES, TEST_TIME_STEP, daylightAt, daylightNow, formatClock, type Daylight } from "../domain/daylight";
+import { TEST_GARDEN_START_MINUTES, TEST_TIME_STEP, daylightAt, daylightNow, formatClock, type Daylight, type RoomTime } from "../domain/daylight";
 import { LATE_JOIN_MS, PARACHUTE_LAND_MS, PARACHUTE_MS } from "../domain/spawn";
 import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, TACKLE_MS, TACKLE_SPEED, tackleTarget, type ImpactRole } from "../domain/tackle";
 import { EMOTE_CHOICES, EMOTE_COOLDOWN_MS, EMOTE_DURATION_MS, EMOTE_ICONS, type ActiveEmote, type Emote } from "../domain/emotes";
@@ -129,6 +115,10 @@ type Link = "consent" | "entering" | "online" | "lost" | "replaced" | "adminClos
 const LIFT_KEY_CODE = "KeyF";
 /** The key for the nearest object's interaction (sit, stand, water, switch the light). */
 const ACTION_KEY_CODE = "KeyG";
+/** Shortest gap between two room time messages while the host drags the time slider. */
+const ROOM_TIME_SEND_MS = 120;
+/** After the host's last time change, room updates keep the local time this long so late echoes do not pull it back. */
+const ROOM_TIME_ECHO_HOLD_MS = 600;
 /** Shortest gap between two lantern brightness messages to a room while the slider is dragged. */
 const BRIGHTNESS_SEND_MS = 120;
 /** How often the garden checks the clock for the time of day. */
@@ -1636,7 +1626,9 @@ export function Game({
           break;
         }
         case "roomUpdated": {
-          setRoomDetail(message.room);
+          // 방장이 시간 슬라이더를 끄는 동안에는 늦게 돌아온 예전 시간으로 되돌리지 않는다.
+          const draggingTime = Date.now() - roomTimeSend.current.localAt < ROOM_TIME_ECHO_HOLD_MS;
+          setRoomDetail((current) => (draggingTime && current ? { ...message.room, time: current.time } : message.room));
           break;
         }
         case "hostChanged": {
@@ -2257,6 +2249,26 @@ export function Game({
       gate.pending?.();
       gate.pending = null;
     }, wait);
+  };
+
+  /**
+   * Sends a room settings change. A time change shows at once (the room's time is updated locally before the server
+   * echoes it) and, while the slider is dragged, goes out at most every ROOM_TIME_SEND_MS, always ending with the last.
+   */
+  const roomTimeSend = useRef<{ at: number; timer: ReturnType<typeof setTimeout> | null; localAt: number }>({ at: 0, timer: null, localAt: 0 });
+  const updateRoomSettings = (patch: RoomSettingsPatch) => {
+    const { time, ...rest } = patch;
+    if (Object.keys(rest).length) roomSocket.current?.updateSettings(rest);
+    if (!time) return;
+    const local: RoomTime = time.mode === "host" ? { mode: "host" } : time.mode === "running" ? { mode: "running", minutes: time.minutes, since: Date.now() } : { mode: "fixed", minutes: time.minutes };
+    setRoomDetail((current) => (current ? { ...current, time: local } : current));
+    const gate = roomTimeSend.current;
+    gate.localAt = Date.now();
+    if (gate.timer) clearTimeout(gate.timer);
+    const send = () => { gate.at = Date.now(); gate.timer = null; roomSocket.current?.updateSettings({ time }); };
+    const wait = gate.at + ROOM_TIME_SEND_MS - Date.now();
+    if (wait <= 0) send();
+    else gate.timer = setTimeout(send, wait);
   };
 
   const saveHeldStructure = (edits: StructureEdits) => {
@@ -3197,12 +3209,12 @@ export function Game({
         </Modal>
       )}
       {panel === "room" && isRoom && roomDetail && (
-        <Modal onClose={() => setPanel(null)}>
+        <Modal onClose={() => setPanel(null)} maxWidth={ROOM_PANEL_WIDTH}>
           <RoomPanel
             room={roomDetail}
             myPeerId={myId.current}
             members={roomRoster}
-            onUpdateSettings={(patch) => roomSocket.current?.updateSettings(patch)}
+            onUpdateSettings={updateRoomSettings}
             onTransferHost={(peerId) => roomSocket.current?.transferHost(peerId)}
             onSetSpeakerEditor={(peerId, allowed) => roomSocket.current?.setSpeakerEditor(peerId, allowed)}
             onInspectMember={inspectMember}

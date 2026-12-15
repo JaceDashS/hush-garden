@@ -1,7 +1,7 @@
 /** In-room modal showing invite code, host country, live member roster, and host management controls. */
 import * as Clipboard from "expo-clipboard";
 import React from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView, View, useWindowDimensions } from "react-native";
 import { roomTitle, speakerEditAccess, type RoomDetail, type RoomMember, type RoomSettingsPatch } from "../api/types";
 import { roomMinutesOfDay, type RoomTime, formatClock } from "../domain/daylight";
 import { useT } from "../i18n";
@@ -12,6 +12,8 @@ import { SpeakerEditSetting } from "./SpeakerEditSetting";
 
 const TIME_MODES = ["host", "running", "fixed"] as const;
 const TIME_STEP = 15;
+/** Room panel width wide enough for the three time mode chips on one line. */
+export const ROOM_PANEL_WIDTH = 460;
 const LAST_TIME_STEP = 24 * 60 - TIME_STEP;
 
 
@@ -40,6 +42,8 @@ export function RoomPanel({
 }) {
   const t = useT();
   const isHost = room.hostPeerId === myPeerId;
+  /** On a narrow screen the time mode is one button that cycles instead of three chips that would wrap. */
+  const compact = useWindowDimensions().width < ROOM_PANEL_WIDTH + 40;
   const time = room.time;
   const editAccess = speakerEditAccess(room);
   const sortedMembers = [...members].sort((a, b) => a.joinedAt - b.joinedAt || a.peerId.localeCompare(b.peerId));
@@ -105,13 +109,23 @@ export function RoomPanel({
             )}
             <View style={{ gap: 6 }}>
               <T size={13} weight="700">{t("room.timeOfDay")}</T>
-              <Chips
-                label={t("room.timeOfDay")}
-                options={TIME_MODES.map((value) => ({ value, label: t(`room.time.${value}`) }))}
-                value={time.mode}
-                onChange={setTimeMode}
-                testID="room-time-mode"
-              />
+              {compact ? (
+                // 좁은 화면에서는 버튼 하나를 누를 때마다 방장의 시간 → 흐름 → 고정 → 방장의 시간으로 바뀐다.
+                <Btn
+                  small
+                  title={t(`room.time.${time.mode}`)}
+                  onPress={() => setTimeMode(TIME_MODES[(TIME_MODES.indexOf(time.mode) + 1) % TIME_MODES.length])}
+                  testID="room-time-mode-cycle"
+                />
+              ) : (
+                <Chips
+                  label={t("room.timeOfDay")}
+                  options={TIME_MODES.map((value) => ({ value, label: t(`room.time.${value}`) }))}
+                  value={time.mode}
+                  onChange={setTimeMode}
+                  testID="room-time-mode"
+                />
+              )}
               {time.mode !== "host" && (
                 <Slider
                   label={t(time.mode === "running" ? "room.timeStart" : "room.timeValue")}
@@ -119,9 +133,12 @@ export function RoomPanel({
                   max={LAST_TIME_STEP}
                   value={time.minutes}
                   accessibilityStep={TIME_STEP}
-                  commitOnRelease
                   format={formatClock}
-                  onChange={(minutes) => onUpdateSettings({ time: { mode: time.mode, minutes } })}
+                  onChange={(value) => {
+                    // 끄는 동안 바로 반영한다. 같은 칸이면 보내지 않고, 보내기 빈도는 Game이 조절한다.
+                    const minutes = Math.min(LAST_TIME_STEP, Math.round(value / TIME_STEP) * TIME_STEP);
+                    if (minutes !== time.minutes) onUpdateSettings({ time: { mode: time.mode, minutes } });
+                  }}
                   testID="room-time-minutes"
                 />
               )}
