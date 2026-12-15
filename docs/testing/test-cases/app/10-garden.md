@@ -414,9 +414,9 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 
 ### Nature Motion Follows Volume
 
-- Input — A held rain speaker in the test garden, then waterfall, reeds, train and heartbeat speakers.
+- Input — A held rain speaker in the test garden, then every other nature source.
 - Steps — Set the Sound volume to 100%, 50%, about 20% and 0% for each.
-- Result — Rain drops: 6, 3, 1 and none (checked in Orca's browser 2026-12-15 by counting drop shapes). The waterfall narrows and stops falling at 0%; the reeds sway less and stand still at 0%; the train smokes less and rocks slower and stops at 0%; the heart beats smaller and stops at 0%. Oscillator volume does not change the motion.
+- Result — Rain drops: 6, 3, 1 and none (checked in Orca's browser 2026-12-15 by counting drop shapes). The waterfall narrows and stops falling at 0%; the reeds sway less and stand still at 0%; the train smokes less and rocks slower and stops at 0%; the heart beats smaller and stops at 0%; the stream's ripples slow and vanish; the airplane's propeller slows and stops; the campfire's flames shrink to bare logs with a smoke line (at 100% in Orca's browser 2026-12-15 the held fire was visibly larger than a quieter placed one); the wave flattens to a calm sea; the coffee's steam thins and stops. Oscillator volume does not change the motion.
 - Test — `tests/domain.test.ts`, "a nature object's motion follows its sound volume in tenths" (the volume mapping; the motion itself is checked by eye).
 
 ## Choose A Nature Source

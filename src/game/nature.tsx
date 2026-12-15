@@ -99,8 +99,9 @@ function Face({ x, y, size = 1 }: { x: number; y: number; size?: number }) {
 }
 
 /**
- * `intensity` is how loud the source's own sound is (0 to 1, in tenths). Rain, waterfall, reeds, train and heartbeat
- * show it: 0 stops them, 1 is their fullest motion. The others ignore it.
+ * `intensity` is how loud the source's own sound is (0 to 1, in tenths). Every object shows it: 0 stops it (no rain,
+ * no falling water, still reeds and pond, parked airplane, a put-out fire with one line of smoke, calm sea, cold
+ * coffee, a still train and heart), 1 is its fullest motion.
  */
 type ArtProps = { still: boolean; shadow: boolean; intensity: number };
 /** Linear blend from `quiet` at intensity 0 to `loud` at 1. */
@@ -131,8 +132,12 @@ function Rain({ still, shadow, intensity }: ArtProps) {
   );
 }
 
-function Stream({ still, shadow }: ArtProps) {
-  const flow = useLoop(1400, still);
+function Stream({ still, shadow, intensity }: ArtProps) {
+  // 소리가 클수록 물결이 빠르고 많아진다. 0이면 물결 없는 잔잔한 웅덩이가 된다.
+  const calm = !still && intensity <= 0;
+  const flow = useLoop(Math.round(by(intensity, 2600, 700)), still || calm);
+  const ripples = still ? 1 : by(intensity, 0.35, 1);
+  const second = !still && intensity >= 0.5;
   return (
     <>
       <GardenSvg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
@@ -144,13 +149,18 @@ function Stream({ still, shadow }: ArtProps) {
         <Ellipse cx={44} cy={44} rx={4} ry={3} fill="#d8d2c8" stroke={INK} strokeWidth={1.5} />
         <Path d="M22 40 v-10 M22 32 l-4 -4 M22 34 l4 -3" stroke="#5fb893" strokeWidth={2} strokeLinecap="round" />
       </GardenSvg>
-      <View pointerEvents="none" style={{ position: "absolute", left: 12, top: 50, width: 36, height: 10, overflow: "hidden", borderRadius: 5 }}>
-        <Part x={0} y={0} w={72} h={10} style={{ transform: [{ translateX: swing(flow, -24, 0) }] }}>
-          {[0, 24, 48].map((x) => (
-            <Path key={x} d={`M${x + 2} 6 q4 -4 8 0 q4 4 8 0`} stroke="#ffffff" strokeWidth={1.8} fill="none" strokeLinecap="round" />
-          ))}
-        </Part>
-      </View>
+      {!calm && (
+        <View pointerEvents="none" style={{ position: "absolute", left: 12, top: 50, width: 36, height: 10, overflow: "hidden", borderRadius: 5, opacity: ripples }}>
+          <Part x={0} y={0} w={72} h={10} style={{ transform: [{ translateX: swing(flow, -24, 0) }] }}>
+            {[0, 24, 48].map((x) => (
+              <Path key={x} d={`M${x + 2} 6 q4 -4 8 0 q4 4 8 0`} stroke="#ffffff" strokeWidth={1.8} fill="none" strokeLinecap="round" />
+            ))}
+            {second && [12, 36, 60].map((x) => (
+              <Path key={`b${x}`} d={`M${x + 2} 3 q3 -2.5 6 0 q3 2.5 6 0`} stroke="#ffffff" strokeWidth={1.3} fill="none" strokeLinecap="round" />
+            ))}
+          </Part>
+        </View>
+      )}
     </>
   );
 }
@@ -215,15 +225,18 @@ function Reeds({ still, shadow, intensity }: ArtProps) {
   );
 }
 
-function Airplane({ still, shadow }: ArtProps) {
-  const bob = useSwing(2400, still);
-  const prop = useLoop(160, still);
+function Airplane({ still, shadow, intensity }: ArtProps) {
+  // 소리가 클수록 프로펠러가 빨리 돌고 위아래로 크게 흔들린다. 0이면 프로펠러가 멈추고 가만히 있다.
+  const parked = still || intensity <= 0;
+  const bob = useSwing(Math.round(by(intensity, 3200, 1800)), parked);
+  const prop = useLoop(Math.round(by(intensity, 420, 110)), parked);
+  const lift = parked ? 0 : by(intensity, 1, 5);
   return (
     <>
       <GardenSvg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
         {shadow && <Ellipse cx={30} cy={70} rx={14} ry={3.5} fill="rgba(74,64,56,0.14)" />}
       </GardenSvg>
-      <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: W, height: H, transform: [{ translateY: swing(bob, 3, -3) }, { rotate: deg(bob, 3) }] }}>
+      <Animated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: W, height: H, transform: [{ translateY: swing(bob, lift, -lift) }, { rotate: deg(bob, lift) }] }}>
         <GardenSvg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
           <Path d="M12 30 l-6 -12 h6 l8 10 z" fill="#ffb3c6" stroke={INK} strokeWidth={2} strokeLinejoin="round" />
           <Path d="M24 40 l-10 14 h8 l12 -14 z" fill="#ffb3c6" stroke={INK} strokeWidth={2} strokeLinejoin="round" />
@@ -235,7 +248,7 @@ function Airplane({ still, shadow }: ArtProps) {
           <Path d="M24 30 l-8 -12 h8 l10 12 z" fill="#ffb3c6" stroke={INK} strokeWidth={2} strokeLinejoin="round" />
           <Circle cx={51} cy={36} r={2.5} fill={INK} />
         </GardenSvg>
-        <Part x={50} y={26} w={6} h={20} origin="3px 10px" style={{ transform: [{ scaleY: range(prop, [0, 0.5, 1], still ? [1, 1, 1] : [1, 0.15, 1]) }] }}>
+        <Part x={50} y={26} w={6} h={20} origin="3px 10px" style={{ transform: [{ scaleY: range(prop, [0, 0.5, 1], parked ? [1, 1, 1] : [1, 0.15, 1]) }] }}>
           <Rect x={1.5} y={0} width={3} height={20} rx={1.5} fill="#8a8077" />
         </Part>
       </Animated.View>
@@ -243,10 +256,18 @@ function Airplane({ still, shadow }: ArtProps) {
   );
 }
 
-function Campfire({ still, shadow }: ArtProps) {
-  const outer = useSwing(900, still);
-  const inner = useSwing(650, still);
-  const sparks = [useLoop(1700, still), useLoop(2300, still)];
+/** Spark start points over the fire, in the order they appear as the fire gets louder. */
+const SPARKS = [{ x: 22, dx: -4 }, { x: 36, dx: 4 }, { x: 28, dx: -2 }, { x: 31, dx: 3 }];
+
+function Campfire({ still, shadow, intensity }: ArtProps) {
+  // 소리가 클수록 불꽃이 커지고 불똥이 늘어난다. 0이면 불이 꺼진 장작에서 연기 한 줄만 오른다.
+  const out = !still && intensity <= 0;
+  const size = still ? 1 : by(intensity, 0.45, 1.15);
+  const outer = useSwing(900, still || out);
+  const inner = useSwing(650, still || out);
+  const sparks = [useLoop(1700, still || out), useLoop(2300, still || out), useLoop(1900, still || out), useLoop(2600, still || out)];
+  const sparkCount = still ? 0 : Math.round(SPARKS.length * intensity);
+  const smoke = useLoop(2600, !out);
   return (
     <>
       <GardenSvg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
@@ -258,16 +279,25 @@ function Campfire({ still, shadow }: ArtProps) {
           <Ellipse key={x} cx={x} cy={x === 18 || x === 42 ? 68 : 64} rx={5} ry={3.5} fill="#c9c2b8" stroke={INK} strokeWidth={1.5} />
         ))}
       </GardenSvg>
-      <Part x={14} y={16} w={32} h={44} origin="16px 44px" style={{ transform: [{ scaleY: swing(outer, 0.9, 1.08) }, { scaleX: swing(outer, 1.04, 0.95) }] }}>
-        <Path d="M16 2 q6 12 12 18 q8 12 -2 22 h-20 q-10 -10 -2 -22 q6 -6 12 -18 z" fill="#ff9e4a" stroke={INK} strokeWidth={2} strokeLinejoin="round" />
-      </Part>
-      <Part x={20} y={30} w={20} h={30} origin="10px 30px" style={{ transform: [{ scaleY: swing(inner, 0.85, 1.1) }] }}>
-        <Path d="M10 2 q4 8 7 12 q5 8 -1 14 h-12 q-6 -6 -1 -14 q3 -4 7 -12 z" fill="#ffd36b" />
-        <Circle cx={7} cy={20} r={1.4} fill={INK} />
-        <Circle cx={13} cy={20} r={1.4} fill={INK} />
-      </Part>
-      {sparks.map((spark, index) => (
-        <Part key={index} x={index ? 36 : 22} y={8} w={4} h={4} style={{ opacity: range(spark, [0, 0.2, 0.7, 1], still ? [0, 0, 0, 0] : [0, 1, 0.6, 0]), transform: [{ translateY: swing(spark, 10, -6) }, { translateX: swing(spark, 0, index ? 4 : -4) }] }}>
+      {out ? (
+        <Part x={24} y={20} w={12} h={40} style={{ opacity: range(smoke, [0, 0.3, 1], [0, 0.75, 0]), transform: [{ translateY: swing(smoke, 10, -8) }] }}>
+          <Path d="M6 38 q-5 -6 0 -12 q5 -6 0 -12 q-5 -6 0 -12" stroke="#c9c2b8" strokeWidth={2.5} fill="none" strokeLinecap="round" />
+        </Part>
+      ) : (
+        // 불꽃 전체 크기는 바닥 가운데를 기준으로 줄이고 키운다. Part는 SVG를 만들므로 겉은 일반 View로 감싼다.
+        <Animated.View pointerEvents="none" style={{ position: "absolute", left: 14, top: 16, width: 32, height: 44, transformOrigin: "16px 44px", transform: [{ scale: size }] }}>
+          <Part x={0} y={0} w={32} h={44} origin="16px 44px" style={{ transform: [{ scaleY: swing(outer, 0.9, 1.08) }, { scaleX: swing(outer, 1.04, 0.95) }] }}>
+            <Path d="M16 2 q6 12 12 18 q8 12 -2 22 h-20 q-10 -10 -2 -22 q6 -6 12 -18 z" fill="#ff9e4a" stroke={INK} strokeWidth={2} strokeLinejoin="round" />
+          </Part>
+          <Part x={6} y={14} w={20} h={30} origin="10px 30px" style={{ transform: [{ scaleY: swing(inner, 0.85, 1.1) }] }}>
+            <Path d="M10 2 q4 8 7 12 q5 8 -1 14 h-12 q-6 -6 -1 -14 q3 -4 7 -12 z" fill="#ffd36b" />
+            <Circle cx={7} cy={20} r={1.4} fill={INK} />
+            <Circle cx={13} cy={20} r={1.4} fill={INK} />
+          </Part>
+        </Animated.View>
+      )}
+      {SPARKS.slice(0, sparkCount).map((at, index) => (
+        <Part key={index} x={at.x} y={8} w={4} h={4} style={{ opacity: range(sparks[index], [0, 0.2, 0.7, 1], [0, 1, 0.6, 0]), transform: [{ translateY: swing(sparks[index], 10, -6) }, { translateX: swing(sparks[index], 0, at.dx) }] }}>
           <Circle cx={2} cy={2} r={1.8} fill="#ffd36b" />
         </Part>
       ))}
@@ -275,8 +305,12 @@ function Campfire({ still, shadow }: ArtProps) {
   );
 }
 
-function Waves({ still, shadow }: ArtProps) {
-  const rise = useSwing(3200, still);
+function Waves({ still, shadow, intensity }: ArtProps) {
+  // 소리가 클수록 물결이 높고 빨라진다. 0이면 물마루 없이 잔잔한 수면만 남는다.
+  const calm = !still && intensity <= 0;
+  const rise = useSwing(Math.round(by(intensity, 4200, 1800)), still || calm);
+  const low = still ? 0.78 : by(intensity, 0.62, 0.78);
+  const high = still ? 1.06 : by(intensity, 0.72, 1.14);
   return (
     <>
       <GardenSvg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
@@ -284,17 +318,24 @@ function Waves({ still, shadow }: ArtProps) {
         <Path d="M4 62 q26 -10 52 0 q-26 12 -52 0 z" fill="#f3dfb0" stroke={INK} strokeWidth={1.8} />
         <Path d="M6 60 q24 -8 48 0 q-24 6 -48 0 z" fill="#7cc6e0" stroke={INK} strokeWidth={1.5} />
       </GardenSvg>
-      <Part x={6} y={20} w={48} h={42} origin="24px 42px" style={{ transform: [{ scaleY: swing(rise, 0.78, 1.06) }, { translateX: swing(rise, -2, 2) }] }}>
+      {!calm && <Part x={6} y={20} w={48} h={42} origin="24px 42px" style={{ transform: [{ scaleY: swing(rise, low, high) }, { translateX: swing(rise, -2, 2) }] }}>
         <Path d="M2 40 q4 -26 24 -34 q16 -6 20 6 q-10 -4 -14 4 q8 2 10 10 q4 10 -2 14 z" fill={NATURE_TINT.waves} stroke={INK} strokeWidth={2.2} strokeLinejoin="round" />
         <Path d="M30 16 q-2 -6 6 -8 q8 0 8 6" stroke="#ffffff" strokeWidth={2.5} fill="none" strokeLinecap="round" />
         <Face x={18} y={28} size={0.8} />
-      </Part>
+      </Part>}
     </>
   );
 }
 
-function Cafe({ still, shadow }: ArtProps) {
-  const steam = [useLoop(2200, still), useLoop(2600, still)];
+/** Steam wisp positions over the cup, in the order they appear as the cafe gets louder. */
+const STEAM = [18, 30, 24];
+
+function Cafe({ still, shadow, intensity }: ArtProps) {
+  // 소리가 클수록 김이 많이, 빨리 오른다. 0이면 김이 나지 않는다.
+  const cold = still ? false : intensity <= 0;
+  const rate = Math.round(by(intensity, 3400, 1500));
+  const steam = [useLoop(rate, still || cold), useLoop(rate + 400, still || cold), useLoop(rate + 200, still || cold)];
+  const wisps = still ? 2 : Math.round(STEAM.length * intensity);
   return (
     <>
       <GardenSvg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
@@ -306,8 +347,8 @@ function Cafe({ still, shadow }: ArtProps) {
         <Ellipse cx={29} cy={34} rx={17} ry={4} fill={NATURE_TINT.cafe} stroke={INK} strokeWidth={2} />
         <Face x={29} y={47} size={0.9} />
       </GardenSvg>
-      {steam.map((wisp, index) => (
-        <Part key={index} x={index ? 30 : 18} y={8} w={12} h={24} style={{ opacity: range(wisp, [0, 0.3, 1], still ? [0.7, 0.7, 0.7] : [0, 0.8, 0]), transform: [{ translateY: swing(wisp, 6, -6) }] }}>
+      {STEAM.slice(0, wisps).map((x, index) => (
+        <Part key={index} x={x} y={8} w={12} h={24} style={{ opacity: range(steam[index], [0, 0.3, 1], still ? [0.7, 0.7, 0.7] : [0, 0.8, 0]), transform: [{ translateY: swing(steam[index], 6, -6) }] }}>
           <Path d="M6 22 q-5 -5 0 -10 q5 -5 0 -10" stroke="#c9c2b8" strokeWidth={2.5} fill="none" strokeLinecap="round" />
         </Part>
       ))}
