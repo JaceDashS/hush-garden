@@ -5,7 +5,7 @@
  * so two equal objects do not move in step. `still` keeps an object in its resting pose (the sound picker).
  */
 import React, { useEffect, useRef } from "react";
-import { Animated, Easing, Platform, View } from "react-native";
+import { Animated, View } from "react-native";
 import { GardenSvg } from "./GardenSvg";
 import { Circle, Ellipse, G, Line, Path, Rect } from "react-native-svg";
 import { natureIntensity, type NatureSource } from "../domain/sound";
@@ -13,7 +13,6 @@ import { natureIntensity, type NatureSource } from "../domain/sound";
 const W = 60;
 const H = 76;
 const INK = "#4a4038";
-const NATIVE = Platform.OS !== "web";
 
 /** Colour of the sound waves each nature source sends out over the ground. */
 export const NATURE_TINT: Record<NatureSource, string> = {
@@ -29,41 +28,55 @@ export const NATURE_TINT: Record<NatureSource, string> = {
   heartbeat: "#e9728f",
 };
 
-/** A value that runs from 0 to 1 again and again, starting at a random moment. */
-function useLoop(ms: number, still: boolean): Animated.Value {
-  const value = useRef(new Animated.Value(0)).current;
+/**
+ * One shared frame clock drives every nature object's motion. Each moving part keeps a phase (0 to 1) that advances by
+ * the time since the last frame divided by its current period, read fresh every frame. A volume change therefore
+ * changes speed and range at once while the phase carries on: nothing restarts, jumps or pauses.
+ */
+type Driver = { value: Animated.Value; phase: number; period: { current: number }; still: { current: boolean }; swing: boolean };
+const drivers = new Set<Driver>();
+let lastFrame = 0;
+let frameId: number | null = null;
+
+function tick(now: number) {
+  const dt = lastFrame ? Math.min(100, now - lastFrame) : 0;
+  lastFrame = now;
+  for (const driver of drivers) {
+    if (driver.still.current || driver.period.current <= 0) continue;
+    driver.phase = (driver.phase + dt / driver.period.current) % 1;
+    driver.value.setValue(driver.swing ? 0.5 + 0.5 * Math.sin(2 * Math.PI * driver.phase) : driver.phase);
+  }
+  frameId = drivers.size ? requestAnimationFrame(tick) : null;
+  if (frameId === null) lastFrame = 0;
+}
+
+function useDriver(ms: number, still: boolean, swing: boolean): Animated.Value {
+  const value = useRef(new Animated.Value(swing ? 0.5 : 0)).current;
+  const period = useRef(ms);
+  const stillRef = useRef(still);
+  // 주기와 정지 여부는 렌더마다 바로 갱신되고, 다음 프레임부터 그대로 반영된다.
+  period.current = ms;
+  stillRef.current = still;
   useEffect(() => {
-    if (still) return;
-    const loop = Animated.loop(Animated.timing(value, { toValue: 1, duration: ms, easing: Easing.linear, useNativeDriver: NATIVE }));
-    const timer = setTimeout(() => loop.start(), Math.random() * ms);
+    // 처음 위치만 무작위로 정해 같은 물건끼리 함께 움직이지 않게 한다.
+    const driver: Driver = { value, phase: Math.random(), period, still: stillRef, swing };
+    drivers.add(driver);
+    if (frameId === null) frameId = requestAnimationFrame(tick);
     return () => {
-      clearTimeout(timer);
-      loop.stop();
+      drivers.delete(driver);
     };
-  }, [ms, still, value]);
+  }, [swing, value]);
   return value;
 }
 
-/** A value that swings smoothly from 0 to 1 and back, starting at a random moment; 0.5 is the resting pose. */
+/** A value that runs from 0 to 1 again and again, once every `ms`; `still` holds it where it is. */
+function useLoop(ms: number, still: boolean): Animated.Value {
+  return useDriver(ms, still, false);
+}
+
+/** A value that swings smoothly between 0 and 1 around 0.5 (the resting pose), once every `ms`; `still` holds it. */
 function useSwing(ms: number, still: boolean): Animated.Value {
-  const value = useRef(new Animated.Value(0.5)).current;
-  useEffect(() => {
-    if (still) return;
-    const ease = Easing.inOut(Easing.sin);
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(value, { toValue: 1, duration: ms / 4, easing: ease, useNativeDriver: NATIVE }),
-        Animated.timing(value, { toValue: 0, duration: ms / 2, easing: ease, useNativeDriver: NATIVE }),
-        Animated.timing(value, { toValue: 0.5, duration: ms / 4, easing: ease, useNativeDriver: NATIVE }),
-      ]),
-    );
-    const timer = setTimeout(() => loop.start(), Math.random() * ms);
-    return () => {
-      clearTimeout(timer);
-      loop.stop();
-    };
-  }, [ms, still, value]);
-  return value;
+  return useDriver(ms, still, true);
 }
 
 const range = (value: Animated.Value, inputRange: number[], outputRange: number[]) => value.interpolate({ inputRange, outputRange });

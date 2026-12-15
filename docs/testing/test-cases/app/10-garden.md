@@ -419,6 +419,13 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Result — Rain drops: 6, 3, 1 and none (checked in Orca's browser 2026-12-15 by counting drop shapes). The waterfall narrows and stops falling at 0%; the reeds sway less and stand still at 0%; the train smokes less and rocks slower and stops at 0%; the heart beats smaller and stops at 0%; the stream's ripples slow and vanish; the airplane's propeller slows and stops; the campfire's flames shrink to bare logs with a smoke line (at 100% in Orca's browser 2026-12-15 the held fire was visibly larger than a quieter placed one); the wave flattens to a calm sea; the coffee's steam thins and stops. Oscillator volume does not change the motion.
 - Test — `tests/domain.test.ts`, "a nature object's motion follows its sound volume in tenths" (the volume mapping; the motion itself is checked by eye).
 
+
+### Nature Motion Keeps Running While Dragging Volume
+
+- Input — A held campfire speaker at 100% in the test garden.
+- Steps — Drag the Sound volume from 60% up to 100% and back to 91% and sample the held flame's scale at each step.
+- Result — The flame flickers at every step (for example 0.986/1.009 at 60%, 1.038/0.904 at 66%, 0.951/1.078 back at 97%) while its overall size follows the volume at once; nothing restarts or pauses. Checked in Orca's browser 2026-12-15.
+
 ## Choose A Nature Source
 - Input: a held synthesiser speaker (OSC A a 55 Hz sine) with white noise at volume 0.35 and a +3 dB low shelf.
 - Steps: choose the waterfall → add OSC A at 80 Hz → choose rain → choose the synthesiser.
