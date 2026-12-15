@@ -92,7 +92,7 @@ import {
   type StructureEdits,
 } from "../domain/chairs";
 import { addSpeaker, applyPreset, deletePreset, moveSpeaker, removeSpeaker, resetGarden, savePreset, updateSpeaker, type MyGarden } from "../domain/garden";
-import { MAX_SPEAKERS, audibleCount, defaultSound, lookOf, loudnessOf, type Speaker, type SpeakerSound } from "../domain/sound";
+import { MAX_SPEAKERS, audibleCount, baseLevel, defaultSound, lookOf, loudnessOf, type Speaker, type SpeakerSound } from "../domain/sound";
 import { MAX_STAMINA, RUN_SPEED, initialStaminaState, spendTackleStamina, stepStamina, type StaminaState } from "../domain/stamina";
 import { DAY_PREVIEWS, daylightAt, daylightNow, type DayPreview, type Daylight } from "../domain/daylight";
 import { LATE_JOIN_MS, PARACHUTE_LAND_MS, PARACHUTE_MS } from "../domain/spawn";
@@ -2620,6 +2620,7 @@ export function Game({
         spawnedAt: spawns[player.id],
         carrying: remoteAction ? undefined : held ? lookOf(held.sound) : undefined,
         carryingLoudness: held ? loudnessOf(held.sound) : undefined,
+        carryingLevel: held ? baseLevel(held.sound) : undefined,
         carryingStructure: remoteAction ? undefined : structureLook(player.carryingStructure),
         action: remoteAction,
       };
@@ -2645,6 +2646,7 @@ export function Game({
       spawnedAt: spawns.me,
       carrying: action ? undefined : carried ? lookOf(carried.sound) : undefined,
       carryingLoudness: carried ? loudnessOf(carried.sound) : undefined,
+      carryingLevel: carried ? baseLevel(carried.sound) : undefined,
       carryingStructure: action ? undefined : structureLook(carriedStructure),
       grayscaleProp: !!carried && mutedSpeakerIds.has(carried.id),
       action,

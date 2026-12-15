@@ -285,3 +285,9 @@ export function waveShape(wave: Wave, points: number, phase = 0, cycles = 1): nu
     }
   });
 }
+
+/** A sound volume as an animation intensity: clamped to 0–1 and rounded to tenths so a slider drag restarts few loops. */
+export function natureIntensity(level: number): number {
+  if (!Number.isFinite(level)) return 1;
+  return Math.round(Math.max(0, Math.min(1, level)) * 10) / 10;
+}

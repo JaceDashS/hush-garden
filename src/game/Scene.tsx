@@ -6,7 +6,7 @@ import { CARRY, NEUTRAL, actionAt, actionDuration, actionKindOf, type ActionMome
 import type { CharacterKind } from "../domain/characters";
 import { CHAT_RANGE } from "../domain/chat";
 import { defaultSpeakerName } from "../domain/garden";
-import { lookOf, loudnessOf, type SourceLook, type Speaker } from "../domain/sound";
+import { baseLevel, lookOf, loudnessOf, type SourceLook, type Speaker } from "../domain/sound";
 import { PARACHUTE_HEIGHT, parachuteAt } from "../domain/spawn";
 import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, slidePose, tackleDust, type ImpactRole } from "../domain/tackle";
 import { GARDEN_SIZE, JOYSTICK_RUN_ZONE, TILE_HEIGHT, TILE_WIDTH, flickDirection, joystickToInput, nextZoom, stickStage, toScreen, trackStick, type Point, type StickTrack } from "../domain/world";
@@ -37,6 +37,8 @@ export interface Actor {
   carrying?: SourceLook;
   /** Loudness (0 to 1) of the speaker carried overhead, which sets how brightly a carried campfire lights the ground. */
   carryingLoudness?: number;
+  /** Sound volume (0 to 1) of the carried speaker's own noise or recording; a carried nature object moves by it. */
+  carryingLevel?: number;
   /** 머리 위로 들고 있는 의자나 장식의 모습이다. */
   carryingStructure?: CarriedStructureLook;
   action?: { name: ActionName; startedAt: number; look: SourceLook | CarriedStructureLook; ground?: GroundSpot; placement?: StructurePlacement };
@@ -446,7 +448,7 @@ function ActorBody({ actor, moment, progress, sheet, bonkProgress, bonkStunProgr
         {!!actor.carryingStructure && !actor.carrying && <CarriedStructureView look={actor.carryingStructure} />}
         {!!actor.carrying && (
           <GrayscaleContext.Provider value={!!actor.grayscaleProp}>
-            <PropView prop={CARRY} form="speaker" look={actor.carrying} facing={facing} origin={CHARACTER_FEET} />
+            <PropView prop={CARRY} form="speaker" look={actor.carrying} facing={facing} origin={CHARACTER_FEET} intensity={actor.carryingLevel} />
           </GrayscaleContext.Provider>
         )}
         {actor.bonk?.role === "swing" && bonkProgress !== null && <ToyHammerArt progress={bonkProgress} facing={facing} />}
@@ -467,7 +469,7 @@ function ActorBody({ actor, moment, progress, sheet, bonkProgress, bonkStunProgr
       )}
       <GrayscaleContext.Provider value={!!actor.grayscaleProp}>
         {typeof look === "string" || moment.form !== "speaker"
-          ? <PropView prop={moment.prop} form={moment.form} look={typeof look === "string" ? look : "brown"} facing={facing} origin={CHARACTER_FEET} />
+          ? <PropView prop={moment.prop} form={moment.form} look={typeof look === "string" ? look : "brown"} facing={facing} origin={CHARACTER_FEET} intensity={actor.carryingLevel} />
           : <CarriedStructureView look={look} prop={moment.prop} facing={facing} progress={carryProgress} />}
       </GrayscaleContext.Provider>
       {moment.effects.map((effect, index) => (
@@ -601,6 +603,7 @@ const ActorMemo = React.memo(ActorView, (a, b) =>
   a.actor.custom === b.actor.custom &&
   a.actor.name === b.actor.name &&
   a.actor.carrying === b.actor.carrying &&
+  a.actor.carryingLevel === b.actor.carryingLevel &&
   a.actor.carryingStructure?.kind === b.actor.carryingStructure?.kind &&
   a.actor.carryingStructure?.lit === b.actor.carryingStructure?.lit &&
   a.actor.carryingStructure?.flipped === b.actor.carryingStructure?.flipped &&
@@ -878,7 +881,7 @@ export function Scene({ me, actors, speakers, chairs, decorations, heldStructure
                 <T size={10.5} weight="700" tone="muted" lines={1}>{speaker.name || defaultSpeakerName(speaker.sound, t)}</T>
               </View>
               <GrayscaleContext.Provider value={mutedSpeakerIds?.has(speaker.id) ?? false}>
-                <SourceArt look={lookOf(speaker.sound)} />
+                <SourceArt look={lookOf(speaker.sound)} intensity={baseLevel(speaker.sound)} />
               </GrayscaleContext.Provider>
             </View>
           );

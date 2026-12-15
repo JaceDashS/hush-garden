@@ -99,8 +99,9 @@ export const SpeakerArt = React.memo(function SpeakerArt({ color, selected, shad
 export const SHADOW_TINT: Record<SourceLook, string> = { brown: "#8a5326", pink: "#ff4f98", white: "#ffffff", ...NATURE_TINT };
 
 /** What stands in the garden for a speaker: the cabinet in its noise colour, or the object of its nature source. */
-export function SourceArt({ look, shadow = true, still }: { look: SourceLook; shadow?: boolean; still?: boolean }) {
-  return NOISE_COLORS.includes(look as NoiseColor) ? <SpeakerArt color={look as NoiseColor} shadow={shadow} /> : <NatureArt source={look as Exclude<SourceLook, NoiseColor>} shadow={shadow} still={still} />;
+/** `intensity` (0–1) is the nature source's own sound volume; its object moves more the louder it is. */
+export function SourceArt({ look, shadow = true, still, intensity }: { look: SourceLook; shadow?: boolean; still?: boolean; intensity?: number }) {
+  return NOISE_COLORS.includes(look as NoiseColor) ? <SpeakerArt color={look as NoiseColor} shadow={shadow} /> : <NatureArt source={look as Exclude<SourceLook, NoiseColor>} shadow={shadow} still={still} intensity={intensity} />;
 }
 const NATIVE_DRIVER = Platform.OS !== "web";
 

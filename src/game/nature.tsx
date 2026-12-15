@@ -8,7 +8,7 @@ import React, { useEffect, useRef } from "react";
 import { Animated, Easing, Platform, View } from "react-native";
 import { GardenSvg } from "./GardenSvg";
 import { Circle, Ellipse, G, Line, Path, Rect } from "react-native-svg";
-import type { NatureSource } from "../domain/sound";
+import { natureIntensity, type NatureSource } from "../domain/sound";
 
 const W = 60;
 const H = 76;
@@ -98,10 +98,22 @@ function Face({ x, y, size = 1 }: { x: number; y: number; size?: number }) {
   );
 }
 
-type ArtProps = { still: boolean; shadow: boolean };
+/**
+ * `intensity` is how loud the source's own sound is (0 to 1, in tenths). Rain, waterfall, reeds, train and heartbeat
+ * show it: 0 stops them, 1 is their fullest motion. The others ignore it.
+ */
+type ArtProps = { still: boolean; shadow: boolean; intensity: number };
+/** Linear blend from `quiet` at intensity 0 to `loud` at 1. */
+const by = (intensity: number, quiet: number, loud: number) => quiet + (loud - quiet) * intensity;
 
-function Rain({ still, shadow }: ArtProps) {
-  const drops = [useLoop(1100, still), useLoop(1300, still), useLoop(1200, still)];
+/** Drop slots under the cloud, in the order they start falling as the rain gets louder. */
+const RAIN_DROPS = [29, 17, 41, 23, 35, 11];
+
+function Rain({ still, shadow, intensity }: ArtProps) {
+  // 소리가 클수록 빗방울이 늘고 빨리 떨어진다. 0이면 비가 오지 않는다.
+  const count = still ? 3 : Math.round(RAIN_DROPS.length * intensity);
+  const fall = Math.round(by(intensity, 1500, 850));
+  const drops = [useLoop(fall, still), useLoop(fall + 200, still), useLoop(fall + 100, still), useLoop(fall + 150, still), useLoop(fall + 50, still), useLoop(fall + 250, still)];
   return (
     <>
       <GardenSvg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
@@ -110,8 +122,8 @@ function Rain({ still, shadow }: ArtProps) {
         <Path d="M10 32 a9 9 0 0 1 4 -16 a12 12 0 0 1 22 -6 a10 10 0 0 1 14 12 a7 7 0 0 1 -2 10 z" fill="#eaf4fb" stroke={INK} strokeWidth={2.5} strokeLinejoin="round" />
         <Face x={30} y={21} size={0.9} />
       </GardenSvg>
-      {[17, 29, 41].map((x, index) => (
-        <Part key={x} x={x - 3} y={34} w={6} h={9} style={{ opacity: range(drops[index], [0, 0.1, 0.8, 1], still ? [1, 1, 1, 1] : [0, 1, 1, 0]), transform: [{ translateY: swing(drops[index], index * 6 - 2, 24) }] }}>
+      {RAIN_DROPS.slice(0, count).map((x, index) => (
+        <Part key={x} x={x - 3} y={34} w={6} h={9} style={{ opacity: range(drops[index], [0, 0.1, 0.8, 1], still ? [1, 1, 1, 1] : [0, 1, 1, 0]), transform: [{ translateY: swing(drops[index], (index % 3) * 6 - 2, 24) }] }}>
           <Path d="M3 0 q3 5 3 6 a3 3 0 0 1 -6 0 q0 -1 3 -6 z" fill={NATURE_TINT.rain} />
         </Part>
       ))}
@@ -143,36 +155,43 @@ function Stream({ still, shadow }: ArtProps) {
   );
 }
 
-function Waterfall({ still, shadow }: ArtProps) {
-  const fall = useLoop(700, still);
-  const foam = useSwing(1600, still);
+function Waterfall({ still, shadow, intensity }: ArtProps) {
+  // 소리가 클수록 물줄기가 넓어진다. 0에 가까워질수록 좁아지다가 0이면 물이 떨어지지 않는다.
+  const width = still ? 1 : intensity;
+  const flowing = width > 0;
+  const fall = useLoop(700, still || !flowing);
+  const foam = useSwing(1600, still || !flowing);
+  const column = 16 * width;
   return (
     <>
       <GardenSvg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
         {shadow && <Shadow rx={22} />}
         <Path d="M8 58 q-2 -40 10 -50 q12 -6 24 0 q12 10 10 50 z" fill="#b9b2a8" stroke={INK} strokeWidth={2.5} strokeLinejoin="round" />
         <Path d="M14 22 q4 -4 8 0 M38 30 q4 -4 8 0" stroke="#8fd6b4" strokeWidth={3} strokeLinecap="round" />
-        <Rect x={22} y={10} width={16} height={52} rx={3} fill="#9fd8f0" stroke={INK} strokeWidth={1.8} />
+        {flowing && <Rect x={30 - column / 2} y={10} width={column} height={52} rx={Math.min(3, column / 2)} fill="#9fd8f0" stroke={INK} strokeWidth={1.8} />}
         <Ellipse cx={30} cy={64} rx={20} ry={6} fill="#8fd0e8" stroke={INK} strokeWidth={1.8} />
       </GardenSvg>
-      <View pointerEvents="none" style={{ position: "absolute", left: 23, top: 11, width: 14, height: 50, overflow: "hidden" }}>
+      {flowing && <View pointerEvents="none" style={{ position: "absolute", left: 30 - 7 * width, top: 11, width: 14 * width, height: 50, overflow: "hidden" }}>
         <Part x={0} y={0} w={14} h={100} style={{ transform: [{ translateY: swing(fall, -50, 0) }] }}>
           {[0, 12.5, 25, 37.5, 50, 62.5, 75, 87.5].map((y, index) => (
-            <Line key={y} x1={index % 2 ? 4 : 9} y1={y} x2={index % 2 ? 4 : 9} y2={y + 7} stroke="#ffffff" strokeWidth={2} strokeLinecap="round" />
+            <Line key={y} x1={(index % 2 ? 4 : 9) * width} y1={y} x2={(index % 2 ? 4 : 9) * width} y2={y + 7} stroke="#ffffff" strokeWidth={2} strokeLinecap="round" />
           ))}
         </Part>
-      </View>
-      <Part x={16} y={56} w={28} h={12} origin="14px 8px" style={{ transform: [{ scale: swing(foam, 0.85, 1.12) }] }}>
+      </View>}
+      {flowing && <Part x={16} y={56} w={28} h={12} origin="14px 8px" style={{ transform: [{ scaleX: 0.4 + 0.6 * width }, { scale: swing(foam, 0.85, 1.12) }] }}>
         <Circle cx={7} cy={7} r={3.5} fill="#ffffff" />
         <Circle cx={14} cy={5} r={4.5} fill="#ffffff" />
         <Circle cx={21} cy={7} r={3.5} fill="#ffffff" />
-      </Part>
+      </Part>}
     </>
   );
 }
 
-function Reeds({ still, shadow }: ArtProps) {
-  const sways = [useSwing(2600, still), useSwing(3100, still), useSwing(2800, still), useSwing(3400, still), useSwing(2900, still)];
+function Reeds({ still, shadow, intensity }: ArtProps) {
+  // 소리가 클수록 크게, 조금 더 빠르게 휘날린다. 0이면 가만히 서 있다.
+  const calm = still || intensity <= 0;
+  const pace = by(intensity, 1.4, 0.8);
+  const sways = [useSwing(2600 * pace, calm), useSwing(3100 * pace, calm), useSwing(2800 * pace, calm), useSwing(3400 * pace, calm), useSwing(2900 * pace, calm)];
   const reeds = [
     { x: 14, top: 18, tilt: -8 },
     { x: 22, top: 6, tilt: -3 },
@@ -187,7 +206,7 @@ function Reeds({ still, shadow }: ArtProps) {
         <Ellipse cx={30} cy={66} rx={18} ry={5} fill="#8fbf6a" stroke={INK} strokeWidth={1.8} />
       </GardenSvg>
       {reeds.map((reed, index) => (
-        <Part key={reed.x} x={reed.x - 6} y={reed.top} w={12} h={66 - reed.top} origin={`6px ${66 - reed.top}px`} style={{ transform: [{ rotate: deg(sways[index], 7 + index) }, { rotate: reed.tilt + "deg" }] }}>
+        <Part key={reed.x} x={reed.x - 6} y={reed.top} w={12} h={66 - reed.top} origin={`6px ${66 - reed.top}px`} style={{ transform: [{ rotate: deg(sways[index], calm ? 0 : (7 + index) * by(intensity, 0.15, 1.4)) }, { rotate: reed.tilt + "deg" }] }}>
           <Line x1={6} y1={66 - reed.top} x2={6} y2={4} stroke="#7f9a3a" strokeWidth={2.2} strokeLinecap="round" />
           {index % 2 === 0 ? <Rect x={3.5} y={4} width={5} height={13} rx={2.5} fill="#a8774b" stroke={INK} strokeWidth={1.3} /> : <Path d="M6 4 q-5 10 0 22" stroke="#b8c76a" strokeWidth={3} fill="none" strokeLinecap="round" />}
         </Part>
@@ -296,10 +315,14 @@ function Cafe({ still, shadow }: ArtProps) {
   );
 }
 
-function Train({ still, shadow }: ArtProps) {
-  const rock = useLoop(600, still);
-  const wheel = useLoop(900, still);
-  const puffs = [useLoop(1800, still), useLoop(1800, still)];
+function Train({ still, shadow, intensity }: ArtProps) {
+  // 소리가 클수록 연기가 많이 나오고 더 빨리 덜컹거린다. 0이면 연기도 덜컹거림도 없다.
+  const stopped = still || intensity <= 0;
+  const rock = useLoop(Math.round(by(intensity, 1000, 420)), stopped);
+  const wheel = useLoop(Math.round(by(intensity, 1500, 600)), stopped);
+  const puffMs = Math.round(by(intensity, 2600, 1300));
+  const puffs = [useLoop(puffMs, stopped), useLoop(puffMs + 300, stopped), useLoop(puffMs + 150, stopped)];
+  const puffCount = still ? 1 : Math.round(puffs.length * intensity);
   return (
     <>
       <GardenSvg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
@@ -327,7 +350,7 @@ function Train({ still, shadow }: ArtProps) {
           <Line x1={2} y1={6} x2={10} y2={6} stroke="#c9c2b8" strokeWidth={1.4} />
         </Part>
       ))}
-      {puffs.map((puff, index) => (
+      {puffs.slice(0, puffCount).map((puff, index) => (
         <Part key={index} x={37} y={8} w={16} h={16} origin="8px 8px" style={{ opacity: range(puff, [0, 0.2, 1], still ? [index ? 0 : 0.8, index ? 0 : 0.8, index ? 0 : 0.8] : [0, 0.9, 0]), transform: [{ translateY: swing(puff, 12, -6) }, { translateX: swing(puff, 0, -6) }, { scale: swing(puff, 0.5, 1.2) }] }}>
           <Circle cx={8} cy={8} r={6} fill="#f4f1ea" stroke="#c9c2b8" strokeWidth={1.5} />
         </Part>
@@ -336,15 +359,19 @@ function Train({ still, shadow }: ArtProps) {
   );
 }
 
-function Heartbeat({ still, shadow }: ArtProps) {
-  const beat = useLoop(1000, still);
+function Heartbeat({ still, shadow, intensity }: ArtProps) {
+  // 소리가 클수록 크게 뛴다. 0이면 뛰지 않는다.
+  const resting = still || intensity <= 0;
+  const beat = useLoop(1000, resting);
+  const lub = 1 + 0.2 * intensity;
+  const dub = 1 + 0.12 * intensity;
   return (
     <>
       <GardenSvg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
         {shadow && <Shadow rx={18} />}
         <Path d="M18 68 q12 -8 24 0 z" fill="#ffd1dc" stroke={INK} strokeWidth={1.8} strokeLinejoin="round" />
       </GardenSvg>
-      <Part x={6} y={14} w={48} h={52} origin="24px 52px" style={{ transform: [{ scale: range(beat, [0, 0.1, 0.2, 0.3, 0.42, 1], still ? [1, 1, 1, 1, 1, 1] : [1, 1.12, 1, 1.07, 1, 1]) }] }}>
+      <Part x={6} y={14} w={48} h={52} origin="24px 52px" style={{ transform: [{ scale: range(beat, [0, 0.1, 0.2, 0.3, 0.42, 1], resting ? [1, 1, 1, 1, 1, 1] : [1, lub, 1, dub, 1, 1]) }] }}>
         <Path d="M24 50 q-22 -14 -22 -30 a11 11 0 0 1 22 -6 a11 11 0 0 1 22 6 q0 16 -22 30 z" fill={NATURE_TINT.heartbeat} stroke={INK} strokeWidth={2.5} strokeLinejoin="round" />
         <Ellipse cx={13} cy={14} rx={3} ry={5} fill="#ffffff" opacity={0.5} />
         <Face x={24} y={24} size={0.9} />
@@ -367,11 +394,11 @@ const ARTS: Record<NatureSource, (props: ArtProps) => React.ReactElement> = {
 };
 
 /** The object of one nature source in the speaker's 60 × 76 box. `shadow` false leaves out its ground shadow. */
-export const NatureArt = React.memo(function NatureArt({ source, shadow = true, still = false }: { source: NatureSource; shadow?: boolean; still?: boolean }) {
+export const NatureArt = React.memo(function NatureArt({ source, shadow = true, still = false, intensity = 1 }: { source: NatureSource; shadow?: boolean; still?: boolean; intensity?: number }) {
   const Art = ARTS[source];
   return (
     <View pointerEvents="none" style={{ width: W, height: H }}>
-      <Art still={still} shadow={shadow} />
+      <Art still={still} shadow={shadow} intensity={natureIntensity(intensity)} />
     </View>
   );
 });

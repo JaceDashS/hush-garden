@@ -412,6 +412,13 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Result: the waterfall keeps recording volume 0.4 with no oscillators and a flat equalizer; rain gets 1; the train 0.7 with no oscillator; the old rain gets recording volume 0.4; the cafe keeps two oscillators (the first at 8000 Hz) and its +6 dB shelf, has no noise and ignores the drone; the unknown source and the old sound are synthesiser sounds.
 - Test: "a nature source has oscillators and an equalizer but no noise and no default oscillator".
 
+### Nature Motion Follows Volume
+
+- Input — A held rain speaker in the test garden, then waterfall, reeds, train and heartbeat speakers.
+- Steps — Set the Sound volume to 100%, 50%, about 20% and 0% for each.
+- Result — Rain drops: 6, 3, 1 and none (checked in Orca's browser 2026-12-15 by counting drop shapes). The waterfall narrows and stops falling at 0%; the reeds sway less and stand still at 0%; the train smokes less and rocks slower and stops at 0%; the heart beats smaller and stops at 0%. Oscillator volume does not change the motion.
+- Test — `tests/domain.test.ts`, "a nature object's motion follows its sound volume in tenths" (the volume mapping; the motion itself is checked by eye).
+
 ## Choose A Nature Source
 - Input: a held synthesiser speaker (OSC A a 55 Hz sine) with white noise at volume 0.35 and a +3 dB low shelf.
 - Steps: choose the waterfall → add OSC A at 80 Hz → choose rain → choose the synthesiser.
