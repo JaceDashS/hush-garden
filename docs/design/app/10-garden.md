@@ -33,7 +33,7 @@ flowchart LR
 
 ## Sprint Tackles
 
-- Input: a sprinting character's movement direction and a fresh Z keypress (Shift held), or a joystick flick that starts at or beyond the player's tackle start distance.
+- Input: a sprinting character's movement direction and a fresh Space keypress (Shift held or joystick run), or a joystick flick that starts at or beyond the player's tackle start distance.
 - `trackStick()` records raw offsets over the last `FLICK_MS` (250 ms) and keeps the last offset before the window as a baseline for a held stick. Touch and mouse tracking pass the raw offsets through for both moves and releases. Only the drawn knob is clamped, so a push can start and end beyond the drawn edge.
 - `touchend` and `pointerup` record the release coordinates before `flickDirection()` evaluates the gesture. Equal offsets retain their arrival time so a stationary release cannot refresh an expired push. The endpoint must reach 95% of the radius. A qualifying earlier observation must be within 250 ms before arrival and at or beyond the radius multiplied by the start share. `TACKLE_START_DEFAULT` is 1.2, so the default push starts past the drawn edge at 120% of the radius. From that observation, the push must gain at least 20% of the radius at four radii per second or faster. Speed uses the change in distance from the center, so even fast steering at constant pull does not count. Moving more than 8% of the radius inward from any tracked position in the window or its baseline vetoes the flick.
 - On a matching flick, `Scene` calls `onFlick(direction)` with the normalized release direction, and `Game` calls `startTackle(direction, true)`. A fast flick can precede the first sprint frame and requires available, unexhausted stamina.
@@ -54,7 +54,7 @@ flowchart LR
     Flick -- Ready while held --> Icon[Show slide icon in the base]
     Flick -- Released and ready --> Dive
     Flick -- Released and unavailable --> Stop[Stop moving]
-    Input[Z with Shift] --> Sprint{Sprinting with direction}
+    Input[Space while running] --> Sprint{Sprinting with direction}
     Sprint -- Yes --> Dive[Feet first slide with dust]
     Dive --> Contact{First contact in a room with tackles enabled}
     Contact -- Yes --> Stun[Fall and stun for 1.2 seconds]
@@ -537,7 +537,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    A[Plus or E] --> B[Choose an icon]
+    A[Smiley button or Q] --> B[Choose an icon]
     B --> C[Local overlay]
     B --> D[Room emote message]
     D --> E[Remote actor overlay]
@@ -559,7 +559,7 @@ flowchart LR
 - Seating animation: `seatApproachAt` eases the character from the current position to the chair, then raises the character into the seated pose. The camera follows the approach locally and observers animate from the last rendered peer position. Movement interrupts the approach at the current position. Reduced motion and late-join snapshots show the final pose immediately.
 - The movement loop owns the local walking state. While a seat is active, the renderer shows the approach or seated pose. Releasing the seat immediately restores the pose for the current movement input.
 - Bubble timing — `BubbleMenu` draws each choice as its own 44 px rounded `Pressable` inside a transparent wrapper. One `Animated.Value` runs over `bubbleOpenMs(count)`; `bubbleWindow(index, count)` gives each bubble a slice 40 ms after the previous one in which it fades in, moves out from the anchor and overshoots its scale slightly. Closing runs the value back over 130 ms, so the last bubble folds first. The menu renders in the same commit that opens it, so focus can move to the first bubble at once.
-- Nearby actions — `Game` collects the liftable speaker and every free chair and decoration within `PICK_UP_TILES` with the actions the player may use, and shows only the nearest as one `near-actions` marker. Lift uses the mint variant and appears first. `liftActionRef` holds what F does (`LIFT_KEY_CODE`): Lift for the nearest target, or Put down while holding a speaker or structure. `primaryActionRef` holds what G does (`ACTION_KEY_CODE`): Stand while seated, Edit or close the editor (`closeHeldEditor()`, which commits a typed structure name like Escape) while holding an editable speaker or structure, or the nearby object's interaction (sit, water, switch the light).
+- Nearby actions — `Game` collects the liftable speaker and every free chair and decoration within `PICK_UP_TILES` with the actions the player may use, and shows only the nearest as one `near-actions` marker. Lift uses the mint variant and appears first. `liftActionRef` holds what E does (`LIFT_KEY_CODE`): Lift for the nearest target, or Put down while holding a speaker or structure. `primaryActionRef` holds what F does (`ACTION_KEY_CODE`): Stand while seated, Edit or close the editor (`closeHeldEditor()`, which commits a typed structure name like Escape) while holding an editable speaker or structure, or the nearby object's interaction (sit, water, switch the light). `Scene` also handles `-` (`Minus`) and `=` (`Equal`) outside text fields via `zoomDeltaFromKey()` and `nextZoom()`.
 - Carrying — `carriedStructure` holds one `{ kind, id }`; speaker lifting, building, sitting and tackling check it, and a knock puts it down where the character is. In rooms the lift waits for `structureHeld` and `placeStructure` lets the server confirm the new position. `structureReleased` without a position and `structureDenied` clear the local carry.
 - Lift animation — `Game` feeds the chair or decoration into the speaker lift timeline locally and on `structureHeld`. `Scene` uses the same pose, frame timing and prop travel while rendering the chosen art from its ground position to the carry position. The held controls appear when the action ends.
 - Movement — The action timer releases the movement lock when the animation ends. The game reactivates its mounted guard whenever effects restart so an open garden can finish its actions after Fast Refresh.
@@ -578,9 +578,9 @@ flowchart LR
     D --> I["Create and carry"]
     I --> H["Edit in the shared panel"]
     I --> J[Put down]
-    J -- Chair --> E["Sit (G)"]
+    J -- Chair --> E["Sit (F)"]
     E --> F[Seated on chair]
-    F --> G["Move / Stand (G) / Knock -> Stand + Rebroadcast"]
+    F --> G["Move / Stand (F) / Knock -> Stand + Rebroadcast"]
 ```
 
 - Input — An offline garden has a chair, a planter, and a speaker.

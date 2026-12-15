@@ -28,7 +28,7 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - With touch or mouse, push outward quickly to at least 95% of the radius and release within 250 ms to slide in the release direction. The push must start at or beyond the player's tackle start distance and gain at least 20% of the radius at four radii per second or faster. The default starts past the drawn edge at 120% of the radius, so the push reaches at least 140%. At 0%, a quick drag straight from the center can tackle. Steering at the same distance, pushing slowly, holding steady and easing back only stop movement on release. A mouse release can occur outside the garden or the window. Exhausted stamina blocks the flick.
 - Above 75% tackle start distance, aim past the drawn joystick edge to gain the required distance. At 200%, the push starts at least two radii from the center and gains at least another 20% of a radius. [Sprint Tackles Design](../../design/app/10-garden.md#sprint-tackles)
 - A slide icon appears in the center of the joystick base only while releasing would tackle. The knob keeps its walk or run look and the run ring stays dashed. The icon disappears when the gesture expires, the stick leaves a qualifying position or the character can no longer tackle. Ending or cancelling the drag hides the joystick.
-- Keyboard: hold Shift to run and press Z while running. Walking, standing, exhaustion and cancelled touches do not trigger a tackle. There is no Run button: a long joystick pull runs.
+- Keyboard: hold Shift to run and press Space while running (or while running with the joystick; Space does not scroll the page and is ignored while typing). Walking, standing, exhaustion and cancelled touches do not trigger a tackle. There is no Run button: a long joystick pull runs.
 - Starting a tackle spends 30 of the character's 100 stamina immediately, even on a miss. With less than 30 left, it spends the remainder and leaves the character exhausted.
 - Example input — With the default tackle start distance and a 52 px radius joystick, hold your finger 63 px to the right of the center. Steps — Push farther right to 75 px in 50 ms and release. Result — The character tackles right and spends 30 stamina if available.
 - A completed tackle input plays a short sliding sound even on a miss. A valid contact adds a soft impact sound. Nearby players hear each effect from its position. These sounds follow the game's master volume and mute and respect player blocks.
@@ -142,7 +142,8 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - Entering the public garden sends a random device id (kept on the device; per tab in a browser). If the app was killed without closing its connection and comes back, the server replaces the character left behind at once. When a newer visit from the same id takes over, this one shows a notice and does not reconnect.
 - Escape opens the settings and closes them, or any other open panel, again (web and desktop).
 - Settings hold everything else: master volume, nature sound download, character, language, character name, nearby chat cue, tackle start distance, presets (private garden), account (public garden) and leaving the garden.
-- Under Controls, Tackle start distance ranges from 0% to 200% of the joystick radius in 5% steps. The default is 120% and applies when there is no valid saved choice. The slider changes only the joystick tackle gesture. The dashed run ring stays at 65%, and the keyboard shortcut stays Shift + Z.
+- Under Controls, Tackle start distance ranges from 0% to 200% of the joystick radius in 5% steps. The default is 120% and applies when there is no valid saved choice. The slider changes only the joystick tackle gesture. The dashed run ring stays at 65%, and the keyboard shortcut is Space while running.
+- On web and desktop, `-` and `=` zoom out and in using the same steps as the mouse wheel (ignored while typing).
 
 ## Languages
 
@@ -268,13 +269,13 @@ Tapping another character opens Character info with that character's name, regio
 
 ## Emotes
 
-Open emotes using the plus button with a smile near chat or E on a keyboard. The keyboard shortcut applies while playing outside text fields. In the picker, use Left or Right to choose between joy, sweat, surprise, sadness and heart. Enter sends the focused option and Escape closes the picker. Either returns keyboard focus to the plus button. Starting a scene gesture, focusing chat or opening another panel dismisses the picker.
+Open emotes using the button near chat, which shows a single smiling face in its centre, or Q on a keyboard. The keyboard shortcut applies while playing outside text fields. In the picker, use Left or Right to choose between joy, sweat, surprise, sadness and heart. Enter sends the focused option and Escape closes the picker. Either returns keyboard focus to the emote button. Starting a scene gesture, focusing chat or opening another panel dismisses the picker.
 
 Each choice opens as a separate animated bubble above the composer. The chat log, input field and draft keep their positions and contents while the bubbles open, stay open and close. Reduced motion shows the bubbles immediately.
 
 The icon appears briefly above the character and beside any active chat bubble. Sending the same emotion again after the cooldown replays its appearance. While a repeat is on cooldown, the picker remains available and its choices are temporarily dimmed. When the system requests reduced motion, the icon appears without animation. Room participants, including guests, can share the fixed icons. Player blocks hide the other participant's emotes and the chat log stays free of emote entries. The offline garden shows the player's own emote.
 
-- Input — A guest in a room opens the plus button and chooses Sweat.
+- Input — A guest in a room opens the emote button and chooses Sweat.
 - Steps — Watch the guest's character from another participant's view.
 - Result — Sweat appears above the character and disappears on its own.
 - [Design](../../design/app/10-garden.md#emote-overlays).
@@ -287,7 +288,7 @@ The choice bubbles animate in sequence. Reduced motion shows them immediately. O
 
 Each structure has a nearby action. Only the nearest structure within reach shows its actions, as a row of separate bubbles below it, so close structures never stack buttons. Players can carry and tune speakers, sit on chairs, water planters and switch garden lanterns on or off. Sitting and watering are available to guests. Lifting, moving, removing and changing a lantern follow existing room edit permissions. Watering briefly shows droplets to the participants. Lantern state is kept with the layout and shared with late arrivals.
 
-When Lift is available, its green button appears on the left of the action row; the other actions (sit, water, switch the light) are white buttons. F lifts the nearest speaker or structure that shows Lift and puts down what the character holds. G performs the nearest object's interaction: sitting, standing up, watering or switching the light. While holding a speaker or structure the player may edit, G opens its editor and pressing G again closes it, keeping a typed name like Escape does. On the web the buttons show their keys, such as Lift (F), Put down (F), Edit (G), Sit (G) and Turn off (G).
+When Lift is available, its green button appears on the left of the action row; the other actions (sit, water, switch the light) are white buttons. E lifts the nearest speaker or structure that shows Lift and puts down what the character holds. F performs the nearest object's interaction: sitting, standing up, watering or switching the light. While holding a speaker or structure the player may edit, F opens its editor and pressing F again closes it, keeping a typed name like Escape does. On the web the buttons show their keys, such as Lift (E), Put down (E), Edit (F), Sit (F) and Turn off (F).
 
 A lit lantern or a sounding campfire keeps lighting the night while it is being lifted or put down; its light moves smoothly with the object from the ground to overhead and back, without jumping.
 
@@ -301,10 +302,10 @@ Submit the name, leave the field or close the editor to apply it. The flip and l
 
 Lifting a placed chair or decoration plays the same pose and timing as lifting a speaker, with the selected object rising from the ground. After creating or lifting a structure, the character can walk while holding it overhead. Put down plays the reverse motion and lowers the structure from the character's hands onto its new spot. Participants see it settle in the same place. With reduced motion, placing is immediate. Rooms advertise in-hand building and discarding support separately.
 
-Room seating waits for the server and displays a pending state followed by an occupied or unavailable message when it fails. On acceptance, the character takes a short step toward the chair and settles onto the seat. Nearby participants see the same transition for built-in and custom characters. Movement interrupts the approach and releases the chair. With reduced motion, the character takes the seated pose immediately. Seated players cannot tackle or lift. On web, G performs the nearby interaction and stands up.
+Room seating waits for the server and displays a pending state followed by an occupied or unavailable message when it fails. On acceptance, the character takes a short step toward the chair and settles onto the seat. Nearby participants see the same transition for built-in and custom characters. Movement interrupts the approach and releases the chair. With reduced motion, the character takes the seated pose immediately. Seated players cannot tackle or lift. On web, F performs the nearby interaction and stands up.
 
 - Input — A player in a private garden opens Build with B and chooses Structures.
-- Steps — Open Edit on the held structure and choose Chair. Put it down, sit with G, then walk away. Build again, choose Planter in Edit, put it down and apply a speaker preset.
+- Steps — Open Edit on the held structure and choose Chair. Put it down, sit with F, then walk away. Build again, choose Planter in Edit, put it down and apply a speaker preset.
 - Result — The dropdown closes cleanly on selection, the character sits on the chair and stands immediately on movement, and the chair and planter survive the speaker preset change.
 - [Design](../../design/app/10-garden.md#building-structures).
 

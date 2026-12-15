@@ -112,9 +112,11 @@ const INITIAL_BUILD_BUTTON_WIDTH = 76;
 type Link = "consent" | "entering" | "online" | "lost" | "replaced" | "adminClosed";
 
 /** The key that lifts the nearest speaker or structure, or puts down the held one, matched by physical position. */
-const LIFT_KEY_CODE = "KeyF";
-/** The key for the nearest object's interaction (sit, stand, water, switch the light). */
-const ACTION_KEY_CODE = "KeyG";
+const LIFT_KEY_CODE = "KeyE";
+/** The key for the nearest object's interaction (sit, stand, water, switch the light, or open/close the editor while holding). */
+const ACTION_KEY_CODE = "KeyF";
+/** The key that opens or closes the emote picker, matched by physical position. */
+const EMOTE_KEY_CODE = "KeyQ";
 /** Shortest gap between two room time messages while the host drags the time slider. */
 const ROOM_TIME_SEND_MS = 120;
 /** After the host's last time change, room updates keep the local time this long so late echoes do not pull it back. */
@@ -802,7 +804,7 @@ export function Game({
         toggleBuildMenu();
         return;
       }
-      if (event.code === "KeyE" && !event.repeat && plainKey && emotesAvailable.current) {
+      if (event.code === EMOTE_KEY_CODE && !event.repeat && plainKey && emotesAvailable.current) {
         event.preventDefault();
         clear();
         toggleEmotePicker();
@@ -866,8 +868,12 @@ export function Game({
         }
         return;
       }
-      if (event.code === "KeyZ" && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        if (keys.current.has("Shift")) {
+      if (event.code === "Space" && plainKey) {
+        if (panelRef.current) return;
+        const onButton = event.target instanceof HTMLElement && !!event.target.closest('button, [role="button"], a');
+        const running = keys.current.has("Shift") || joystickRun.current;
+        if (!onButton || running) event.preventDefault();
+        if (!event.repeat && running) {
           const stick = joystick.current;
           startTackle(stick.x || stick.y ? stick : keysToInput(keys.current));
         }
@@ -2709,9 +2715,9 @@ export function Game({
     structureEditorRef.current?.commitName();
     setEditing(false);
   };
-  /** Key hints on the web: F lifts and puts down, G interacts. */
-  const liftKey = Platform.OS === "web" ? " (F)" : "";
-  const actionKey = Platform.OS === "web" ? " (G)" : "";
+  /** Key hints on the web: E lifts and puts down, F interacts. */
+  const liftKey = Platform.OS === "web" ? " (E)" : "";
+  const actionKey = Platform.OS === "web" ? " (F)" : "";
   let primaryAction: (() => void) | null = null;
   let liftAction: (() => void) | null = null;
   /*
@@ -2914,7 +2920,7 @@ export function Game({
       picker?.querySelector<HTMLElement>('[role="button"]')?.focus();
     }
   }, [canOpenEmotes, closeEmotePicker, emoteOpen]);
-  const emoteLabel = t("emote.open") + (Platform.OS === "web" ? " (E)" : "");
+  const emoteLabel = t("emote.open") + (Platform.OS === "web" ? " (Q)" : "");
   const setEmoteTrigger = useCallback((node: React.ComponentRef<typeof View> | null) => {
     emoteTrigger.current = node;
     if (node && Platform.OS === "web") {
@@ -3148,8 +3154,7 @@ export function Game({
                 variant={emoteOpen ? "mint" : "plain"}
                 testID="emote-toggle"
               >
-                <T size={23} weight="800" style={{ marginRight: 5, marginTop: -3 }}>+</T>
-                <T size={12} style={{ position: "absolute", right: 3, bottom: 2 }}>{EMOTE_ICONS.joy}</T>
+                <T size={22}>{EMOTE_ICONS.joy}</T>
               </IconBtn>
               {showChat && (isLocalTest || entry?.canChat ? (
                 <>

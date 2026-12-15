@@ -160,3 +160,10 @@ export function nextZoom(current: number, deltaY: number): number {
   const factor = deltaY < 0 ? 1.1 : 1 / 1.1;
   return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(current * factor * 1000) / 1000));
 }
+
+/** 키보드 확대·축소 키 코드를 휠 deltaY 부호로 바꾼다. 해당하지 않으면 0을 돌려준다. */
+export function zoomDeltaFromKey(code: string): number {
+  if (code === "Minus") return 1;
+  if (code === "Equal") return -1;
+  return 0;
+}

@@ -12,7 +12,7 @@ import { NOISE_CHUNK_SECONDS, NOISE_CROSSFADE_SECONDS, createNoiseState, fillNoi
 import { BUILT_IN_PRESETS, addSpeaker, applyPreset, defaultSpeakerName, deletePreset, initialGarden, moveSpeaker, normalizeMyGarden, removeSpeaker, resetGarden, savePreset, updateSpeaker } from "../src/domain/garden.ts";
 import { DEFAULT_TEMPO, RECORDINGS, TEMPO, defaultRecording } from "../src/domain/recordings.ts";
 import { MAX_OSCILLATORS, MAX_PAN, MAX_SPEAKERS, NATURE_SOURCES, beatPeriodMs, natureIntensity, REACH, WAVES, audibleCount, baseLevel, defaultSound, gainAt, isMono, isSynth, lookOf, loudnessAt, loudnessOf, mixFor, normalizeSound, reachOf, waveShape, withMono, withSource, type Speaker, type SpeakerSound, type SynthSound } from "../src/domain/sound.ts";
-import { FLICK_MS, GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, SCREEN_PX_PER_TILE, TACKLE_START_MAX, flickDirection, joystickToInput, keysToInput, nextZoom, step, stickStage, toGarden, toScreen, trackStick, updateMovementKey, type StickTrack } from "../src/domain/world.ts";
+import { FLICK_MS, GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, SCREEN_PX_PER_TILE, TACKLE_START_MAX, flickDirection, joystickToInput, keysToInput, nextZoom, step, stickStage, toGarden, toScreen, trackStick, updateMovementKey, zoomDeltaFromKey, type StickTrack } from "../src/domain/world.ts";
 import { TACKLE_EFFECT_MS, TACKLE_MS, slidePose, tackleDust, tackleTarget } from "../src/domain/tackle.ts";
 import { PARACHUTE_HEIGHT, PARACHUTE_LAND_MS, PARACHUTE_MS, parachuteAt } from "../src/domain/spawn.ts";
 import { CAMPFIRE_MAX_LIGHT, SUNRISE, SUNSET, campfireLightStrength, coverArea, daylightAt, DEFAULT_SKY_ARC, skyArcPoint, skyBodyAt, daylightNow, lightPool, minutesOfDay, roomMinutesOfDay } from "../src/domain/daylight.ts";
@@ -1237,4 +1237,12 @@ test("the heart object beats once per beat of its tempo", () => {
   assert.equal(beatPeriodMs(undefined), 1000);
   assert.equal(beatPeriodMs(10), 1500);
   assert.equal(beatPeriodMs(300), 500);
+});
+
+test("keyboard zoom keys map Minus to zoom out and Equal to zoom in using nextZoom steps", () => {
+  assert.equal(zoomDeltaFromKey("Minus"), 1);
+  assert.equal(zoomDeltaFromKey("Equal"), -1);
+  assert.equal(zoomDeltaFromKey("KeyA"), 0);
+  assert.equal(nextZoom(1, zoomDeltaFromKey("Minus")), nextZoom(1, 100));
+  assert.equal(nextZoom(1, zoomDeltaFromKey("Equal")), nextZoom(1, -100));
 });

@@ -636,17 +636,17 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 ## Emotes
 
 - Input — A guest and a signed-in participant in the same room, with a chat field available to the signed-in participant.
-- Steps — Use plus and E to open the picker, choose a fixed icon, type E in chat, wait for the overlay to expire, and try a frame with an unknown icon. Repeat after either participant blocks the other.
-- Result — Both entry points open the same picker. A valid icon appears above the sender on both screens and expires. E in chat remains text. Unknown IDs and blocked emotes are discarded.
+- Steps — Use the smiley emote button and Q to open the picker, choose a fixed icon, type Q in chat, wait for the overlay to expire, and try a frame with an unknown icon. Repeat after either participant blocks the other.
+- Result — Both entry points open the same picker. A valid icon appears above the sender on both screens and expires. Q in chat remains text. Unknown IDs and blocked emotes are discarded.
 - Test: `tests/client.test.ts` → room signaling and mesh messages parse defensively. The platform room tests cover approved guest frames, unknown IDs and blocked relay.
-- Browser verification showed Sweat above the local character after using plus and Heart above a remote character after a room relay. The local overlay expired, E opened the picker outside chat, and blocking the remote participant removed their overlay.
+- Browser verification showed Sweat above the local character after using the smiley emote button and Heart above a remote character after a room relay. The local overlay expired, Q opened the picker outside chat, and blocking the remote participant removed their overlay.
 - [Design](../../../design/app/10-garden.md#emote-overlays).
 
 ### Keyboard Picker
 
 - Input — A focused garden with a chat draft available.
-- Steps — Press E, press Right, and send with Enter. Reopen with E, press Escape, then focus chat and type E.
-- Result — The picker focuses Joy on open, Right moves to Sweat without moving the character, and Enter shows Sweat. Selection and Escape return focus to plus. E in chat adds a letter to the draft.
+- Steps — Press Q, press Right, and send with Enter. Reopen with Q, press Escape, then focus chat and type Q.
+- Result — The picker focuses Joy on open, Right moves to Sweat without moving the character, and Enter shows Sweat. Selection and Escape return focus to the emote button. Q in chat adds a letter to the draft.
 
 ### Repeat Emote With Chat
 
@@ -665,7 +665,7 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ### Picker Overlay With A Draft
 
 - Input — A chat draft and an open chat log at 320 px or 360 px viewport width.
-- Steps — Open the picker using plus, inspect the bounds during each stage of the entrance, and close it. Repeat with reduced motion enabled.
+- Steps — Open the picker using the emote button, inspect the bounds during each stage of the entrance, and close it. Repeat with reduced motion enabled.
 - Result — Chat log and composer bounds remain identical, the draft remains in the field, all five buttons fit, and only the individual buttons paint a background. Under normal motion, the first bubble becomes visible before the last.
 - Test — `tests/domain.test.ts` covers the bubble timing. Both viewports passed the browser layout check with a draft.
 
@@ -832,14 +832,14 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ### Light Stays On While Lifting
 
 - Input — The test garden at night with a placed lit lantern and a placed sounding campfire speaker.
-- Steps — Stand by the campfire, press F to lift it and F again to put it down; repeat at the lantern.
+- Steps — Stand by the campfire, press E to lift it and E again to put it down; repeat at the lantern.
 - Result — Both lights stay on through the whole lift and put down and move smoothly with the object, ending exactly at the placed or carried light. Checked in Orca's browser 2026-12-15 by sampling the light centre every 60 ms: the lantern's light rose from its ground point to overhead in steps of at most about 25 px and came back to within 1 px of its start.
 
 ### Lift Shortcut And Button Colours
 
 - Input — A player on the web standing by a lantern, a chair, a planter and a speaker in turn.
-- Steps — Look at the action bubbles and press F at each, then G.
-- Result — Lift (F) is green and the other actions (Turn off (G), Sit (G), Water (G)) are white. F lifts the object and, while holding, puts it down; G runs the interaction. With nothing nearby both do nothing.
+- Steps — Look at the action bubbles and press E at each, then F.
+- Result — Lift (E) is green and the other actions (Turn off (F), Sit (F), Water (F)) are white. E lifts the object and, while holding, puts it down; F runs the interaction. With nothing nearby both do nothing.
 
 ### Sun And Moon
 
@@ -891,11 +891,18 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Steps — Enter the test garden, then press M.
 - Result — The garden opens muted as if M had been pressed; pressing M turns the sound on and it stays on.
 
-### Edit With G While Holding
+### Edit With F While Holding
 
 - Input — A player on the web in the test garden.
-- Steps — Build a speaker and press G three times; discard it, build a structure and press G twice.
-- Result — The hold buttons read Put down (F) and Edit (G). Each G press opens the side panel editor if it is closed and closes it if it is open, for the speaker and the structure alike; the Edit button disappears while the editor is open. Checked in Orca's browser 2026-12-15.
+- Steps — Build a speaker and press F three times; discard it, build a structure and press F twice.
+- Result — The hold buttons read Put down (E) and Edit (F). Each F press opens the side panel editor if it is closed and closes it if it is open, for the speaker and the structure alike; the Edit button disappears while the editor is open.
+
+### Keyboard Zoom And Tackle With Space
+
+- Input — A player on the web in the test garden, outside any text field.
+- Steps — Press `-` and `=` to zoom out and in; hold Shift + a movement key and press Space; focus chat and press `-`, `=`, and Space.
+- Result — `-` zooms out and `=` zooms in by the same steps as the mouse wheel; Space while running triggers a slide tackle without scrolling the page; while typing in chat none of the three shortcuts fire.
+- Test: `tests/domain.test.ts` → "keyboard zoom keys map Minus to zoom out and Equal to zoom in using nextZoom steps".
 
 ### Live Lantern Brightness And Editor Buttons
 

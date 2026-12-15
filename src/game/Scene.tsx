@@ -9,7 +9,7 @@ import { defaultSpeakerName } from "../domain/garden";
 import { baseLevel, lookOf, loudnessOf, soundTempo, type SourceLook, type Speaker } from "../domain/sound";
 import { PARACHUTE_HEIGHT, parachuteAt } from "../domain/spawn";
 import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, slidePose, tackleDust, type ImpactRole } from "../domain/tackle";
-import { GARDEN_SIZE, JOYSTICK_RUN_ZONE, TILE_HEIGHT, TILE_WIDTH, flickDirection, joystickToInput, nextZoom, stickStage, toScreen, trackStick, type Point, type StickTrack } from "../domain/world";
+import { GARDEN_SIZE, JOYSTICK_RUN_ZONE, TILE_HEIGHT, TILE_WIDTH, flickDirection, joystickToInput, nextZoom, stickStage, toScreen, trackStick, zoomDeltaFromKey, type Point, type StickTrack } from "../domain/world";
 import { useT } from "../i18n";
 import { NO_TOUCH_SCROLL, T, colors } from "../ui";
 import { CHARACTER_FEET, CHARACTER_SIZE, Character } from "./characters";
@@ -665,10 +665,8 @@ export function Scene({ me, actors, speakers, chairs, decorations, heldStructure
     if (Platform.OS !== "web") return;
     const node = root.current as unknown as HTMLElement | null;
     if (!node?.addEventListener) return;
-    const onWheel = (event: WheelEvent) => {
-      if (event.deltaY === 0) return;
-      event.preventDefault();
-      targetZoom.current = nextZoom(targetZoom.current, event.deltaY);
+    const stepZoom = (deltaY: number) => {
+      targetZoom.current = nextZoom(targetZoom.current, deltaY);
       Animated.timing(zoomAnim, {
         toValue: targetZoom.current,
         duration: 180,
@@ -676,8 +674,28 @@ export function Scene({ me, actors, speakers, chairs, decorations, heldStructure
         useNativeDriver: false,
       }).start();
     };
+    const onWheel = (event: WheelEvent) => {
+      if (event.deltaY === 0) return;
+      event.preventDefault();
+      stepZoom(event.deltaY);
+    };
+    const isTypingTarget = (target: EventTarget | null) => target instanceof HTMLElement
+      && (target.isContentEditable || !!target.closest('input, textarea, select, [role="textbox"]'));
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (isTypingTarget(event.target)) return;
+      const delta = zoomDeltaFromKey(event.code);
+      if (delta === 0) return;
+      event.preventDefault();
+      stepZoom(delta);
+    };
     node.addEventListener("wheel", onWheel, { passive: false });
-    return () => node.removeEventListener("wheel", onWheel);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      node.removeEventListener("wheel", onWheel);
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, [zoomAnim]);
   const origin = useRef({ x: 0, y: 0 });
   const latest = useRef({ onInput, onJoystickStart, tackleStart, canFlick, onFlick });
