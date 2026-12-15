@@ -1,7 +1,7 @@
 /** The time-of-day tint over the garden, with clear warm pools around light sources. */
 import React, { memo, useId } from "react";
 import { View } from "react-native";
-import Svg, { Circle, Defs, Ellipse, Mask, Path, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Circle, ClipPath, Defs, Ellipse, Mask, Path, Polygon, RadialGradient, Rect, Stop } from "react-native-svg";
 import { lightPool, type Daylight, type SkyBody } from "../domain/daylight";
 
 /** A light pool's centre in world pixels, its brightness and its glow colour. */
@@ -23,6 +23,11 @@ export interface Clearing {
   radius: number;
   /** 0 to 1: how much of the tint is cleared at the centre. */
   amount: number;
+  /**
+   * The sky above the field as a polygon in world pixels; the clearing is cut to it, so the part of the body hidden
+   * behind the field does not brighten the ground.
+   */
+  sky?: readonly { left: number; top: number }[];
 }
 
 /**
@@ -64,16 +69,23 @@ function DaylightLayerBase({ daylight, lights, clearings = NO_CLEARINGS, left, t
           </React.Fragment>
         ))}
         {clearings.map((spot, index) => (
-          <RadialGradient key={`sky-${index}`} id={`${id}-sky-${index}`} cx="50%" cy="50%" rx="50%" ry="50%">
-            <Stop offset="0" stopColor="#000000" stopOpacity={spot.amount} />
-            <Stop offset="0.6" stopColor="#000000" stopOpacity={spot.amount} />
-            <Stop offset="1" stopColor="#000000" stopOpacity={0} />
-          </RadialGradient>
+          <React.Fragment key={`sky-${index}`}>
+            <RadialGradient id={`${id}-sky-${index}`} cx="50%" cy="50%" rx="50%" ry="50%">
+              <Stop offset="0" stopColor="#000000" stopOpacity={spot.amount} />
+              <Stop offset="0.6" stopColor="#000000" stopOpacity={spot.amount} />
+              <Stop offset="1" stopColor="#000000" stopOpacity={0} />
+            </RadialGradient>
+            {spot.sky && (
+              <ClipPath id={`${id}-skyclip-${index}`}>
+                <Polygon points={spot.sky.map((p) => `${p.left - left},${p.top - top}`).join(" ")} />
+              </ClipPath>
+            )}
+          </React.Fragment>
         ))}
         <Mask id={`${id}-mask`} x={0} y={0} width={width} height={height} maskUnits="userSpaceOnUse">
           <Rect x={0} y={0} width={width} height={height} fill="#ffffff" />
           {clearings.map((spot, index) => (
-            <Circle key={`sky-${index}`} cx={spot.left - left} cy={spot.top - top} r={spot.radius} fill={`url(#${id}-sky-${index})`} />
+            <Circle key={`sky-${index}`} cx={spot.left - left} cy={spot.top - top} r={spot.radius} fill={`url(#${id}-sky-${index})`} clipPath={spot.sky ? `url(#${id}-skyclip-${index})` : undefined} />
           ))}
 
           {lit.map(({ poolId, ...ellipse }, index) => (
@@ -91,7 +103,8 @@ function DaylightLayerBase({ daylight, lights, clearings = NO_CLEARINGS, left, t
 
 const NO_CLEARINGS: readonly Clearing[] = [];
 const sameClearings = (a: readonly Clearing[] = NO_CLEARINGS, b: readonly Clearing[] = NO_CLEARINGS) =>
-  a.length === b.length && a.every((spot, i) => spot.left === b[i].left && spot.top === b[i].top && spot.radius === b[i].radius && spot.amount === b[i].amount);
+  a.length === b.length && a.every((spot, i) => spot.left === b[i].left && spot.top === b[i].top && spot.radius === b[i].radius && spot.amount === b[i].amount &&
+  (spot.sky ?? []).map((p) => p.left + "," + p.top).join(" ") === (b[i].sky ?? []).map((p) => p.left + "," + p.top).join(" "));
 
 const sameLights = (a: readonly LightSpot[], b: readonly LightSpot[]) =>
   a.length === b.length && a.every((light, i) =>
@@ -111,17 +124,17 @@ const INK = "#4a4038";
 
 /**
  * The sun or the moon, centred on `x`/`y` in world pixels. The sun turns orange near the horizon; the moon is a
- * pale disc with a cool glow and two craters. Fades with the body's opacity at rising and setting.
+ * pale disc with a cool glow and two craters. It is drawn behind the field (z-index −1, because on the web a positioned
+ * view would otherwise paint over the field's unpositioned SVG), which hides it as it rises and sets.
  */
 export function SkyBodyView({ body, x, y }: { body: SkyBody; x: number; y: number }) {
-  if (body.opacity <= 0) return null;
   const size = SKY_BODY_RADIUS * 4;
   const c = size / 2;
   const low = body.kind === "sun" && body.height < 0.3;
   const fill = body.kind === "moon" ? "#fff4cf" : low ? "#ffb066" : "#ffd25e";
   const glow = body.kind === "moon" ? "#e8eeff" : low ? "#ffb066" : "#ffe08a";
   return (
-    <View testID={`sky-${body.kind}`} pointerEvents="none" style={{ position: "absolute", left: x - c, top: y - c, width: size, height: size, opacity: body.opacity }}>
+    <View testID={`sky-${body.kind}`} pointerEvents="none" style={{ position: "absolute", left: x - c, top: y - c, width: size, height: size, zIndex: -1 }}>
       <Svg width={size} height={size}>
         <Circle cx={c} cy={c} r={SKY_BODY_RADIUS * 1.9} fill={glow} opacity={0.28} />
         <Circle cx={c} cy={c} r={SKY_BODY_RADIUS * 1.4} fill={glow} opacity={0.32} />

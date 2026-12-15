@@ -828,10 +828,10 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 
 ### Sun And Moon
 
-- Input — Times 06:00, 12:00, 17:00, 18:30, the middle of the night and 05:59; field ends at (0, 432) and (1728, 432).
-- Steps — `skyBodyAt()` and `skyArcPoint()`; in the test garden zoom out and set the Time slider to 22:00 and 18:00.
-- Result — The sun rises invisible at 06:00, is near full height at noon and sits right of centre at 17:00; the moon takes over at 18:30, is highest halfway through the night and has almost faded by 05:59. The path starts and ends exactly at the field's ends, peaks above the middle at 0.6 of the half width and never leaves that half-ellipse. In Orca's browser 2026-12-15 at 1400 px wide the night moon sat above the field's left side behind the trees' line and the 18:00 sun hung low and orange at the field's right end, both drawn behind the field.
-- Test — `tests/domain.test.ts`, "the sun crosses the sky by day and the moon by night" and "the sun and moon rise at one end of the field and set at the other inside its ellipse".
+- Input — Times 06:00, 06:55, 12:00, 17:00, 18:30, the middle of the night and 05:59; field ends at (0, 432) and (1728, 432); arc `{ inset: 0.25, drop: 0.1, height: 0.6 }`.
+- Steps — `skyBodyAt()` and `skyArcPoint()`; in the test garden at 1400 px wide, zoom out and set the Time slider to 06:00 and 06:55.
+- Result — The rising and setting points are a quarter of the half width inside the field's ends and 0.1 of it below the corners' line, the top is 0.6 of it above the line over the middle, and with no inset or drop the path runs corner to corner. In Orca's browser 2026-12-15 the sun was fully hidden behind the field at 06:00 and peeked out behind the left-edge trees at 06:55; no fading was used.
+- Test — `tests/domain.test.ts`, "the sun crosses the sky by day and the moon by night" and "the sun and moon rise and set inside the field's ends, below its corners, and peak above the middle".
 
 ## My Room Scenarios
 

@@ -157,23 +157,19 @@ export function campfireLightStrength(loudness: number): number {
 /** The sun is up from SUNRISE to SUNSET; the moon is up the rest of the day. Minutes after midnight. */
 export const SUNRISE = 6 * 60;
 export const SUNSET = 18 * 60 + 30;
-/** Share of a body's arc at each end where it fades in after rising and out before setting. */
-const HORIZON_FADE = 0.06;
-
-/** The sun or the moon at one moment: where it is along its arc and how visible it is. */
+/** The sun or the moon at one moment: where it is along its arc. */
 export interface SkyBody {
   kind: "sun" | "moon";
   /** 0 at rising on the left, 0.5 at its highest, 1 at setting on the right. */
   progress: number;
-  /** Height above the horizon, 0 at rising and setting, 1 at its highest. */
+  /** Height above its rising line, 0 at rising and setting, 1 at its highest. */
   height: number;
-  /** 0 below the horizon, rising to 1 shortly after rising and falling to 0 just before setting. */
-  opacity: number;
 }
 
 /**
  * Which body is up at `minutes` after midnight and where it is: the sun crosses the sky from SUNRISE to SUNSET and the
- * moon from SUNSET to the next SUNRISE, each along a half-sine arc from left to right.
+ * moon from SUNSET to the next SUNRISE, each along a half-sine arc from left to right. There is no fade: a body rises
+ * and sets behind the field, which hides it.
  */
 export function skyBodyAt(minutes: number): SkyBody {
   const m = wrapMinutes(minutes);
@@ -181,28 +177,41 @@ export function skyBodyAt(minutes: number): SkyBody {
   const start = sunUp ? SUNRISE : SUNSET;
   const length = sunUp ? SUNSET - SUNRISE : MINUTES_PER_DAY - (SUNSET - SUNRISE);
   const progress = wrapMinutes(m - start) / length;
-  const edge = Math.min(progress, 1 - progress);
   return {
     kind: sunUp ? "sun" : "moon",
     progress: Math.round(progress * 1000) / 1000,
     height: Math.round(Math.sin(Math.PI * progress) * 1000) / 1000,
-    opacity: Math.round(Math.min(1, edge / HORIZON_FADE) * 1000) / 1000,
   };
 }
 
-/** How tall the sky arc is compared with half the field's width: the path stays inside that flattened half-ellipse. */
-export const SKY_ARC_HEIGHT = 0.6;
+/**
+ * The shape of the sun and moon's path, all as shares of half the field's width:
+ * - `inset`: how far inside the field's side corners the body rises and sets (0 = at the corners).
+ * - `drop`: how far below the corners' line the rising and setting points lie, so the field hides the body there.
+ * - `height`: how high the path peaks above the corners' line.
+ */
+export interface SkyArc {
+  inset: number;
+  drop: number;
+  height: number;
+}
+export const DEFAULT_SKY_ARC: SkyArc = { inset: 0.25, drop: 0.05, height: 0.6 };
+/** Slider ranges for tuning the path in the test garden. */
+export const SKY_ARC_LIMITS = { inset: [0, 0.6], drop: [0, 0.3], height: [0.2, 1] } as const;
 
 /**
- * Where a sky body is on its arc, in the scene's world pixels. The arc is the upper half of an ellipse whose major axis
- * runs between the field's two side corners `rise` and `set`, and whose half height is SKY_ARC_HEIGHT of the half
- * width, so the body never leaves that ellipse: it rises at one end of the field, is highest above the middle and
- * sets at the other end, where the next body rises again.
+ * Where a sky body is on its arc, in the scene's world pixels. The field's side corners `rise` and `set` give the
+ * centre line and half width `a`. The body moves on the upper half of an ellipse centred `drop·a` below that line,
+ * with half width `(1 − inset)·a` and a top `height·a` above the line: it comes up from behind the field a little
+ * inside one end, peaks above the middle and goes down behind the field near the other end.
  */
-export function skyArcPoint(body: Pick<SkyBody, "progress">, rise: { left: number; top: number }, set: { left: number; top: number }): { left: number; top: number } {
+export function skyArcPoint(body: Pick<SkyBody, "progress">, rise: { left: number; top: number }, set: { left: number; top: number }, arc: SkyArc = DEFAULT_SKY_ARC): { left: number; top: number } {
   const cx = (rise.left + set.left) / 2;
-  const cy = (rise.top + set.top) / 2;
+  const line = (rise.top + set.top) / 2;
   const a = Math.hypot(set.left - rise.left, set.top - rise.top) / 2;
+  const halfWidth = a * (1 - arc.inset);
+  const centreY = line + a * arc.drop;
+  const halfHeight = a * (arc.height + arc.drop);
   const angle = Math.PI * body.progress;
-  return { left: Math.round(cx - a * Math.cos(angle)), top: Math.round(cy - a * SKY_ARC_HEIGHT * Math.sin(angle)) };
+  return { left: Math.round(cx - halfWidth * Math.cos(angle)), top: Math.round(centreY - halfHeight * Math.sin(angle)) };
 }

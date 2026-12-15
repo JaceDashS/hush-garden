@@ -15,7 +15,7 @@ import { MAX_OSCILLATORS, MAX_PAN, MAX_SPEAKERS, NATURE_SOURCES, natureIntensity
 import { FLICK_MS, GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, SCREEN_PX_PER_TILE, TACKLE_START_MAX, flickDirection, joystickToInput, keysToInput, nextZoom, step, stickStage, toGarden, toScreen, trackStick, updateMovementKey, type StickTrack } from "../src/domain/world.ts";
 import { TACKLE_EFFECT_MS, TACKLE_MS, slidePose, tackleDust, tackleTarget } from "../src/domain/tackle.ts";
 import { PARACHUTE_HEIGHT, PARACHUTE_LAND_MS, PARACHUTE_MS, parachuteAt } from "../src/domain/spawn.ts";
-import { CAMPFIRE_MAX_LIGHT, SUNRISE, SUNSET, campfireLightStrength, coverArea, daylightAt, SKY_ARC_HEIGHT, skyArcPoint, skyBodyAt, daylightNow, lightPool, minutesOfDay, roomMinutesOfDay } from "../src/domain/daylight.ts";
+import { CAMPFIRE_MAX_LIGHT, SUNRISE, SUNSET, campfireLightStrength, coverArea, daylightAt, DEFAULT_SKY_ARC, skyArcPoint, skyBodyAt, daylightNow, lightPool, minutesOfDay, roomMinutesOfDay } from "../src/domain/daylight.ts";
 import {
   EMPTY_LOCAL_SEAT,
   MAX_CHAIRS,
@@ -1189,38 +1189,34 @@ test("a campfire lights the night in proportion to its loudness", () => {
 });
 
 test("the sun crosses the sky by day and the moon by night", () => {
-  assert.deepEqual(skyBodyAt(SUNRISE), { kind: "sun", progress: 0, height: 0, opacity: 0 });
+  assert.deepEqual(skyBodyAt(SUNRISE), { kind: "sun", progress: 0, height: 0 });
   const noon = skyBodyAt(12 * 60);
   assert.equal(noon.kind, "sun");
-  assert.ok(noon.height > 0.99 && noon.opacity === 1);
-  assert.deepEqual(skyBodyAt(SUNSET), { kind: "moon", progress: 0, height: 0, opacity: 0 });
+  assert.ok(noon.height > 0.99);
+  assert.deepEqual(skyBodyAt(SUNSET), { kind: "moon", progress: 0, height: 0 });
   // The moon is highest halfway through the night, a little after midnight.
   const night = skyBodyAt(SUNSET + (24 * 60 - (SUNSET - SUNRISE)) / 2);
   assert.equal(night.kind, "moon");
   assert.equal(night.height, 1);
-  // It fades in after rising and out before setting.
-  assert.ok(skyBodyAt(SUNRISE - 1).kind === "moon" && skyBodyAt(SUNRISE - 1).opacity < 0.1);
-  assert.ok(skyBodyAt(SUNRISE + 20).opacity > 0 && skyBodyAt(SUNRISE + 20).opacity < 1);
-  // Mornings sit on the left, evenings on the right.
+  // Just before sunrise the moon is about to set; mornings sit on the left, evenings on the right.
+  assert.ok(skyBodyAt(SUNRISE - 1).kind === "moon" && skyBodyAt(SUNRISE - 1).progress > 0.99);
   assert.ok(skyBodyAt(8 * 60).progress < 0.5 && skyBodyAt(17 * 60).progress > 0.5);
 });
 
-test("the sun and moon rise at one end of the field and set at the other inside its ellipse", () => {
+test("the sun and moon rise and set inside the field's ends, below its corners, and peak above the middle", () => {
   const rise = { left: 0, top: 432 };
   const set = { left: 1728, top: 432 };
-  assert.deepEqual(skyArcPoint({ progress: 0 }, rise, set), rise);
-  assert.deepEqual(skyArcPoint({ progress: 1 }, rise, set), set);
-  // Highest above the middle, at SKY_ARC_HEIGHT of the half width.
-  assert.deepEqual(skyArcPoint({ progress: 0.5 }, rise, set), { left: 864, top: Math.round(432 - 864 * SKY_ARC_HEIGHT) });
-  // Every point stays on or inside the ellipse with the field's ends as its major axis.
-  for (let step = 0; step <= 20; step++) {
-    const p = step / 20;
-    const { left, top } = skyArcPoint({ progress: p }, rise, set);
-    // Positions are whole pixels, so allow a pixel of rounding on each axis.
-    const dx = (left - 864) / 864;
-    const dy = (top - 432) / (864 * SKY_ARC_HEIGHT);
-    assert.ok(dx * dx + dy * dy <= 1.01 && top <= 432, `step ${step}`);
-  }
+  const arc = { inset: 0.25, drop: 0.1, height: 0.6 };
+  // Rising and setting points: a quarter of the half width inside each corner and 0.1 of it below the corners' line.
+  assert.deepEqual(skyArcPoint({ progress: 0 }, rise, set, arc), { left: 216, top: 432 + 86 });
+  assert.deepEqual(skyArcPoint({ progress: 1 }, rise, set, arc), { left: 1512, top: 432 + 86 });
+  // The top is 0.6 of the half width above the corners' line, over the middle.
+  assert.deepEqual(skyArcPoint({ progress: 0.5 }, rise, set, arc), { left: 864, top: Math.round(432 - 864 * 0.6) });
+  // With no inset or drop it runs from corner to corner, as before.
+  assert.deepEqual(skyArcPoint({ progress: 0 }, rise, set, { inset: 0, drop: 0, height: 0.6 }), rise);
+  // The default path starts inside the field and below the corners, so the field hides it there.
+  const start = skyArcPoint({ progress: 0 }, rise, set);
+  assert.ok(start.left > rise.left && start.top > rise.top && DEFAULT_SKY_ARC.inset > 0 && DEFAULT_SKY_ARC.drop > 0);
 });
 
 test("a nature object's motion follows its sound volume in tenths", () => {
