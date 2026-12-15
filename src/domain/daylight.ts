@@ -195,7 +195,7 @@ export interface SkyArc {
   drop: number;
   height: number;
 }
-export const DEFAULT_SKY_ARC: SkyArc = { inset: 0.25, drop: 0.05, height: 0.6 };
+export const DEFAULT_SKY_ARC: SkyArc = { inset: 0.2, drop: 0.05, height: 0.7 };
 /** Slider ranges for tuning the path in the test garden. */
 export const SKY_ARC_LIMITS = { inset: [0, 0.6], drop: [0, 0.3], height: [0.2, 1] } as const;
 
