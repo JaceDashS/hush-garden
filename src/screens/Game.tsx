@@ -868,12 +868,9 @@ export function Game({
         }
         return;
       }
-      if (event.code === "Space" && plainKey) {
-        if (panelRef.current) return;
-        const onButton = event.target instanceof HTMLElement && !!event.target.closest('button, [role="button"], a');
-        const running = keys.current.has("Shift") || joystickRun.current;
-        if (!onButton || running) event.preventDefault();
-        if (!event.repeat && running) {
+      // 태클은 Shift를 누른 채(달리는 중) Z를 누른다.
+      if (event.code === "KeyZ" && !event.repeat && plainKey) {
+        if (keys.current.has("Shift")) {
           const stick = joystick.current;
           startTackle(stick.x || stick.y ? stick : keysToInput(keys.current));
         }

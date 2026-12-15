@@ -33,7 +33,7 @@ flowchart LR
 
 ## Sprint Tackles
 
-- Input: a sprinting character's movement direction and a fresh Space keypress (Shift held or joystick run), or a joystick flick that starts at or beyond the player's tackle start distance.
+- Input: a sprinting character's movement direction and a fresh Z keypress with Shift held, or a joystick flick that starts at or beyond the player's tackle start distance.
 - `trackStick()` records raw offsets over the last `FLICK_MS` (250 ms) and keeps the last offset before the window as a baseline for a held stick. Touch and mouse tracking pass the raw offsets through for both moves and releases. Only the drawn knob is clamped, so a push can start and end beyond the drawn edge.
 - `touchend` and `pointerup` record the release coordinates before `flickDirection()` evaluates the gesture. Equal offsets retain their arrival time so a stationary release cannot refresh an expired push. The endpoint must reach 95% of the radius. A qualifying earlier observation must be within 250 ms before arrival and at or beyond the radius multiplied by the start share. `TACKLE_START_DEFAULT` is 1.2, so the default push starts past the drawn edge at 120% of the radius. From that observation, the push must gain at least 20% of the radius at four radii per second or faster. Speed uses the change in distance from the center, so even fast steering at constant pull does not count. Moving more than 8% of the radius inward from any tracked position in the window or its baseline vetoes the flick.
 - On a matching flick, `Scene` calls `onFlick(direction)` with the normalized release direction, and `Game` calls `startTackle(direction, true)`. A fast flick can precede the first sprint frame and requires available, unexhausted stamina.
@@ -54,7 +54,7 @@ flowchart LR
     Flick -- Ready while held --> Icon[Show slide icon in the base]
     Flick -- Released and ready --> Dive
     Flick -- Released and unavailable --> Stop[Stop moving]
-    Input[Space while running] --> Sprint{Sprinting with direction}
+    Input[Z with Shift] --> Sprint{Sprinting with direction}
     Sprint -- Yes --> Dive[Feet first slide with dust]
     Dive --> Contact{First contact in a room with tackles enabled}
     Contact -- Yes --> Stun[Fall and stun for 1.2 seconds]

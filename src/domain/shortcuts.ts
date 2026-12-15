@@ -24,7 +24,7 @@ export const KEYBOARD_SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     items: [
       { id: "walk", group: "move", keys: "WASD / ↑↓←→", label: "shortcuts.walk" },
       { id: "run", group: "move", keys: "Shift", label: "shortcuts.run" },
-      { id: "tackle", group: "move", keys: "Space", label: "shortcuts.tackle" },
+      { id: "tackle", group: "move", keys: "Shift + Z", label: "shortcuts.tackle" },
       { id: "zoom", group: "move", keys: "- / =", label: "shortcuts.zoom" },
     ],
   },

@@ -904,11 +904,11 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Steps — Build a speaker and press F three times; discard it, build a structure and press F twice.
 - Result — The hold buttons read Put down (E) and Edit (F). Each F press opens the side panel editor if it is closed and closes it if it is open, for the speaker and the structure alike; the Edit button disappears while the editor is open.
 
-### Keyboard Zoom And Tackle With Space
+### Keyboard Zoom And Tackle With Shift Z
 
 - Input — A player on the web in the test garden, outside any text field.
-- Steps — Press `-` and `=` to zoom out and in; hold Shift + a movement key and press Space; focus chat and press `-`, `=`, and Space.
-- Result — `-` zooms out and `=` zooms in by the same steps as the mouse wheel; Space while running triggers a slide tackle without scrolling the page; while typing in chat none of the three shortcuts fire.
+- Steps — Press `-` and `=` to zoom out and in; hold Shift + a movement key and press Z; focus chat and press `-`, `=`, and Shift + Z.
+- Result — `-` zooms out and `=` zooms in by the same steps as the mouse wheel; Shift + Z while running triggers a slide tackle; while typing in chat none of the three shortcuts fire.
 - Test: `tests/domain.test.ts` → "keyboard zoom keys map Minus to zoom out and Equal to zoom in using nextZoom steps".
 
 ### Settings Keyboard Shortcuts Dialog
