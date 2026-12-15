@@ -9,7 +9,7 @@ import { defaultSpeakerName } from "../domain/garden";
 import { lookOf, loudnessOf, type SourceLook, type Speaker } from "../domain/sound";
 import { PARACHUTE_HEIGHT, parachuteAt } from "../domain/spawn";
 import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, slidePose, tackleDust, type ImpactRole } from "../domain/tackle";
-import { JOYSTICK_RUN_ZONE, TILE_HEIGHT, TILE_WIDTH, flickDirection, joystickToInput, nextZoom, stickStage, toScreen, trackStick, type Point, type StickTrack } from "../domain/world";
+import { GARDEN_SIZE, JOYSTICK_RUN_ZONE, TILE_HEIGHT, TILE_WIDTH, flickDirection, joystickToInput, nextZoom, stickStage, toScreen, trackStick, type Point, type StickTrack } from "../domain/world";
 import { useT } from "../i18n";
 import { NO_TOUCH_SCROLL, T, colors } from "../ui";
 import { CHARACTER_FEET, CHARACTER_SIZE, Character } from "./characters";
@@ -21,8 +21,8 @@ import { DECORATION_SIZES, DecorationArt } from "./DecorationArt";
 import type { ActiveEmote } from "../domain/emotes";
 import { EmoteOverlay, useReducedEmoteMotion } from "./EmoteOverlay";
 import { GrayscaleContext } from "./GardenSvg";
-import { DaylightLayer, type LightSpot } from "./Daylight";
-import { campfireLightStrength, coverArea, type Daylight } from "../domain/daylight";
+import { DaylightLayer, SKY_CLEAR_RADIUS, SkyBodyView, type Clearing, type LightSpot } from "./Daylight";
+import { campfireLightStrength, coverArea, skyArcPoint, skyBodyAt, type Daylight } from "../domain/daylight";
 import { GROUND_OFFSET_X, Ground, SPEAKER_SIZE, SoundShadow, SourceArt, TREES, TREE_SIZE, Tree, shadowSize } from "./sprites";
 
 export interface Actor {
@@ -219,6 +219,9 @@ const place = (point: Point) => {
   return { left: screen.x + GROUND_OFFSET_X, top: screen.y };
 };
 const depth = (point: Point) => Math.round((point.x + point.y) * 10);
+/** The field's left and right corners in world pixels: where the sun and moon rise and set. */
+const FIELD_RISE = place({ x: 0, y: GARDEN_SIZE });
+const FIELD_SET = place({ x: GARDEN_SIZE, y: 0 });
 /** Height of a placed lantern's light pool centre above its ground point: a little above the ground, below the lamp. */
 const LIGHT_ABOVE_GROUND = 14;
 /** The same for a lantern held overhead, which lights the ground around the carrier. */
@@ -805,6 +808,13 @@ export function Scene({ me, actors, speakers, chairs, decorations, heldStructure
     }
   }
   const cover = coverArea(camera, size, Math.max(coarseZoom - 0.05, 0.05));
+  // 해와 달은 필드 뒤에서, 필드 양 끝을 지름으로 하는 타원 안의 호를 따라 한쪽 끝에서 떠 반대쪽 끝으로 진다.
+  // 어둠 레이어는 그 자리를 둥글게 걷어내 밤에도 해와 달이 밝게 보이게 한다.
+  const skyBody = daylight ? skyBodyAt(daylight.minutes) : null;
+  const skyAt = skyBody ? skyArcPoint(skyBody, FIELD_RISE, FIELD_SET) : null;
+  const clearings: Clearing[] = skyBody && skyAt && skyBody.opacity > 0
+    ? [{ left: skyAt.left, top: skyAt.top, radius: Math.round(SKY_CLEAR_RADIUS), amount: skyBody.opacity }]
+    : [];
   return (
     <View
       ref={root}
@@ -836,6 +846,7 @@ export function Scene({ me, actors, speakers, chairs, decorations, heldStructure
       />
       <Animated.View pointerEvents="box-none" style={{ position: "absolute", left: size.width / 2, top: size.height / 2, width: 0, height: 0, transform: [{ scale: zoomAnim }] }}>
       <View pointerEvents="box-none" style={{ position: "absolute", left: 0, top: 0, transform: [{ translateX: -camera.left }, { translateY: -camera.top }] }}>
+        {skyBody && skyAt && <SkyBodyView body={skyBody} x={skyAt.left} y={skyAt.top} />}
         <Ground />
         {speakers.map((speaker) => {
           if (mutedSpeakerIds?.has(speaker.id)) return null;
@@ -897,7 +908,7 @@ export function Scene({ me, actors, speakers, chairs, decorations, heldStructure
           );
         })}
         {actors.map((actor) => <ActorMemo key={actor.id} actor={actor} onInspect={actor.id === "me" ? undefined : onInspectActor} reducedEmoteMotion={reducedEmoteMotion} />)}
-        {daylight && <DaylightLayer daylight={daylight} lights={lights} {...cover} />}
+        {daylight && <DaylightLayer daylight={daylight} lights={lights} clearings={clearings} {...cover} />}
         {(markers ?? []).map((marker) => {
           const at = place(marker);
           return (

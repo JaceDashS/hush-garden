@@ -255,7 +255,7 @@ export function Game({
   useEffect(() => {
     const refresh = () => setDaylight((current) => {
       const next = readDaylight();
-      return next.shade === current.shade && next.tint === current.tint && next.lanternGlow === current.lanternGlow ? current : next;
+      return next.shade === current.shade && next.tint === current.tint && next.lanternGlow === current.lanternGlow && next.minutes === current.minutes ? current : next;
     });
     refresh();
     const timer = setInterval(refresh, DAYLIGHT_REFRESH_MS);

@@ -68,6 +68,8 @@ export interface Daylight {
   tint: string;
   /** How strongly lit lanterns light their surroundings, 0 (day, no visible pool) to 1 (night). */
   lanternGlow: number;
+  /** The whole minute after midnight this light belongs to; the sun and moon are placed by it. */
+  minutes: number;
 }
 
 /** Scales a light pool's size, tint clearing and warm opacity by its strength and the darkness. */
@@ -111,7 +113,7 @@ export function daylightAt(minutes: number): Daylight {
   const t = nextAt > fromAt ? (m - fromAt) / (nextAt - fromAt) : 0;
   const shade = fromShade + (toShade - fromShade) * t;
   const lanternGlow = Math.max(0, Math.min(1, (shade - GLOW_FROM_SHADE) / (NIGHT_SHADE - GLOW_FROM_SHADE)));
-  return { shade: Math.round(shade * 1000) / 1000, tint: mixHex(fromTint, toTint, t), lanternGlow: Math.round(lanternGlow * 1000) / 1000 };
+  return { shade: Math.round(shade * 1000) / 1000, tint: mixHex(fromTint, toTint, t), lanternGlow: Math.round(lanternGlow * 1000) / 1000, minutes: Math.floor(m) };
 }
 
 /** The light at `now` using the room clock, the followed zone or the device clock. */
@@ -123,7 +125,7 @@ export function daylightNow(now: number, timeZone?: string | null, time?: RoomTi
 export const DAY_PREVIEWS = {
   dawn: 6 * 60 + 30,
   noon: 12 * 60,
-  dusk: 18 * 60 + 30,
+  dusk: 18 * 60,
   night: 22 * 60,
 } as const;
 
@@ -150,4 +152,57 @@ export const CAMPFIRE_MAX_LIGHT = 2;
 export function campfireLightStrength(loudness: number): number {
   if (!Number.isFinite(loudness) || loudness <= 0) return 0;
   return Math.round(Math.min(1, loudness) * CAMPFIRE_MAX_LIGHT * 100) / 100;
+}
+
+/** The sun is up from SUNRISE to SUNSET; the moon is up the rest of the day. Minutes after midnight. */
+export const SUNRISE = 6 * 60;
+export const SUNSET = 18 * 60 + 30;
+/** Share of a body's arc at each end where it fades in after rising and out before setting. */
+const HORIZON_FADE = 0.06;
+
+/** The sun or the moon at one moment: where it is along its arc and how visible it is. */
+export interface SkyBody {
+  kind: "sun" | "moon";
+  /** 0 at rising on the left, 0.5 at its highest, 1 at setting on the right. */
+  progress: number;
+  /** Height above the horizon, 0 at rising and setting, 1 at its highest. */
+  height: number;
+  /** 0 below the horizon, rising to 1 shortly after rising and falling to 0 just before setting. */
+  opacity: number;
+}
+
+/**
+ * Which body is up at `minutes` after midnight and where it is: the sun crosses the sky from SUNRISE to SUNSET and the
+ * moon from SUNSET to the next SUNRISE, each along a half-sine arc from left to right.
+ */
+export function skyBodyAt(minutes: number): SkyBody {
+  const m = wrapMinutes(minutes);
+  const sunUp = m >= SUNRISE && m < SUNSET;
+  const start = sunUp ? SUNRISE : SUNSET;
+  const length = sunUp ? SUNSET - SUNRISE : MINUTES_PER_DAY - (SUNSET - SUNRISE);
+  const progress = wrapMinutes(m - start) / length;
+  const edge = Math.min(progress, 1 - progress);
+  return {
+    kind: sunUp ? "sun" : "moon",
+    progress: Math.round(progress * 1000) / 1000,
+    height: Math.round(Math.sin(Math.PI * progress) * 1000) / 1000,
+    opacity: Math.round(Math.min(1, edge / HORIZON_FADE) * 1000) / 1000,
+  };
+}
+
+/** How tall the sky arc is compared with half the field's width: the path stays inside that flattened half-ellipse. */
+export const SKY_ARC_HEIGHT = 0.6;
+
+/**
+ * Where a sky body is on its arc, in the scene's world pixels. The arc is the upper half of an ellipse whose major axis
+ * runs between the field's two side corners `rise` and `set`, and whose half height is SKY_ARC_HEIGHT of the half
+ * width, so the body never leaves that ellipse: it rises at one end of the field, is highest above the middle and
+ * sets at the other end, where the next body rises again.
+ */
+export function skyArcPoint(body: Pick<SkyBody, "progress">, rise: { left: number; top: number }, set: { left: number; top: number }): { left: number; top: number } {
+  const cx = (rise.left + set.left) / 2;
+  const cy = (rise.top + set.top) / 2;
+  const a = Math.hypot(set.left - rise.left, set.top - rise.top) / 2;
+  const angle = Math.PI * body.progress;
+  return { left: Math.round(cx - a * Math.cos(angle)), top: Math.round(cy - a * SKY_ARC_HEIGHT * Math.sin(angle)) };
 }

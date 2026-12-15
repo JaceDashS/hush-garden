@@ -819,6 +819,13 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Steps — Look at the action bubbles and press F at each, then G.
 - Result — Lift (F) is green and the other actions (Turn off (G), Sit (G), Water (G)) are white. F lifts the object and, while holding, puts it down; G runs the interaction. With nothing nearby both do nothing.
 
+### Sun And Moon
+
+- Input — Times 06:00, 12:00, 17:00, 18:30, the middle of the night and 05:59; field ends at (0, 432) and (1728, 432).
+- Steps — `skyBodyAt()` and `skyArcPoint()`; in the test garden zoom out and choose the night and evening previews.
+- Result — The sun rises invisible at 06:00, is near full height at noon and sits right of centre at 17:00; the moon takes over at 18:30, is highest halfway through the night and has almost faded by 05:59. The path starts and ends exactly at the field's ends, peaks above the middle at 0.6 of the half width and never leaves that half-ellipse. In Orca's browser 2026-12-15 at 1400 px wide the night moon sat above the field's left side behind the trees' line and the 18:00 sun hung low and orange at the field's right end, both drawn behind the field.
+- Test — `tests/domain.test.ts`, "the sun crosses the sky by day and the moon by night" and "the sun and moon rise at one end of the field and set at the other inside its ellipse".
+
 ## My Room Scenarios
 
 - Design: [My Room](../../../design/app/10-garden.md#my-room)
