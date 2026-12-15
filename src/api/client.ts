@@ -256,6 +256,16 @@ export class HushClient {
     });
   }
 
+  /** Renames the signed-in account's saved room and returns its updated summary. */
+  renameMyRoom(name: string): Promise<SavedRoomSummary> {
+    return this.serialize(async () => {
+      const res = await this.call<{ room?: unknown }>("/hush-garden/rooms/mine/rename", { name });
+      const summary = parseSavedRoomSummary(res.room);
+      if (!summary) throw new ApiError(500, "INVALID_RESPONSE");
+      return summary;
+    });
+  }
+
   /** Deletes the signed-in account's saved room. */
   deleteMyRoom(): Promise<void> {
     return this.serialize(async () => {

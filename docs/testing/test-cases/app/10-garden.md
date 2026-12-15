@@ -680,7 +680,7 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ### Approach And Sit
 
 - Input — A chair within reach and the character standing a short distance away.
-- Steps — Sit with G or the action bubble. Observe the approach and seated pose from both screens in a room. Try again and move before reaching the seat.
+- Steps — Sit with F or the action bubble. Observe the approach and seated pose from both screens in a room. Try again and move before reaching the seat.
 - Result — The character walks toward the chair and settles into the seated pose. The local camera follows smoothly. Moving resumes from the current position and frees the chair. With reduced motion, the seated pose appears immediately.
 - Test — `tests/domain.test.ts` checks the start, intermediate and final animation positions.
 
@@ -694,8 +694,8 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ### Nearest Target And Action Keys
 
 - Input — A private garden with a chair next to the character, then a planter, then a lantern, at desktop width and at 320 × 640 with touch emulation.
-- Steps — Use G beside each structure; lift the chair with F, try B, walk and press F; reload after switching the lantern off.
-- Result — Only the nearest structure shows bubbles, with Sit and Lift fitting inside 320 px with 44 px targets. G sits and stands, waters (the planter dries after about 2.4 seconds), and switches the lantern. F lifts the chair; while it is held, B does nothing and F puts it down one step ahead. The lantern is still off after the reload. Taps on Lift and Put down work with touch emulation.
+- Steps — Use F beside each structure; lift the chair with E, try B, walk and press E; reload after switching the lantern off.
+- Result — Only the nearest structure shows bubbles, with Sit and Lift fitting inside 320 px with 44 px targets. F sits and stands, waters (the planter dries after about 2.4 seconds), and switches the lantern. E lifts the chair; while it is held, B does nothing and E puts it down one step ahead. The lantern is still off after the reload. Taps on Lift and Put down work with touch emulation.
 
 ### Older Room Server
 
@@ -721,7 +721,7 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ### Put Down A Structure
 
 - Input — A character holding a chair, planter or lantern in a private garden or a shared room.
-- Steps — Select Put down or press F. In a room, watch the same placement from another participant's screen.
+- Steps — Select Put down or press E. In a room, watch the same placement from another participant's screen.
 - Result — The character lowers the structure from overhead to the new ground position. The floor copy and its action bubbles appear only after the animation. With reduced motion, the structure appears at its destination immediately.
 - Test — Local web checks covered the three structure types in a private garden and an observer watching a lantern placement in a shared room.
 
@@ -884,6 +884,13 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Steps — Make edits while owner is away and call shutdown save; rejoin owner via `/hush-garden/rooms/mine/open` and leave while non-host; restore, edit, and call shutdown save while owner is inside; delete saved room while running; delete an account with a saved room.
 - Result — Edits while owner is away are not saved until owner rejoins and leaves (even when not host); shutdown saves only when owner is inside; deleting while running removes the DB row and turns the live room temporary (`saved: false`); deleting the account cascades and removes the row.
 - Test: Platform `services/api/scripts/test-hush-garden-rooms.ts` → "10. Saved room" block.
+
+### Rename My Garden From Lobby And Garden Info
+
+- Input — A signed-in owner with a saved garden (both closed and running) and a host inside a non-permanent room.
+- Steps — Click the pencil rename button on the My garden card in `RoomLobby`, enter a new name, and save (calling `POST /hush-garden/rooms/mine/rename`); inside the room, open Garden info (`RoomPanel`), edit the name input, and save (sending `updateSettings { name }`).
+- Result — Lobby rename updates the saved garden name whether closed or running (broadcasting `roomUpdated` if running); Garden info rename updates the live room name for all members (ignored for permanent default room and forbidden for non-hosts) and persists when the owner leaves a saved room.
+- Test: Platform `services/api/scripts/test-hush-garden-rooms.ts` → "6. P2P RoomManager" & "10. Saved room" blocks; `tests/client.test.ts` → "saved room summary and room.saved flag parse cleanly".
 
 ### Test Garden Opens Muted
 

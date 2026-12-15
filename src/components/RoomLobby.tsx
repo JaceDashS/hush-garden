@@ -1,6 +1,7 @@
 /** P2P Room Lobby: location consent, room browser (with host country), invite-code join, and room creation. */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
+import Svg, { Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { HushClient } from "../api/client";
 import { isWebRtcSupported } from "../api/meshPeer";
@@ -12,7 +13,7 @@ import { requestCoordinates } from "../location";
 import { requestDefaultBrowserChatNotifications } from "../notifications";
 import type { Settings } from "../settings";
 import { showMessage } from "../toasts";
-import { Btn, Card, Check, Chips, Input, Modal, T, colors } from "../ui";
+import { Btn, Card, Check, Chips, IconBtn, Input, Modal, T, colors } from "../ui";
 import { ConsentCard, LoginCard } from "./Panels";
 import { SpeakerEditSetting } from "./SpeakerEditSetting";
 
@@ -25,6 +26,16 @@ export function countryFlag(code: string): string {
   return String.fromCodePoint(a, b);
 }
 
+/** 이름 바꾸기 버튼에 쓰는 연필 아이콘이다. */
+function PencilIcon({ size = 14 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 16 16" pointerEvents="none">
+      <Path d="M3 13l.7-3.2 7.6-7.6a1.4 1.4 0 0 1 2 0l.5.5a1.4 1.4 0 0 1 0 2l-7.6 7.6z" fill={colors.white} stroke={colors.ink} strokeWidth={1.6} strokeLinejoin="round" />
+      <Path d="M9.8 3.7l2.5 2.5" stroke={colors.ink} strokeWidth={1.5} />
+    </Svg>
+  );
+}
+
 const ROOM_ERRORS: Record<string, TextKey> = {
   ROOM_NOT_FOUND: "lobby.roomNotFound",
   ROOM_FULL: "lobby.roomFull",
@@ -33,6 +44,7 @@ const ROOM_ERRORS: Record<string, TextKey> = {
   LOGIN_REQUIRED: "lobby.createLoginNeeded",
   SAVED_ROOM_EXISTS: "lobby.savedRoomExists",
   SAVED_ROOM_NOT_FOUND: "lobby.savedRoomNotFound",
+  INVALID_NAME: "lobby.myRoomInvalidName",
 };
 
 export function RoomLobby({
@@ -55,6 +67,8 @@ export function RoomLobby({
   const [rooms, setRooms] = useState<PublicRoomSummary[] | null>(null);
   const [myRoom, setMyRoom] = useState<SavedRoomSummary | null>(null);
   const [confirmDeleteMyRoom, setConfirmDeleteMyRoom] = useState(false);
+  const [renamingMyRoom, setRenamingMyRoom] = useState(false);
+  const [myRoomNameDraft, setMyRoomNameDraft] = useState("");
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<TextKey | "">("");
@@ -119,6 +133,7 @@ export function RoomLobby({
       setUser(null);
       setMyRoom(null);
       setConfirmDeleteMyRoom(false);
+      setRenamingMyRoom(false);
     } catch {
       showMessage(t("notice.logoutFailed"));
     }
@@ -206,6 +221,30 @@ export function RoomLobby({
       await client.deleteMyRoom();
       setMyRoom(null);
       setConfirmDeleteMyRoom(false);
+      setRenamingMyRoom(false);
+    } catch (cause) {
+      const code = cause instanceof ApiError ? ROOM_ERRORS[cause.code] : undefined;
+      setError(code || "notice.requestFailed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const renameMyRoom = async () => {
+    const trimmed = myRoomNameDraft.trim();
+    if (busy || !user || !myRoom || !trimmed) return;
+    if (trimmed === myRoom.name) {
+      setRenamingMyRoom(false);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const updated = await client.renameMyRoom(trimmed);
+      setMyRoom(updated);
+      setRooms((prev) => (prev ? prev.map((r) => (r.id === updated.id ? { ...r, name: updated.name } : r)) : prev));
+      setRenamingMyRoom(false);
+      showMessage(t("lobby.myRoomRenamed"));
     } catch (cause) {
       const code = cause instanceof ApiError ? ROOM_ERRORS[cause.code] : undefined;
       setError(code || "notice.requestFailed");
@@ -351,32 +390,74 @@ export function RoomLobby({
                     borderColor: colors.panelEdge,
                   }}
                 >
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                    <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                      <T size={15} weight="800" lines={1}>{myRoom.name}</T>
-                      <T size={12.5} tone="muted" lines={1}>
-                        {`${myRoom.running ? t("lobby.myRoomRunning", { count: myRoom.playerCount, max: myRoom.maxPlayers }) : t("lobby.myRoomClosed")} · ${t(myRoom.visibility === "private" ? "lobby.private" : "lobby.public")} · ${myRoom.code}`}
-                      </T>
-                    </View>
-                    <View style={{ flexDirection: "row", gap: 6 }}>
+                  {renamingMyRoom ? (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      <View style={{ flex: 1 }}>
+                        <Input
+                          label={t("lobby.myRoomRename")}
+                          placeholder={t("lobby.roomName")}
+                          value={myRoomNameDraft}
+                          maxLength={32}
+                          onChangeText={setMyRoomNameDraft}
+                          onSubmit={() => void renameMyRoom()}
+                          autoFocus
+                          testID="my-room-rename-input"
+                        />
+                      </View>
                       <Btn
                         small
-                        variant="primary"
-                        title={busy ? t("lobby.myRoomOpening") : t("lobby.myRoomOpen")}
-                        disabled={busy || !webrtcOk}
-                        onPress={() => void openMyRoom()}
-                        testID="my-room-open"
+                        variant="mint"
+                        title={t("common.save")}
+                        disabled={busy || !myRoomNameDraft.trim()}
+                        onPress={() => void renameMyRoom()}
+                        testID="my-room-rename-save"
                       />
                       <Btn
                         small
-                        variant="danger"
-                        title={t("lobby.myRoomDelete")}
+                        title={t("common.cancel")}
                         disabled={busy}
-                        onPress={() => setConfirmDeleteMyRoom(true)}
-                        testID="my-room-delete"
+                        onPress={() => { setMyRoomNameDraft(myRoom.name); setRenamingMyRoom(false); }}
+                        testID="my-room-rename-cancel"
                       />
                     </View>
-                  </View>
+                  ) : (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                          <T size={15} weight="800" lines={1} style={{ flexShrink: 1 }}>{myRoom.name}</T>
+                          <IconBtn
+                            size={30}
+                            label={t("lobby.myRoomRename")}
+                            onPress={() => { setMyRoomNameDraft(myRoom.name); setRenamingMyRoom(true); setConfirmDeleteMyRoom(false); }}
+                            testID="my-room-rename"
+                          >
+                            <PencilIcon />
+                          </IconBtn>
+                        </View>
+                        <T size={12.5} tone="muted" lines={1}>
+                          {`${myRoom.running ? t("lobby.myRoomRunning", { count: myRoom.playerCount, max: myRoom.maxPlayers }) : t("lobby.myRoomClosed")} · ${t(myRoom.visibility === "private" ? "lobby.private" : "lobby.public")} · ${myRoom.code}`}
+                        </T>
+                      </View>
+                      <View style={{ flexDirection: "row", gap: 6 }}>
+                        <Btn
+                          small
+                          variant="primary"
+                          title={busy ? t("lobby.myRoomOpening") : t("lobby.myRoomOpen")}
+                          disabled={busy || !webrtcOk}
+                          onPress={() => void openMyRoom()}
+                          testID="my-room-open"
+                        />
+                        <Btn
+                          small
+                          variant="danger"
+                          title={t("lobby.myRoomDelete")}
+                          disabled={busy}
+                          onPress={() => setConfirmDeleteMyRoom(true)}
+                          testID="my-room-delete"
+                        />
+                      </View>
+                    </View>
+                  )}
                   {confirmDeleteMyRoom && (
                     <View style={{ gap: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.panelEdge }}>
                       <T size={12.5} tone="danger" weight="700">{t("lobby.myRoomDeleteConfirm")}</T>

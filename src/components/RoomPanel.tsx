@@ -1,12 +1,12 @@
 /** In-room modal showing invite code, host country, live member roster, and host management controls. */
 import * as Clipboard from "expo-clipboard";
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
 import { roomTitle, speakerEditAccess, type RoomDetail, type RoomMember, type RoomSettingsPatch } from "../api/types";
 import { roomMinutesOfDay, type RoomTime, formatClock } from "../domain/daylight";
 import { useT } from "../i18n";
 import { showMessage } from "../toasts";
-import { Btn, Card, Check, Chips, Slider, T, colors } from "../ui";
+import { Btn, Card, Check, Chips, Input, Slider, T, colors } from "../ui";
 import { countryFlag } from "./RoomLobby";
 import { SpeakerEditSetting } from "./SpeakerEditSetting";
 
@@ -47,6 +47,16 @@ export function RoomPanel({
   const time = room.time;
   const editAccess = speakerEditAccess(room);
   const sortedMembers = [...members].sort((a, b) => a.joinedAt - b.joinedAt || a.peerId.localeCompare(b.peerId));
+  const [nameDraft, setNameDraft] = useState(room.name);
+  useEffect(() => {
+    setNameDraft(room.name);
+  }, [room.name]);
+
+  const saveRoomName = () => {
+    const trimmed = nameDraft.trim();
+    if (!trimmed || trimmed === room.name) return;
+    onUpdateSettings({ name: trimmed });
+  };
 
   const setTimeMode = (mode: RoomTime["mode"]) => {
     if (mode === time.mode) return;
@@ -92,6 +102,27 @@ export function RoomPanel({
           <View style={{ backgroundColor: colors.white, borderRadius: 14, borderWidth: 1.5, borderColor: colors.panelEdge, padding: 10, gap: 8 }}>
             {!room.permanent && (
               <>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <View style={{ flex: 1 }}>
+                    <Input
+                      label={t("lobby.roomName")}
+                      placeholder={t("lobby.roomName")}
+                      value={nameDraft}
+                      maxLength={32}
+                      onChangeText={setNameDraft}
+                      onSubmit={saveRoomName}
+                      testID="room-name-input"
+                    />
+                  </View>
+                  <Btn
+                    small
+                    variant="mint"
+                    title={t("common.save")}
+                    disabled={!nameDraft.trim() || nameDraft.trim() === room.name}
+                    onPress={saveRoomName}
+                    testID="room-name-save"
+                  />
+                </View>
                 <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
                   <T size={13} weight="700">{t("lobby.maxPlayers", { n: room.maxPlayers })}</T>
                   <View style={{ flexDirection: "row", gap: 6 }}>

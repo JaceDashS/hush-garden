@@ -100,6 +100,7 @@ export interface SavedRoomSummary {
 }
 
 export interface RoomSettingsPatch {
+  name?: string;
   maxPlayers?: number;
   allowInteraction?: boolean;
   speakerEditAccess?: SpeakerEditAccess;
