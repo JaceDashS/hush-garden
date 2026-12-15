@@ -208,7 +208,7 @@ export const readStructureDeniedReason = (value: unknown): StructureDeniedReason
 
 /** Messages exchanged over the P2P room signaling WebSocket. */
 export type RoomServerMessage =
-  | { t: "roomHello"; peerId: string; room: RoomDetail; members: RoomMember[]; speakers: Speaker[]; chairs?: Chair[]; decorations?: Decoration[]; seats?: SeatAssignment[]; structureActions?: boolean; structureDiscard?: boolean; structureBuild?: boolean; structureEdit?: boolean; chairFlip?: boolean; ownerKey?: string; blocks: RoomBlocks }
+  | { t: "roomHello"; peerId: string; room: RoomDetail; members: RoomMember[]; speakers: Speaker[]; chairs?: Chair[]; decorations?: Decoration[]; seats?: SeatAssignment[]; structureActions?: boolean; structureDiscard?: boolean; structureBuild?: boolean; structureEdit?: boolean; chairFlip?: boolean; structureKindChange?: boolean; ownerKey?: string; blocks: RoomBlocks }
   | { t: "blocksUpdated"; blocks: RoomBlocks }
   | { t: "chairs"; chairs: Chair[] }
   | { t: "decorations"; decorations: Decoration[] }
@@ -216,6 +216,7 @@ export type RoomServerMessage =
   | { t: "stand"; playerId: string; id: string }
   | { t: "sitDenied"; id: string; reason: "occupied" | "unavailable" }
   | { t: "structureHeld"; playerId: string; kind: StructureKind; id: string; built?: Chair | Decoration }
+  | { t: "structureKindChanged"; playerId: string; from: { kind: StructureKind; id: string }; to: { kind: StructureKind; id: string } }
   | { t: "structureReleased"; playerId: string; kind: StructureKind; id: string; x?: number; y?: number }
   | { t: "structureDenied"; kind: StructureKind; id: string; reason: StructureDeniedReason }
   | { t: "watered"; playerId: string; id: string }

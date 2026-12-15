@@ -296,6 +296,8 @@ export function Game({
   const [roomStructureBuild, setRoomStructureBuild] = useState(false);
   const [roomStructureEdit, setRoomStructureEdit] = useState(false);
   const [roomChairFlip, setRoomChairFlip] = useState(false);
+  /** Whether the room's server can change a carried structure's kind. */
+  const [roomKindChange, setRoomKindChange] = useState(false);
   const [wateredAt, setWateredAt] = useState<Record<string, number>>({});
   const lastWaterAt = useRef(0);
   const markWatered = useCallback((id: string) => {
@@ -1307,6 +1309,7 @@ export function Game({
           setRoomStructureBuild(message.structureBuild === true);
           setRoomStructureEdit(message.structureEdit === true);
           setRoomChairFlip(message.chairFlip === true);
+          setRoomKindChange(message.structureKindChange === true);
           setRoomSeatsSupported(message.seats !== undefined);
           setRoomStructureActions(message.structureActions === true);
           pendingStructure.current = null;
@@ -1573,6 +1576,15 @@ export function Game({
               playRemote(other.id, actionKindOf(other.character, other.custom), animation, target.look, ground);
             }
             setOthers((cur) => (cur[message.playerId] ? { ...cur, [message.playerId]: { ...cur[message.playerId], carryingStructure: held } } : cur));
+          }
+          break;
+        }
+        case "structureKindChanged": {
+          // 의자와 장식 사이를 바꾸면 들고 있는 것의 종류도 바뀐다. 목록은 함께 온 chairs, decorations 메시지가 바꾼다.
+          if (message.playerId === myId.current) {
+            if (sameStructure(carriedStructureRef.current, message.from)) setCarriedStructure(message.to);
+          } else {
+            setOthers((cur) => (cur[message.playerId] ? { ...cur, [message.playerId]: { ...cur[message.playerId], carryingStructure: message.to } } : cur));
           }
           break;
         }
@@ -2294,7 +2306,13 @@ export function Game({
   };
 
   const changeHeldStructureKind = (kind: BuildableStructure) => {
-    if (online || !canEditHeldStructure || !carriedStructure || !sameStructure(carriedStructureRef.current, carriedStructure) || acting.current) return;
+    if (!canEditHeldStructure || !carriedStructure || !sameStructure(carriedStructureRef.current, carriedStructure) || acting.current) return;
+    if (isRoom) {
+      // 방에서는 서버가 종류를 바꾸고 모두에게 알린다. 들고 있는 상태는 structureKindChanged를 받아 바꾼다.
+      if (roomKindChange) roomSocket.current?.changeStructureKind(carriedStructure.kind, carriedStructure.id, kind);
+      return;
+    }
+    if (online) return;
     const current = gardenRef.current;
     const changed = changeStructureKind(current.chairs ?? NO_CHAIRS, current.decorations ?? NO_DECORATIONS, carriedStructure, kind);
     if (!changed) return;
@@ -3165,7 +3183,7 @@ export function Game({
             item={heldStructureItem}
             canName={!online || roomStructureEdit}
             canFlipChair={!online || roomChairFlip}
-            canChangeKind={!online ? (kind) => kind === "chair" ? chairs.length < MAX_CHAIRS : decorations.length < MAX_DECORATIONS : undefined}
+            canChangeKind={!online || (isRoom && roomKindChange) ? (kind) => kind === "chair" ? chairs.length < MAX_CHAIRS : decorations.length < MAX_DECORATIONS : undefined}
             onKindChange={changeHeldStructureKind}
             onChange={saveHeldStructure}
             onClose={() => setEditing(false)}

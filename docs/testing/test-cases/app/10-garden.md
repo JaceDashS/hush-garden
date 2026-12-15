@@ -854,6 +854,13 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Steps — Choose Runs from a time and drag the time slider slowly; on the phone-width screen press the mode button three times.
 - Result — The host's garden follows the slider while it moves and does not jump back when it stops; the other player sees the time update a few times a second and end on the released value. The wide panel shows the three modes on one line; on the phone the button reads Host's clock, Runs from a time, Fixed time and Host's clock again. Not yet checked in a live room.
 
+### Change A Held Structure's Kind In A Room
+
+- Input — A host holding a chair named "Corner" in a room whose server supports kind changes, and a second player watching.
+- Steps — The second player tries the change (refused); the host picks the lantern picture, then the planter, then the chair, and puts it down.
+- Result — Everyone sees the held object become a lit lantern named "Corner", then a planter, then the chair again, with the same id and owner; it is put down as a chair. With an older server the pictures do not appear in rooms.
+- Test — Platform `services/api/scripts/test-hush-garden-rooms.ts` (shape-shifter block); `tests/client.test.ts`, "a room announces kind changes of carried structures".
+
 ## My Room Scenarios
 
 - Design: [My Room](../../../design/app/10-garden.md#my-room)

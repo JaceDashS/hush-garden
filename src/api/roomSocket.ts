@@ -134,6 +134,7 @@ export function parseRoomServerMessage(text: string): RoomServerMessage | null {
         ...(m.structureBuild === true ? { structureBuild: true } : {}),
         ...(m.structureEdit === true ? { structureEdit: true } : {}),
         ...(m.chairFlip === true ? { chairFlip: true } : {}),
+        ...(m.structureKindChange === true ? { structureKindChange: true } : {}),
         ownerKey: typeof m.ownerKey === "string" ? m.ownerKey : undefined,
         blocks: toBlocks(m.blocks),
       };
@@ -150,6 +151,11 @@ export function parseRoomServerMessage(text: string): RoomServerMessage | null {
       return typeof m.id === "string"
         ? { t: "sitDenied", id: m.id, reason: m.reason === "occupied" ? "occupied" : "unavailable" }
         : null;
+    case "structureKindChanged": {
+      const from = readCarriedStructure(m.from);
+      const to = readCarriedStructure(m.to);
+      return typeof m.playerId === "string" && from && to ? { t: "structureKindChanged", playerId: m.playerId, from, to } : null;
+    }
     case "structureHeld":
     case "structureReleased": {
       const carried = readCarriedStructure(m);
@@ -348,6 +354,11 @@ export class RoomSocket {
 
   editStructure(kind: StructureKind, id: string, edits: StructureEdits): void {
     this.sendJson({ t: "editStructure", kind, id, ...edits });
+  }
+
+  /** Changes the carried chair or decoration into a chair, planter or lantern (servers with `structureKindChange`). */
+  changeStructureKind(kind: StructureKind, id: string, to: "chair" | "planter" | "lantern"): void {
+    this.sendJson({ t: "changeStructureKind", kind, id, to });
   }
 
   water(id: string): void {

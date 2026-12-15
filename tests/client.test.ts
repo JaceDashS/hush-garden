@@ -961,3 +961,16 @@ test("saved room summary and room.saved flag parse cleanly", async () => {
   await client.deleteMyRoom();
   assert.equal(calls[3].path, "/hush-garden/rooms/mine/delete");
 });
+
+test("a room announces kind changes of carried structures", () => {
+  assert.deepEqual(
+    parseRoomServerMessage(JSON.stringify({ t: "structureKindChanged", playerId: "p1", from: { kind: "chair", id: "c1" }, to: { kind: "decoration", id: "c1" } })),
+    { t: "structureKindChanged", playerId: "p1", from: { kind: "chair", id: "c1" }, to: { kind: "decoration", id: "c1" } },
+  );
+  assert.equal(parseRoomServerMessage(JSON.stringify({ t: "structureKindChanged", playerId: "p1", from: { kind: "chair", id: "c1" } })), null);
+  const hello = parseRoomServerMessage(JSON.stringify({
+    t: "roomHello", peerId: "me", members: [], speakers: [], structureKindChange: true,
+    room: { id: "r", code: "ABC123", name: "Room", hostPeerId: null, hostName: "", hostCountry: { code: "KR", name: "Korea" }, playerCount: 1, maxPlayers: 8 },
+  }));
+  assert.equal(hello && hello.t === "roomHello" ? hello.structureKindChange : undefined, true);
+});
