@@ -211,8 +211,8 @@ An in app writing dialog that posts a public comment with the canonical product 
 ## My Room
 - Definition: One saved P2P room per signed-in account. Its layout, settings, invite code, ban list, and edit approvals are saved to the account when the owner leaves (or on graceful server shutdown while the owner is inside) and restored when the owner opens it again.
 - Code: `SavedRoomSummary`, `RoomDetail.saved`, `HushClient.getMyRoom()`, `HushClient.openMyRoom()`, `HushClient.deleteMyRoom()`, `RoomLobby`, `RoomPanel`
-- UI text: 내 방 / My room / マイルーム / 我的房间
-- Avoid: "permanent room" (that is the Default Room)
+- UI text: 내 정원 / My garden / マイガーデン / 我的花园; create: 내 정원 만들기 / Create my garden
+- Avoid: "permanent room" (that is the Default Room). Note the home screen's offline garden is labelled "내 정원 (혼자, 오프라인)" / "My garden (alone, offline)"; that is the Private Garden, not this saved room
 
 ## Emote
 

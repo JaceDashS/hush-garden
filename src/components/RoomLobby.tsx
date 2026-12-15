@@ -255,70 +255,6 @@ export function RoomLobby({
             </View>
           )}
 
-          {user && myRoom && (
-            <Card title={t("lobby.myRoomTitle")}>
-              <View
-                testID="lobby-my-room"
-                style={{
-                  gap: 10,
-                  padding: 10,
-                  borderRadius: 14,
-                  backgroundColor: colors.white,
-                  borderWidth: 2,
-                  borderColor: colors.panelEdge,
-                }}
-              >
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                  <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                    <T size={15} weight="800" lines={1}>{myRoom.name}</T>
-                    <T size={12.5} tone="muted" lines={1}>
-                      {`${myRoom.running ? t("lobby.myRoomRunning", { count: myRoom.playerCount, max: myRoom.maxPlayers }) : t("lobby.myRoomClosed")} · ${t(myRoom.visibility === "private" ? "lobby.private" : "lobby.public")} · ${myRoom.code}`}
-                    </T>
-                  </View>
-                  <View style={{ flexDirection: "row", gap: 6 }}>
-                    <Btn
-                      small
-                      variant="primary"
-                      title={busy ? t("lobby.myRoomOpening") : t("lobby.myRoomOpen")}
-                      disabled={busy || !webrtcOk}
-                      onPress={() => void openMyRoom()}
-                      testID="my-room-open"
-                    />
-                    <Btn
-                      small
-                      variant="danger"
-                      title={t("lobby.myRoomDelete")}
-                      disabled={busy}
-                      onPress={() => setConfirmDeleteMyRoom(true)}
-                      testID="my-room-delete"
-                    />
-                  </View>
-                </View>
-                {confirmDeleteMyRoom && (
-                  <View style={{ gap: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.panelEdge }}>
-                    <T size={12.5} tone="danger" weight="700">{t("lobby.myRoomDeleteConfirm")}</T>
-                    <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
-                      <Btn
-                        small
-                        title={t("common.cancel")}
-                        disabled={busy}
-                        onPress={() => setConfirmDeleteMyRoom(false)}
-                        testID="my-room-delete-cancel"
-                      />
-                      <Btn
-                        small
-                        variant="danger"
-                        title={t("lobby.myRoomDelete")}
-                        disabled={busy}
-                        onPress={() => void deleteMyRoom()}
-                        testID="my-room-delete-confirm"
-                      />
-                    </View>
-                  </View>
-                )}
-              </View>
-            </Card>
-          )}
 
           <Card>
             <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
@@ -395,14 +331,76 @@ export function RoomLobby({
             )}
           </Card>
 
-          <Card title={t("lobby.createTitle")}>
+          {/* 내 정원 칸 하나가 만들기 양식과 저장된 내 정원 카드를 번갈아 보여 준다: 만들면 같은 자리에서 내 정원으로 바뀐다. */}
+          <Card title={t(user && myRoom ? "lobby.myRoomTitle" : "lobby.createTitle")}>
             {!user ? (
               <View style={{ gap: 8 }}>
                 <T size={13} tone="muted">{t("lobby.createLoginNeeded")}</T>
                 <Btn small variant="mint" title={t("login.submit")} onPress={() => setLoginOpen(true)} testID="lobby-create-login" />
               </View>
             ) : myRoom ? (
-              <T size={13} tone="muted">{t("lobby.myRoomExists")}</T>
+              <View style={{ gap: 8 }}>
+                <View
+                  testID="lobby-my-room"
+                  style={{
+                    gap: 10,
+                    padding: 10,
+                    borderRadius: 14,
+                    backgroundColor: colors.white,
+                    borderWidth: 2,
+                    borderColor: colors.panelEdge,
+                  }}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                      <T size={15} weight="800" lines={1}>{myRoom.name}</T>
+                      <T size={12.5} tone="muted" lines={1}>
+                        {`${myRoom.running ? t("lobby.myRoomRunning", { count: myRoom.playerCount, max: myRoom.maxPlayers }) : t("lobby.myRoomClosed")} · ${t(myRoom.visibility === "private" ? "lobby.private" : "lobby.public")} · ${myRoom.code}`}
+                      </T>
+                    </View>
+                    <View style={{ flexDirection: "row", gap: 6 }}>
+                      <Btn
+                        small
+                        variant="primary"
+                        title={busy ? t("lobby.myRoomOpening") : t("lobby.myRoomOpen")}
+                        disabled={busy || !webrtcOk}
+                        onPress={() => void openMyRoom()}
+                        testID="my-room-open"
+                      />
+                      <Btn
+                        small
+                        variant="danger"
+                        title={t("lobby.myRoomDelete")}
+                        disabled={busy}
+                        onPress={() => setConfirmDeleteMyRoom(true)}
+                        testID="my-room-delete"
+                      />
+                    </View>
+                  </View>
+                  {confirmDeleteMyRoom && (
+                    <View style={{ gap: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.panelEdge }}>
+                      <T size={12.5} tone="danger" weight="700">{t("lobby.myRoomDeleteConfirm")}</T>
+                      <View style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
+                        <Btn
+                          small
+                          title={t("common.cancel")}
+                          disabled={busy}
+                          onPress={() => setConfirmDeleteMyRoom(false)}
+                          testID="my-room-delete-cancel"
+                        />
+                        <Btn
+                          small
+                          variant="danger"
+                          title={t("lobby.myRoomDelete")}
+                          disabled={busy}
+                          onPress={() => void deleteMyRoom()}
+                          testID="my-room-delete-confirm"
+                        />
+                      </View>
+                    </View>
+                  )}
+                </View>
+              </View>
             ) : (
               <View style={{ gap: 10 }}>
                 <Input

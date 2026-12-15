@@ -204,14 +204,14 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 
 ## My Room
 
-- Each signed-in account may keep at most one saved room ("My room"). Guests cannot create rooms and have no saved room.
-- Every room a player creates is their saved room: the lobby's create card is called "Create my room" and has no save option. While the account already has one, the lobby shows a "My room" card with Open and Delete (with confirmation) and the create card only says to open or delete that room first.
+- Each signed-in account may keep at most one saved room, shown as "My garden" (내 정원). Guests cannot create rooms and have no saved room.
+- Every room a player creates is their saved room. The lobby has one My garden slot: without a saved room it is the "Create my garden" (내 정원 만들기) form with no save option; once the garden is created the same slot turns into the "My garden" card with Open and Delete (with confirmation). No second card appears.
 - Only the owner can open their saved room when it is not running. If it is already running (other players stayed after the owner left), Open joins the running room instead of restoring a second copy. When closed, a saved room is not listed in the public room list.
 - Saved state includes all placed speakers, chairs, and decorations (guest-owned objects transfer to the owner; signed-in accounts keep ownership), room settings (name, visibility, max players, interaction, edit access, time of day), the reserved invite code, ban list, and edit approvals. Members, seats, held state, guest blocks, and chat are not saved.
 - The server saves the room when the owning account's last connection leaves (disconnect, leave, or kick — not a duplicate-connection replacement, regardless of current host) and on graceful server shutdown while the owner is inside. Changes made after the owner leaves are not saved unless the owner returns and leaves again.
 - The saved room is kept until deleted from the lobby (if running, it continues as a temporary room) or until the account is deleted. Inside a saved room, the room panel shows a "Saved room" note.
 - Design: [My Room Design](../../design/app/10-garden.md#my-room)
-- Example: Input — A signed-in player presses "Create my room", places a lantern, and leaves. Steps — The player returns to the lobby and presses Open on the My room card. Result — The room reopens with the same invite code, settings, and lantern, and shows the "Saved room" note in the room panel.
+- Example: Input — A signed-in player presses "Create my garden", places a lantern, and leaves. Steps — The player returns to the lobby, where the create slot now shows the My garden card, and presses Open. Result — The room reopens with the same invite code, settings, and lantern, and shows the "Saved garden" note in the room panel.
 
 ## Nearby Chat
 
