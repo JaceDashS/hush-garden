@@ -426,6 +426,14 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Steps — Drag the Sound volume from 60% up to 100% and back to 91% and sample the held flame's scale at each step.
 - Result — The flame flickers at every step (for example 0.986/1.009 at 60%, 1.038/0.904 at 66%, 0.951/1.078 back at 97%) while its overall size follows the volume at once; nothing restarts or pauses. Checked in Orca's browser 2026-12-15.
 
+
+### Heart Beats At Its Tempo
+
+- Input — A held heartbeat speaker at about 90% volume in the test garden.
+- Steps — Count the heart's beats for 4 seconds at 60 BPM, then move the Tempo slider to 120 BPM and count again.
+- Result — 4 beats at 60 BPM and 8 at 120 BPM (8 and 16 lub and dub peaks in Orca's browser 2026-12-15); the beat changes speed at once without a pause.
+- Test — `tests/domain.test.ts`, "the heart object beats once per beat of its tempo".
+
 ## Choose A Nature Source
 - Input: a held synthesiser speaker (OSC A a 55 Hz sine) with white noise at volume 0.35 and a +3 dB low shelf.
 - Steps: choose the waterfall → add OSC A at 80 Hz → choose rain → choose the synthesiser.

@@ -8,7 +8,7 @@ import React, { useEffect, useRef } from "react";
 import { Animated, View } from "react-native";
 import { GardenSvg } from "./GardenSvg";
 import { Circle, Ellipse, G, Line, Path, Rect } from "react-native-svg";
-import { natureIntensity, type NatureSource } from "../domain/sound";
+import { beatPeriodMs, natureIntensity, type NatureSource } from "../domain/sound";
 
 const W = 60;
 const H = 76;
@@ -116,7 +116,7 @@ function Face({ x, y, size = 1 }: { x: number; y: number; size?: number }) {
  * no falling water, still reeds and pond, parked airplane, a put-out fire with one line of smoke, calm sea, cold
  * coffee, a still train and heart), 1 is its fullest motion.
  */
-type ArtProps = { still: boolean; shadow: boolean; intensity: number };
+type ArtProps = { still: boolean; shadow: boolean; intensity: number; tempo?: number };
 /** Linear blend from `quiet` at intensity 0 to `loud` at 1. */
 const by = (intensity: number, quiet: number, loud: number) => quiet + (loud - quiet) * intensity;
 
@@ -413,10 +413,11 @@ function Train({ still, shadow, intensity }: ArtProps) {
   );
 }
 
-function Heartbeat({ still, shadow, intensity }: ArtProps) {
+function Heartbeat({ still, shadow, intensity, tempo }: ArtProps) {
   // 소리가 클수록 크게 뛴다. 0이면 뛰지 않는다.
   const resting = still || intensity <= 0;
-  const beat = useLoop(1000, resting);
+  // 한 번 뛰는 주기는 소리의 템포(BPM)를 따른다.
+  const beat = useLoop(beatPeriodMs(tempo), resting);
   const lub = 1 + 0.2 * intensity;
   const dub = 1 + 0.12 * intensity;
   return (
@@ -448,11 +449,11 @@ const ARTS: Record<NatureSource, (props: ArtProps) => React.ReactElement> = {
 };
 
 /** The object of one nature source in the speaker's 60 × 76 box. `shadow` false leaves out its ground shadow. */
-export const NatureArt = React.memo(function NatureArt({ source, shadow = true, still = false, intensity = 1 }: { source: NatureSource; shadow?: boolean; still?: boolean; intensity?: number }) {
+export const NatureArt = React.memo(function NatureArt({ source, shadow = true, still = false, intensity = 1, tempo }: { source: NatureSource; shadow?: boolean; still?: boolean; intensity?: number; tempo?: number }) {
   const Art = ARTS[source];
   return (
     <View pointerEvents="none" style={{ width: W, height: H }}>
-      <Art still={still} shadow={shadow} intensity={natureIntensity(intensity)} />
+      <Art still={still} shadow={shadow} intensity={natureIntensity(intensity)} tempo={tempo} />
     </View>
   );
 });

@@ -291,3 +291,12 @@ export function natureIntensity(level: number): number {
   if (!Number.isFinite(level)) return 1;
   return Math.round(Math.max(0, Math.min(1, level)) * 10) / 10;
 }
+
+/** How long one heartbeat (one lub-dub) lasts at `tempo` beats per minute, clamped to TEMPO; missing means DEFAULT_TEMPO. */
+export function beatPeriodMs(tempo?: number): number {
+  const bpm = typeof tempo === "number" && Number.isFinite(tempo) ? Math.max(TEMPO[0], Math.min(TEMPO[1], tempo)) : DEFAULT_TEMPO;
+  return Math.round(60000 / bpm);
+}
+
+/** A speaker sound's heartbeat tempo, or undefined for sources without one. */
+export const soundTempo = (sound: SpeakerSound): number | undefined => (isSynth(sound) ? undefined : sound.tempo);

@@ -44,12 +44,12 @@ function LeafArt() {
  * The prop at its place for one moment of an action. `origin` is where the character's feet are inside the
  * parent view; `facing` mirrors sideways offsets and rotation.
  */
-export function PropView({ prop, form, look, facing, origin, intensity }: { prop: PropState; form: PropForm; look: SourceLook; facing: 1 | -1; origin: { x: number; y: number }; intensity?: number }) {
+export function PropView({ prop, form, look, facing, origin, intensity, tempo }: { prop: PropState; form: PropForm; look: SourceLook; facing: 1 | -1; origin: { x: number; y: number }; intensity?: number; tempo?: number }) {
   if (prop.opacity <= 0.01 || prop.scale <= 0.01) return null;
   return (
     <View pointerEvents="none" style={{ position: "absolute", left: origin.x + prop.x * facing - FOOT.x, top: origin.y - prop.y - FOOT.y, opacity: Math.min(1, prop.opacity), transformOrigin: `${FOOT.x}px ${FOOT.y}px`, transform: [{ scaleX: prop.scale }, { scaleY: prop.scale * prop.squash }] }}>
       <View style={{ transform: [{ rotate: `${prop.spin * facing}deg` }] }}>
-        {form === "egg" ? <EggArt /> : form === "yarn" ? <YarnArt /> : form === "leaf" ? <LeafArt /> : <SourceArt look={look} shadow={false} intensity={intensity} />}
+        {form === "egg" ? <EggArt /> : form === "yarn" ? <YarnArt /> : form === "leaf" ? <LeafArt /> : <SourceArt look={look} shadow={false} intensity={intensity} tempo={tempo} />}
       </View>
     </View>
   );
