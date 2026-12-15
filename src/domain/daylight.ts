@@ -121,16 +121,16 @@ export function daylightNow(now: number, timeZone?: string | null, time?: RoomTi
   return daylightAt(roomMinutesOfDay(now, time, timeZone));
 }
 
-/** Fixed times the test garden can preview, in minutes after midnight. */
-export const DAY_PREVIEWS = {
-  dawn: 6 * 60 + 30,
-  noon: 12 * 60,
-  dusk: 18 * 60,
-  night: 22 * 60,
-} as const;
+/** The test garden's time of day when it opens; it has no clock and changes only with its time slider. */
+export const TEST_GARDEN_START_MINUTES = 0;
+/** Step of the test garden's time slider, in minutes. */
+export const TEST_TIME_STEP = 5;
 
-/** "auto" follows the clock; the others show one of DAY_PREVIEWS. */
-export type DayPreview = "auto" | keyof typeof DAY_PREVIEWS;
+/** Minutes after midnight as a 24-hour `HH:MM` label. */
+export function formatClock(minutes: number): string {
+  const m = Math.round(wrapMinutes(minutes));
+  return `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
 
 /** Snaps the covered area to a coarse grid around the camera so walking does not redraw the layer every frame. */
 export function coverArea(camera: { left: number; top: number }, view: { width: number; height: number }, zoom: number, grid = 256) {

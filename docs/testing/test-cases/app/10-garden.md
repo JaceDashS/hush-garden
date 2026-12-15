@@ -777,21 +777,21 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 
 ### Lantern Light At Night
 
-- Input — The test garden with the night preview and a lit lantern.
-- Steps — Hold the lantern, put it down, switch it off and on, then choose the evening and noon previews.
+- Input — The test garden with the Time slider at 22:00 and a lit lantern.
+- Steps — Hold the lantern, put it down, switch it off and on, then set the Time slider to 18:00 and 12:00.
 - Result — A held or placed lit lantern clears a warm oval in the dark tint; its buttons stay bright; switching it off removes the pool; the evening pool is faint and noon shows no tint and no pool.
 
 ### Lantern Brightness
 
-- Input — A held lantern in the night preview and layouts with missing, fractional, invalid or out-of-range brightness.
+- Input — A held lantern with the Time slider at 22:00 and layouts with missing, fractional, invalid or out-of-range brightness.
 - Steps — Drag and release the brightness slider, put the lantern down and reload the layout. In a room, edit the value and inspect the layout broadcast.
 - Result — The label previews the percentage and the pool scales on release. The value persists in tenths from 0.1 to 3 and omits the default of 1. A room edit requires the holder's edit access and broadcasts the normalized value.
 - Test: `tests/domain.test.ts` covers normalization, saved values and pool scaling. `tests/client.test.ts` covers decoration snapshots. Platform `services/api/scripts/test-hush-garden-rooms.ts` covers edit permissions, normalization and broadcasts.
 
 ### Campfire Light At Night
 
-- Input — An unmuted speaker with the campfire source in the night preview.
-- Steps — Carry, place and mute the speaker. Unmute it, lower its volume to 0, then raise it to half and full. Choose the noon preview.
+- Input — An unmuted speaker with the campfire source with the Time slider at 22:00.
+- Steps — Carry, place and mute the speaker. Unmute it, lower its volume to 0, then raise it to half and full. Set the Time slider to 12:00.
 - Result — A steady orange pool follows the carrier, stays at the placement point and disappears when muted. At volume 0 there is no pool; half volume gives a lantern-sized pool and full volume a larger, brighter one. There is no pool at noon.
 - Test: `tests/domain.test.ts`, "a campfire lights the night in proportion to its loudness".
 
@@ -811,7 +811,7 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ### Nature Sources Before Download In Test Garden
 
 - Input — The test garden after "download the nature sounds again" failed or was declined, and the private garden in the same state.
-- Steps — Hold a speaker, open Edit and choose Rain, then Campfire with the night preview. Repeat the first step in the private garden.
+- Steps — Hold a speaker, open Edit and choose Rain, then Campfire with the Time slider at 22:00. Repeat the first step in the private garden.
 - Result — In the test garden the pictures are selectable, the note says nature sources stay silent until downloaded, the character holds the rain cloud and then the campfire, no nature sound plays, and the campfire still lights the ground. In the private garden the pictures stay locked with the download message. Checked in Orca's browser 2026-12-15 for Rain.
 
 ### Light Stays On While Lifting
@@ -829,7 +829,7 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ### Sun And Moon
 
 - Input — Times 06:00, 12:00, 17:00, 18:30, the middle of the night and 05:59; field ends at (0, 432) and (1728, 432).
-- Steps — `skyBodyAt()` and `skyArcPoint()`; in the test garden zoom out and choose the night and evening previews.
+- Steps — `skyBodyAt()` and `skyArcPoint()`; in the test garden zoom out and set the Time slider to 22:00 and 18:00.
 - Result — The sun rises invisible at 06:00, is near full height at noon and sits right of centre at 17:00; the moon takes over at 18:30, is highest halfway through the night and has almost faded by 05:59. The path starts and ends exactly at the field's ends, peaks above the middle at 0.6 of the half width and never leaves that half-ellipse. In Orca's browser 2026-12-15 at 1400 px wide the night moon sat above the field's left side behind the trees' line and the 18:00 sun hung low and orange at the field's right end, both drawn behind the field.
 - Test — `tests/domain.test.ts`, "the sun crosses the sky by day and the moon by night" and "the sun and moon rise at one end of the field and set at the other inside its ellipse".
 
@@ -868,3 +868,9 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Input — The test garden at night with a held chair, then the same item changed to a lantern.
 - Steps — Open Edit; press Flip horizontally; change the kind to lantern; press Turn off and Turn on; drag the brightness slider right without releasing, then release.
 - Result — Chairs and lanterns show buttons, not switches. Flip and the light change at once. The held lantern's light grows while the slider is still held (pool radius 124 → 157 → 192 px in Orca's browser 2026-12-15) and stays at the released value. In a room the brightness messages are sent at most every 120 ms with the last value last.
+
+### Test Garden Time Slider
+
+- Input — A development build's test garden.
+- Steps — Enter the test garden, read the Time slider, drag it to 12:00 and wait 35 seconds.
+- Result — It opens at 00:00 with the night tint (shade 0.68) and the moon. At 12:00 the tint is gone and the sun is up, and the slider still reads 12:00 after 35 seconds: the test garden never follows a clock. Checked in Orca's browser 2026-12-15.

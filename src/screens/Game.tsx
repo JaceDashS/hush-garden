@@ -94,7 +94,7 @@ import {
 import { addSpeaker, applyPreset, deletePreset, moveSpeaker, removeSpeaker, resetGarden, savePreset, updateSpeaker, type MyGarden } from "../domain/garden";
 import { MAX_SPEAKERS, audibleCount, baseLevel, defaultSound, lookOf, loudnessOf, type Speaker, type SpeakerSound } from "../domain/sound";
 import { MAX_STAMINA, RUN_SPEED, initialStaminaState, spendTackleStamina, stepStamina, type StaminaState } from "../domain/stamina";
-import { DAY_PREVIEWS, daylightAt, daylightNow, type DayPreview, type Daylight } from "../domain/daylight";
+import { TEST_GARDEN_START_MINUTES, TEST_TIME_STEP, daylightAt, daylightNow, formatClock, type Daylight } from "../domain/daylight";
 import { LATE_JOIN_MS, PARACHUTE_LAND_MS, PARACHUTE_MS } from "../domain/spawn";
 import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, TACKLE_MS, TACKLE_SPEED, tackleTarget, type ImpactRole } from "../domain/tackle";
 import { EMOTE_CHOICES, EMOTE_COOLDOWN_MS, EMOTE_DURATION_MS, EMOTE_ICONS, type ActiveEmote, type Emote } from "../domain/emotes";
@@ -106,7 +106,7 @@ import { useT } from "../i18n";
 import { requestCoordinates } from "../location";
 import { isNotificationWindowBackground, sendNearbyChatNotification } from "../notifications";
 import type { Settings } from "../settings";
-import { Btn, Chips, GearIcon, IconBtn, Input, Modal, T, colors } from "../ui";
+import { Btn, GearIcon, IconBtn, Input, Modal, Slider, T, colors } from "../ui";
 
 type Panel = null | "settings" | "presets" | "login" | "room";
 type ActionLook = NonNullable<Actor["action"]>["look"];
@@ -241,15 +241,13 @@ export function Game({
   const [enterError, setEnterError] = useState<TextKey | "">("");
   const [entry, setEntry] = useState<Entry | null>(initialRoom?.entry ?? null);
   const [roomDetail, setRoomDetail] = useState<RoomDetail | null>(initialRoom?.room ?? null);
-  /** Test garden only: a fixed time of day to preview instead of the clock. */
-  const [dayPreview, setDayPreview] = useState<DayPreview>("auto");
+  /** Test garden only: its time of day, set with the bottom slider; the test garden never follows a clock. */
+  const [testMinutes, setTestMinutes] = useState(TEST_GARDEN_START_MINUTES);
   const clockZone = isRoom ? roomDetail?.hostTimeZone ?? null : null;
   const roomTime = isRoom ? roomDetail?.time : undefined;
   const readDaylight = useCallback(
-    (): Daylight => mode === "test" && dayPreview !== "auto"
-      ? daylightAt(DAY_PREVIEWS[dayPreview])
-      : daylightNow(Date.now(), clockZone, roomTime),
-    [clockZone, dayPreview, mode, roomTime],
+    (): Daylight => mode === "test" ? daylightAt(testMinutes) : daylightNow(Date.now(), clockZone, roomTime),
+    [clockZone, mode, roomTime, testMinutes],
   );
   const [daylight, setDaylight] = useState<Daylight>(readDaylight);
   useEffect(() => {
@@ -2919,7 +2917,6 @@ export function Game({
               <Btn small title={t("dev.notice")} onPress={() => settingsHandlers.current.developer.notice()} testID="dev-notice" />
               <Btn small title={t("dev.notices")} onPress={() => settingsHandlers.current.developer.notices()} testID="dev-notices" />
               <Btn small title={t("dev.flash")} onPress={() => settingsHandlers.current.developer.flash()} testID="dev-flash" />
-              <Chips label={t("dev.dayPreview")} value={dayPreview} options={(["auto", ...Object.keys(DAY_PREVIEWS)] as DayPreview[]).map((value) => ({ value, label: t(("dev.day." + value) as TextKey) }))} onChange={setDayPreview} testID="dev-day-preview" />
             </View>
           ) : undefined
         }
@@ -2933,7 +2930,7 @@ export function Game({
         onClose={() => setPanel(null)}
       />
     ),
-    [settingsOpen, playing, settings, entry?.user, online, myName, nameError, t, patch?.phase, client, loggedIn, mode, dayPreview],
+    [settingsOpen, playing, settings, entry?.user, online, myName, nameError, t, patch?.phase, client, loggedIn, mode],
   );
   const lostText = online && link === "lost" ? t(enterError || "notice.lost") : "";
   useEffect(() => {
@@ -3074,6 +3071,20 @@ export function Game({
 
         {showComposer && (
           <View pointerEvents="box-none" style={{ position: "absolute", left: 10, right: wide ? 100 : 10, bottom: insets.bottom + 10, maxWidth: 520, gap: 6 }}>
+            {mode === "test" && (
+              <View testID="test-time" style={{ backgroundColor: "rgba(255,250,242,0.92)", borderRadius: 14, borderWidth: 1.5, borderColor: colors.panelEdge, paddingHorizontal: 10, paddingVertical: 4 }}>
+                <Slider
+                  label={t("test.time")}
+                  min={0}
+                  max={24 * 60 - TEST_TIME_STEP}
+                  value={testMinutes}
+                  accessibilityStep={TEST_TIME_STEP}
+                  format={formatClock}
+                  onChange={(minutes) => setTestMinutes(Math.round(minutes / TEST_TIME_STEP) * TEST_TIME_STEP)}
+                  testID="test-time-slider"
+                />
+              </View>
+            )}
             {showChat && <ChatLog entries={visibleChat} />}
             <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "flex-end", gap: 6 }}>
               {/* 이모트 말풍선은 입력 줄 위에 떠서 채팅 기록과 입력 줄의 크기와 위치를 바꾸지 않는다. */}

@@ -3,7 +3,7 @@ import * as Clipboard from "expo-clipboard";
 import React from "react";
 import { ScrollView, View } from "react-native";
 import { roomTitle, speakerEditAccess, type RoomDetail, type RoomMember, type RoomSettingsPatch } from "../api/types";
-import { roomMinutesOfDay, type RoomTime } from "../domain/daylight";
+import { roomMinutesOfDay, type RoomTime, formatClock } from "../domain/daylight";
 import { useT } from "../i18n";
 import { showMessage } from "../toasts";
 import { Btn, Card, Check, Chips, Slider, T, colors } from "../ui";
@@ -14,11 +14,6 @@ const TIME_MODES = ["host", "running", "fixed"] as const;
 const TIME_STEP = 15;
 const LAST_TIME_STEP = 24 * 60 - TIME_STEP;
 
-function formatRoomTime(minutes: number): string {
-  const hours = String(Math.floor(minutes / 60)).padStart(2, "0");
-  const remainder = String(minutes % 60).padStart(2, "0");
-  return `${hours}:${remainder}`;
-}
 
 export function RoomPanel({
   room,
@@ -125,7 +120,7 @@ export function RoomPanel({
                   value={time.minutes}
                   accessibilityStep={TIME_STEP}
                   commitOnRelease
-                  format={formatRoomTime}
+                  format={formatClock}
                   onChange={(minutes) => onUpdateSettings({ time: { mode: time.mode, minutes } })}
                   testID="room-time-minutes"
                 />
