@@ -263,7 +263,7 @@ flowchart LR
 ## My Room
 
 - Input: `GET /hush-garden/rooms/mine` (`SavedRoomSummary | null`), `POST /hush-garden/rooms/create` (`saved: true`), `POST /hush-garden/rooms/mine/open`, `POST /hush-garden/rooms/mine/delete`, and `RoomDetail.saved` in `roomHello` / `roomUpdated`.
-- Output: When signed in and a saved room exists, `RoomLobby` renders a "My room" card with status (`running` player count or saved), visibility, invite code, Open, and Delete (with inline confirmation). When none exists, the create form shows a "Save as my room" checkbox. Inside a saved room, `RoomPanel` displays a localized "Saved room" note (`room.savedNote`).
+- Output: When signed in and a saved room exists, `RoomLobby` renders a "My room" card with status (`running` player count or saved), visibility, invite code, Open, and Delete (with inline confirmation). When none exists, the create card ("Create my room") always sends `saved: true` and shows the save hint (`lobby.myRoomHint`); when one exists it shows only `lobby.myRoomExists` instead of the form. The server still accepts `saved: false` from older clients as a temporary room. Inside a saved room, `RoomPanel` displays a localized "Saved room" note (`room.savedNote`).
 - Code: `src/api/types.ts` (`SavedRoomSummary`, `RoomDetail.saved`), `src/api/roomSocket.ts` (`parseSavedRoomSummary`, `toRoomDetail`), `src/api/client.ts` (`getMyRoom`, `openMyRoom`, `deleteMyRoom`, `createRoom`), `src/components/RoomLobby.tsx`, `src/components/RoomPanel.tsx`, `src/domain/text.ts`.
 - Room lifetime:
   - Creating with `saved: true` inserts the initial row and reserves the invite code in `hush_garden_saved_rooms` (refused with `409 SAVED_ROOM_EXISTS` if one already exists).

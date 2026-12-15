@@ -72,7 +72,6 @@ export function RoomLobby({
   const [maxPlayers, setMaxPlayers] = useState(8);
   const [allowInteraction, setAllowInteraction] = useState(true);
   const [editAccess, setEditAccess] = useState<SpeakerEditAccess>("host-and-approved");
-  const [saveAsMyRoom, setSaveAsMyRoom] = useState(false);
 
   const webrtcOk = isWebRtcSupported();
 
@@ -119,7 +118,6 @@ export function RoomLobby({
       await client.logout();
       setUser(null);
       setMyRoom(null);
-      setSaveAsMyRoom(false);
       setConfirmDeleteMyRoom(false);
     } catch {
       showMessage(t("notice.logoutFailed"));
@@ -163,7 +161,8 @@ export function RoomLobby({
         maxPlayers,
         allowInteraction,
         speakerEditAccess: editAccess,
-        saved: !myRoom && saveAsMyRoom,
+        // 직접 만드는 방은 언제나 내 방으로 저장된다.
+        saved: true,
         character: settings.character,
         customCharacter: settings.customCharacter || undefined,
         deviceId,
@@ -207,7 +206,6 @@ export function RoomLobby({
       await client.deleteMyRoom();
       setMyRoom(null);
       setConfirmDeleteMyRoom(false);
-      setSaveAsMyRoom(false);
     } catch (cause) {
       const code = cause instanceof ApiError ? ROOM_ERRORS[cause.code] : undefined;
       setError(code || "notice.requestFailed");
@@ -403,6 +401,8 @@ export function RoomLobby({
                 <T size={13} tone="muted">{t("lobby.createLoginNeeded")}</T>
                 <Btn small variant="mint" title={t("login.submit")} onPress={() => setLoginOpen(true)} testID="lobby-create-login" />
               </View>
+            ) : myRoom ? (
+              <T size={13} tone="muted">{t("lobby.myRoomExists")}</T>
             ) : (
               <View style={{ gap: 10 }}>
                 <Input
@@ -440,17 +440,7 @@ export function RoomLobby({
                   testID="create-room-interaction"
                 />
                 <SpeakerEditSetting value={editAccess} onChange={setEditAccess} />
-                {!myRoom && (
-                  <View style={{ gap: 4 }}>
-                    <Check
-                      label={t("lobby.saveAsMyRoom")}
-                      value={saveAsMyRoom}
-                      onChange={setSaveAsMyRoom}
-                      testID="create-room-saved"
-                    />
-                    <T size={11.5} tone="muted">{t("lobby.saveAsMyRoomHint")}</T>
-                  </View>
-                )}
+                <T size={11.5} tone="muted">{t("lobby.myRoomHint")}</T>
                 <Btn
                   variant="primary"
                   title={busy ? t("lobby.creating") : t("lobby.create")}

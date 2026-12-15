@@ -859,6 +859,12 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Result — Duplicate-connection replacement does not save; owner leave saves layout, settings, time, code, bans, and approvals with guest objects transferred to owner; closed room is hidden from the public list and cannot be opened by non-owners; restore preserves invite code, layout, settings, and bans.
 - Test: Platform `services/api/scripts/test-hush-garden-rooms.ts` → "10. Saved room" block; `tests/client.test.ts` → "saved room summary and room.saved flag parse cleanly".
 
+### Create My Room From The Lobby
+
+- Input — A signed-in account with no saved room, then the same account with one.
+- Steps — Open the lobby and look at the create card; create a room; return to the lobby.
+- Result — The card is titled "Create my room", has no save checkbox, shows the save hint and creates a saved room. Afterwards the lobby shows the My room card and the create card only says to open or delete that room first.
+
 ### Running Join, Host Handoff Save, Shutdown Save, Delete, And Account Cascade
 
 - Input — A running saved room whose owner leaves while another player stays and becomes host.
