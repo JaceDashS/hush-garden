@@ -94,7 +94,7 @@ import {
 import { addSpeaker, applyPreset, deletePreset, moveSpeaker, removeSpeaker, resetGarden, savePreset, updateSpeaker, type MyGarden } from "../domain/garden";
 import { MAX_SPEAKERS, audibleCount, baseLevel, defaultSound, lookOf, loudnessOf, type Speaker, type SpeakerSound } from "../domain/sound";
 import { MAX_STAMINA, RUN_SPEED, initialStaminaState, spendTackleStamina, stepStamina, type StaminaState } from "../domain/stamina";
-import { DEFAULT_SKY_ARC, SKY_ARC_LIMITS, TEST_GARDEN_START_MINUTES, TEST_TIME_STEP, daylightAt, daylightNow, formatClock, type Daylight, type SkyArc } from "../domain/daylight";
+import { TEST_GARDEN_START_MINUTES, TEST_TIME_STEP, daylightAt, daylightNow, formatClock, type Daylight } from "../domain/daylight";
 import { LATE_JOIN_MS, PARACHUTE_LAND_MS, PARACHUTE_MS } from "../domain/spawn";
 import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, TACKLE_MS, TACKLE_SPEED, tackleTarget, type ImpactRole } from "../domain/tackle";
 import { EMOTE_CHOICES, EMOTE_COOLDOWN_MS, EMOTE_DURATION_MS, EMOTE_ICONS, type ActiveEmote, type Emote } from "../domain/emotes";
@@ -243,8 +243,6 @@ export function Game({
   const [roomDetail, setRoomDetail] = useState<RoomDetail | null>(initialRoom?.room ?? null);
   /** Test garden only: its time of day, set with the bottom slider; the test garden never follows a clock. */
   const [testMinutes, setTestMinutes] = useState(TEST_GARDEN_START_MINUTES);
-  /** Test garden only: the sun and moon path being tuned with the sliders above the time slider. */
-  const [testSkyArc, setTestSkyArc] = useState<SkyArc>(DEFAULT_SKY_ARC);
   const clockZone = isRoom ? roomDetail?.hostTimeZone ?? null : null;
   const roomTime = isRoom ? roomDetail?.time : undefined;
   const readDaylight = useCallback(
@@ -2979,7 +2977,7 @@ export function Game({
     <View style={{ flex: 1, backgroundColor: colors.sky, flexDirection: "column" }}>
     <View onLayout={(event) => setGardenHeight(event.nativeEvent.layout.height)} style={{ flex: 1, flexDirection: wide ? "row" : "column" }}>
       <View style={{ flex: 1 }}>
-        <Scene daylight={daylight} skyArc={mode === "test" ? testSkyArc : DEFAULT_SKY_ARC} me={me} actors={actors} speakers={speakers} chairs={chairs} decorations={decorations} heldStructureKeys={heldStructureKeys} wateredAt={wateredAt} mutedSpeakerIds={mutedSpeakerIds} onInspectActor={isRoom ? inspectMember : undefined} carriedId={carryId} heldIds={heldIds} chatRipples={chatRipples} markers={markers} onInput={(input, run) => {
+        <Scene daylight={daylight} me={me} actors={actors} speakers={speakers} chairs={chairs} decorations={decorations} heldStructureKeys={heldStructureKeys} wateredAt={wateredAt} mutedSpeakerIds={mutedSpeakerIds} onInspectActor={isRoom ? inspectMember : undefined} carriedId={carryId} heldIds={heldIds} chatRipples={chatRipples} markers={markers} onInput={(input, run) => {
             joystick.current = input;
             joystickRun.current = run;
           }}
@@ -3075,19 +3073,6 @@ export function Game({
           <View pointerEvents="box-none" style={{ position: "absolute", left: 10, right: wide ? 100 : 10, bottom: insets.bottom + 10, maxWidth: 520, gap: 6 }}>
             {mode === "test" && (
               <View testID="test-time" style={{ backgroundColor: "rgba(255,250,242,0.92)", borderRadius: 14, borderWidth: 1.5, borderColor: colors.panelEdge, paddingHorizontal: 10, paddingVertical: 4 }}>
-                {(["inset", "drop", "height"] as const).map((key) => (
-                  <Slider
-                    key={key}
-                    label={t(`test.sky.${key}`)}
-                    min={SKY_ARC_LIMITS[key][0]}
-                    max={SKY_ARC_LIMITS[key][1]}
-                    value={testSkyArc[key]}
-                    accessibilityStep={0.01}
-                    format={(value) => value.toFixed(2)}
-                    onChange={(value) => setTestSkyArc((current) => ({ ...current, [key]: Math.round(value * 100) / 100 }))}
-                    testID={`test-sky-${key}`}
-                  />
-                ))}
                 <Slider
                   label={t("test.time")}
                   min={0}

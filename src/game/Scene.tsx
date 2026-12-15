@@ -22,7 +22,7 @@ import type { ActiveEmote } from "../domain/emotes";
 import { EmoteOverlay, useReducedEmoteMotion } from "./EmoteOverlay";
 import { GrayscaleContext } from "./GardenSvg";
 import { DaylightLayer, SKY_CLEAR_RADIUS, SkyBodyView, type Clearing, type LightSpot } from "./Daylight";
-import { campfireLightStrength, coverArea, skyArcPoint, skyBodyAt, type Daylight, type SkyArc } from "../domain/daylight";
+import { campfireLightStrength, coverArea, skyArcPoint, skyBodyAt, type Daylight } from "../domain/daylight";
 import { GROUND_OFFSET_X, Ground, SPEAKER_SIZE, SoundShadow, SourceArt, TREES, TREE_SIZE, Tree, shadowSize } from "./sprites";
 
 export interface Actor {
@@ -627,7 +627,7 @@ const ActorMemo = React.memo(ActorView, (a, b) =>
  * `carriedId` is the speaker a character holds: it is drawn in that character's hands, not on the ground, while
  * its sound shadow follows the position it has in `speakers`. `markers` are pressable things placed in the garden.
  */
-export function Scene({ me, actors, speakers, chairs, decorations, heldStructureKeys, wateredAt, mutedSpeakerIds, onInspectActor, carriedId, heldIds, chatRipples, markers, onInput, onJoystickStart, tackleStart, canFlick, onFlick, daylight, skyArc }: { me: Point; actors: readonly Actor[]; speakers: readonly Speaker[]; chairs: readonly Chair[]; decorations?: readonly Decoration[]; heldStructureKeys?: ReadonlySet<string>; wateredAt?: Readonly<Record<string, number>>; mutedSpeakerIds?: ReadonlySet<string>; onInspectActor?: (peerId: string) => void; carriedId?: string | null; heldIds?: ReadonlySet<string>; chatRipples?: readonly ChatRipple[]; markers?: readonly Marker[]; onInput: (input: Point, run: boolean) => void; onJoystickStart?: () => void; tackleStart: number; canFlick: (now: number) => boolean; onFlick: (direction: Point) => void; daylight?: Daylight; skyArc?: SkyArc }) {
+export function Scene({ me, actors, speakers, chairs, decorations, heldStructureKeys, wateredAt, mutedSpeakerIds, onInspectActor, carriedId, heldIds, chatRipples, markers, onInput, onJoystickStart, tackleStart, canFlick, onFlick, daylight }: { me: Point; actors: readonly Actor[]; speakers: readonly Speaker[]; chairs: readonly Chair[]; decorations?: readonly Decoration[]; heldStructureKeys?: ReadonlySet<string>; wateredAt?: Readonly<Record<string, number>>; mutedSpeakerIds?: ReadonlySet<string>; onInspectActor?: (peerId: string) => void; carriedId?: string | null; heldIds?: ReadonlySet<string>; chatRipples?: readonly ChatRipple[]; markers?: readonly Marker[]; onInput: (input: Point, run: boolean) => void; onJoystickStart?: () => void; tackleStart: number; canFlick: (now: number) => boolean; onFlick: (direction: Point) => void; daylight?: Daylight }) {
   const t = useT();
   const reducedEmoteMotion = useReducedEmoteMotion();
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -825,7 +825,7 @@ export function Scene({ me, actors, speakers, chairs, decorations, heldStructure
   // 해와 달은 필드 뒤에서, 필드 양 끝을 지름으로 하는 타원 안의 호를 따라 한쪽 끝에서 떠 반대쪽 끝으로 진다.
   // 어둠 레이어는 그 자리를 둥글게 걷어내 밤에도 해와 달이 밝게 보이게 한다.
   const skyBody = daylight ? skyBodyAt(daylight.minutes) : null;
-  const skyAt = skyBody ? skyArcPoint(skyBody, FIELD_RISE, FIELD_SET, skyArc) : null;
+  const skyAt = skyBody ? skyArcPoint(skyBody, FIELD_RISE, FIELD_SET) : null;
   const clearings: Clearing[] = skyBody && skyAt
     ? [{ left: skyAt.left, top: skyAt.top, radius: Math.round(SKY_CLEAR_RADIUS), amount: 1, sky: FIELD_SKY }]
     : [];

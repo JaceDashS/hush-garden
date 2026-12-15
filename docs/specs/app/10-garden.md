@@ -167,7 +167,7 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - Players in the web test garden can send nearby chat without signing in.
 - In the test garden nature sources can be chosen before the recordings are downloaded (or when the download failed or was declined). They are drawn and light the night like any nature source but stay silent until the recordings are on the device; a note under the source pictures says so.
 - Its settings add developer options: download the nature sounds again from scratch (asking again), show a temporary notice, fetch the platform notices again (showing them again), and show a short message.
-- The test garden has no clock: it opens at 00:00 (night) and its time of day changes only with the Time slider at the bottom of the screen, above the chat, in 5-minute steps. Three sliders above it tune the sun and moon path for this tab only: how far inside the field's ends they rise and set, how far below the corners they set, and how high they climb. The light, the sun and the moon follow the sliders at once.
+- The test garden has no clock: it opens at 00:00 (night) and its time of day changes only with the Time slider at the bottom of the screen, above the chat, in 5-minute steps. The light, the sun and the moon follow the slider at once.
 
 ## Notices And Messages
 
