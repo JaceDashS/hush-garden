@@ -92,7 +92,7 @@ import { useT } from "../i18n";
 import { requestCoordinates } from "../location";
 import { isNotificationWindowBackground, sendNearbyChatNotification } from "../notifications";
 import type { Settings } from "../settings";
-import { Btn, IconBtn, Input, MenuIcon, Modal, Slider, T, colors } from "../ui";
+import { Btn, IconBtn, Input, MenuIcon, Modal, Slider, T, TEST_ONLY_MARK, colors } from "../ui";
 
 type Panel = null | "menu" | "presets" | "login" | "room";
 type ActionLook = NonNullable<Actor["action"]>["look"];
@@ -2947,7 +2947,7 @@ export function Game({
         developer={
           mode === "test" ? (
             <View testID="developer-options" style={{ gap: 6, padding: 10, borderRadius: 14, borderWidth: 2, borderColor: colors.butter, borderStyle: "dashed" }}>
-              <T size={12.5} tone="muted" weight="700">{t("dev.title")}</T>
+              <T size={12.5} tone="muted" weight="700">{t("dev.title") + TEST_ONLY_MARK}</T>
               <Btn small title={t("dev.redownload")} onPress={() => menuHandlers.current.developer.redownload()} testID="dev-redownload" />
               <Btn small title={t("dev.notice")} onPress={() => menuHandlers.current.developer.notice()} testID="dev-notice" />
               <Btn small title={t("dev.notices")} onPress={() => menuHandlers.current.developer.notices()} testID="dev-notices" />
@@ -3109,7 +3109,7 @@ export function Game({
             {mode === "test" && (
               <View testID="test-time" style={{ backgroundColor: "rgba(255,250,242,0.92)", borderRadius: 14, borderWidth: 1.5, borderColor: colors.panelEdge, paddingHorizontal: 10, paddingVertical: 4 }}>
                 <Slider
-                  label={t("test.time")}
+                  label={t("test.time") + TEST_ONLY_MARK}
                   min={0}
                   max={24 * 60 - TEST_TIME_STEP}
                   value={testMinutes}

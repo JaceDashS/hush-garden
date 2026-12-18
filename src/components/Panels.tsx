@@ -18,7 +18,7 @@ import { useT } from "../i18n";
 import { browserNotificationPermission, isOsNotificationSupported, requestBrowserChatNotificationPermission, sendNearbyChatNotification } from "../notifications";
 import { normalizeTackleStart, type Settings } from "../settings";
 import { showMessage } from "../toasts";
-import { Btn, Card, Check, Chips, DragLockContext, Input, Slider, T, colors, ensureWebScrollbarStyle } from "../ui";
+import { Btn, Card, Check, Chips, DragLockContext, Input, Slider, T, TEST_ONLY_MARK, colors, ensureWebScrollbarStyle } from "../ui";
 import type { PatchPhase } from "../audio/patch";
 import { CharacterPicker } from "./CharacterPicker";
 import { GoogleButton } from "./GoogleButton";
@@ -333,7 +333,7 @@ export function MenuCard({ client, open = true, playing = false, settings, user,
                     {osNotifySupported && (
                       <View style={{ gap: 4, paddingTop: 4 }}>
                         <Check label={t("settings.osNotify")} value={settings.chatNotifications} onChange={toggleOsNotify} testID="settings-os-notify" />
-                        <T size={12} tone="muted">{t(browserPermission === undefined ? "settings.osNotifyHelp" : developer ? "settings.browserNotifyTestHelp" : "settings.browserNotifyHelp")}</T>
+                        <T size={12} tone="muted">{browserPermission !== undefined && developer ? t("settings.browserNotifyTestHelp") + TEST_ONLY_MARK : t(browserPermission === undefined ? "settings.osNotifyHelp" : "settings.browserNotifyHelp")}</T>
                         {settings.chatNotifications && browserPermission === "default" && (
                           <Btn small title={t("settings.browserNotifyAllow")} onPress={() => void allowBrowserNotifications()} testID="browser-notify-allow" />
                         )}

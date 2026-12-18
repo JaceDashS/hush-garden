@@ -170,7 +170,7 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - In the web development build, players who enter Test Garden in tabs under the same browser profile and origin can see one another move and tackle each other. Player names show a short tab identifier. Speaker edits are local to the open tab until it reloads its saved garden.
 - Players in the web test garden can send nearby chat without signing in.
 - In the test garden nature sources can be chosen before the recordings are downloaded (or when the download failed or was declined). They are drawn and light the night like any nature source but stay silent until the recordings are on the device; a note under the source pictures says so.
-- Its menu adds developer options under About: download the nature sounds again from scratch (asking again), show a temporary notice, fetch the platform notices again (showing them again), and show a short message.
+- Labels of things only the test garden shows end in "(test)" in every language: the Developer options group, the Time slider and the test garden notification note. Its menu adds developer options under About: download the nature sounds again from scratch (asking again), show a temporary notice, fetch the platform notices again (showing them again), and show a short message.
 - The test garden has no clock: it opens at 00:00 (night) and its time of day changes only with the Time slider at the bottom of the screen, above the chat, in 5-minute steps. The light, the sun and the moon follow the slider at once.
 
 ## Notices And Messages

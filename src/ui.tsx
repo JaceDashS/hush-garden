@@ -404,6 +404,9 @@ export function Tabs<V extends string>({ value, options, onChange }: { value: V;
   );
 }
 
+/** Test garden でだけ見える項目の目印 */
+export const TEST_ONLY_MARK = " (test)";
+
 /** The three-line picture of the menu button. */
 export function MenuIcon({ size = 24 }: { size?: number }) {
   return (

@@ -184,7 +184,7 @@ flowchart LR
 
 - Input: development builds only.
 - Output: a third garden on the first screen and developer options in its settings.
-- Code: `src/config.ts` → `TEST_GARDEN` (`__DEV__`); `src/App.tsx` (mode `test`, its own garden state); `src/storage.ts` → `loadTestGarden()`, `saveTestGarden()` (key `hush-garden.test-garden.v1`); `src/screens/Game.tsx` → `developer`; `src/components/Panels.tsx` → `MenuCard` (`developer`, shown under About).
+- Code: `src/config.ts` → `TEST_GARDEN` (`__DEV__`); `src/App.tsx` (mode `test`, its own garden state); `src/storage.ts` → `loadTestGarden()`, `saveTestGarden()` (key `hush-garden.test-garden.v1`); `src/screens/Game.tsx` → `developer`; `src/components/Panels.tsx` → `MenuCard` (`developer`, shown under About); `src/ui.tsx` → `TEST_ONLY_MARK` (" (test)", appended untranslated to the Developer options title, the Time slider label and `settings.browserNotifyTestHelp`).
 - `__DEV__` is true only when Metro serves a development bundle (`npm run web`, `npx expo start`); `npm run export:web` and release builds set it false, so the button and the options are not rendered there.
 - In mode `test`, `Game` passes `natureLock={null}` and `natureSilent` to `SpeakerEditor` while the nature patch is not ready, so `SourcePicker` is unlocked and the `patch.silentInTest` note replaces the lock message. `GardenAudio` already leaves a nature source without its recording out of the mix, so it stays silent.
 - In mode `test`, `Game` waits for the audio to start (`audio.subscribe`) and then calls `togglePlay()` once, the same path as the M key (`SOUND_KEY_CODE`), so the garden opens muted. Pressing M or the sound button later is not undone.
