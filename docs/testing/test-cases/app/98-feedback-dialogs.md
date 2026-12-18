@@ -27,7 +27,7 @@
 - The composer opened in place, retained the draft after a 429 response, submitted the canonical app identity on explicit retry and closed with Escape.
 - Also verified at a 390 by 844 mobile viewport; the feedback input and controls fit the screen.
 - A reduced motion environment supplied before app initialization opened the composer with no React Native modal animation.
-- Escape closed only feedback and retained the underlying settings card.
+- Escape closed only feedback and retained the underlying settings card (now the menu's About section).
 
 ## Guest Field Placeholders
 

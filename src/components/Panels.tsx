@@ -1,9 +1,9 @@
-/** Cards shown over the garden: location consent, login, presets and settings. */
+/** Cards shown over the garden: location consent, login, presets and the menu with its settings. */
 import { FeedbackDialog } from "./FeedbackDialog";
 import { WebDocDialog } from "./WebDocDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import React, { useEffect, useState } from "react";
-import { AppState, Linking, Platform, Pressable, ScrollView, View } from "react-native";
+import { AppState, Linking, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import type { HushClient } from "../api/client";
 import { ApiError, type User } from "../api/types";
 import { canDrawBubbleOverlay, hideFloatingBubble, isFloatingBubbleShowing, isFloatingBubbleSupported, requestBubbleOverlayPermission, showFloatingBubble } from "../audio/floatingBubble";
@@ -23,7 +23,7 @@ import type { PatchPhase } from "../audio/patch";
 import { CharacterPicker } from "./CharacterPicker";
 import { GoogleButton } from "./GoogleButton";
 
-ensureWebScrollbarStyle("hg-settings-scrollbar", '[data-testid="settings-scroll"]');
+ensureWebScrollbarStyle("hg-menu-scrollbar", '[data-testid="menu-scroll"]');
 
 /**
  * Asks whether to download the nature sounds, with their size. "Later" with "don't ask again" ticked stops the
@@ -187,14 +187,65 @@ function Section({ children }: { children: React.ReactNode }) {
   );
 }
 
-/**
- * Everything that is not handling a speaker lives here: sound on and off, volume, character, language, character name, chat
- * cue, presets, account and leaving the garden. `shownName` is the name currently above the character. `onName`
- * receives a checked name, or "" to go back to the account name; `nameError` is the server's refusal, if any.
- * `open` is false while the card is kept prepared but not shown.
- */
-export function SettingsCard({ client, open = true, playing = false, settings, user, online, shownName, nameError, nature, onDownloadNature, developer, custom, onChange, onName, onPresets, onLogin, onLogout, onExit, onClose }: { client: HushClient; playing?: boolean; settings: Settings; user: { name: string } | null; online: boolean; shownName: string; nameError: string; nature: PatchPhase | null; onDownloadNature: () => void; developer?: React.ReactNode; custom?: React.ReactNode; onChange: (settings: Settings) => void; onName: (name: string) => void; onPresets: () => void; onLogin: () => void; onLogout: () => void; onExit: () => void; onClose: () => void; open?: boolean }) {
+/** メニュー最大幅 */
+export const MENU_CARD_WIDTH = 760;
+/** メニュー左ナビ幅 */
+const MENU_NAV_WIDTH = 140;
+/** Modal の左右余白と Card の内側余白・枠を合わせた幅 */
+const MENU_CARD_CHROME = 16 * 2 + 18 * 2 + 2 * 2;
+/** 左ナビ表示の最小内側幅 */
+const MENU_SIDE_NAV_MIN = 560;
+/** 設定2列の最小内容幅 */
+const MENU_TWO_COLUMN_MIN = 460;
+
+type MenuTab = "settings" | "garden" | "info";
+const MENU_TABS: readonly { value: MenuTab; label: TextKey }[] = [
+  { value: "settings", label: "settings.title" },
+  { value: "garden", label: "settings.garden" },
+  { value: "info", label: "menu.info" },
+];
+
+/** The menu's section switcher: a column on the left of a wide menu, a wrapping row above a narrow one. */
+function MenuTabs({ value, vertical, onChange }: { value: MenuTab; vertical: boolean; onChange: (tab: MenuTab) => void }) {
   const t = useT();
+  return (
+    <View accessibilityRole="tablist" accessibilityLabel={t("menu.tabs")} style={vertical ? { width: MENU_NAV_WIDTH, gap: 6 } : { flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+      {MENU_TABS.map((tab) => {
+        const selected = tab.value === value;
+        return (
+          <Pressable
+            key={tab.value}
+            accessibilityRole="tab"
+            accessibilityLabel={t(tab.label)}
+            accessibilityState={{ selected }}
+            aria-selected={selected}
+            testID={"menu-tab-" + tab.value}
+            onPress={() => onChange(tab.value)}
+            style={{ paddingHorizontal: 14, minHeight: vertical ? 40 : 34, justifyContent: "center", borderRadius: vertical ? 14 : 999, borderWidth: 2, borderColor: selected ? colors.mintDeep : colors.panelEdge, backgroundColor: selected ? colors.mint : colors.white }}
+          >
+            <T size={13.5} weight="700">{t(tab.label)}</T>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/**
+ * The menu opened from the top bar. Everything that is not handling a speaker lives here in three sections: Settings
+ * (sound, controls, nature sounds, language, character name, character and chat color), Garden (account, presets and
+ * leaving) and About (platform links, feedback and, in the test garden, developer options). A wide menu shows the
+ * sections as a left column and lays Settings out in two columns. `shownName` is the name currently above the
+ * character. `onName` receives a checked name, or "" to go back to the account name; `nameError` is the server's
+ * refusal, if any. `open` is false while the card is kept prepared but not shown; each opening starts on Settings.
+ */
+export function MenuCard({ client, open = true, playing = false, settings, user, online, shownName, nameError, nature, onDownloadNature, developer, custom, onChange, onName, onPresets, onLogin, onLogout, onExit, onClose }: { client: HushClient; playing?: boolean; settings: Settings; user: { name: string } | null; online: boolean; shownName: string; nameError: string; nature: PatchPhase | null; onDownloadNature: () => void; developer?: React.ReactNode; custom?: React.ReactNode; onChange: (settings: Settings) => void; onName: (name: string) => void; onPresets: () => void; onLogin: () => void; onLogout: () => void; onExit: () => void; onClose: () => void; open?: boolean }) {
+  const t = useT();
+  const viewport = useWindowDimensions();
+  const [tab, setTab] = useState<MenuTab>("settings");
+  const inner = Math.min(MENU_CARD_WIDTH, viewport.width) - MENU_CARD_CHROME;
+  const sideNav = inner >= MENU_SIDE_NAV_MIN;
+  const twoColumns = (sideNav ? inner - MENU_NAV_WIDTH - 16 : inner) >= MENU_TWO_COLUMN_MIN;
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [webDoc, setWebDoc] = useState<{ title: string; url: string } | null>(null);
@@ -220,6 +271,7 @@ export function SettingsCard({ client, open = true, playing = false, settings, u
     if (!open) return;
     setName(settings.name);
     setProblem("");
+    setTab("settings");
   }, [open]);
   const [problem, setProblem] = useState<TextKey | "">("");
   const [dragging, setDragging] = useState(false);
@@ -264,165 +316,176 @@ export function SettingsCard({ client, open = true, playing = false, settings, u
     {feedbackOpen && open && <FeedbackDialog client={client} language={settings.language} signedIn={!!client.currentUser} onClose={() => setFeedbackOpen(false)} />}
     {shortcutsOpen && open && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
     {webDoc && open && <WebDocDialog title={webDoc.title} url={webDoc.url} language={settings.language} onClose={() => setWebDoc(null)} />}
-    <Card title={t("settings.title")} style={{ maxHeight: "100%" }}>
+    <Card title={t("menu.title")} style={{ maxHeight: "100%", height: sideNav ? Math.min(640, Math.round(viewport.height * 0.92) - 32) : undefined }}>
       <DragLockContext.Provider value={setDragging}>
-        <ScrollView testID="settings-scroll" scrollEnabled={!dragging} style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 12, paddingRight: Platform.OS === "web" ? 6 : 0 }} keyboardShouldPersistTaps="handled">
-          <Section>
-            <Group title={t("settings.sound")}>
-              <Slider label={t("settings.volume")} value={settings.volume} min={0} max={1} format={(v) => Math.round(v * 100) + "%"} onChange={(volume) => onChange({ ...settings, volume })} testID="settings-volume" />
-            </Group>
-            <Group title={t("settings.cue")}>
-              <Chips label={t("settings.cue")} value={settings.cue} options={CUES.map((cue) => ({ value: cue, label: t(("cue." + cue) as TextKey) }))} onChange={(cue) => onChange({ ...settings, cue })} />
-              <T size={12} tone="muted">{t("settings.cueHelp")}</T>
-              {osNotifySupported && (
-                <View style={{ gap: 4, paddingTop: 4 }}>
-                  <Check label={t("settings.osNotify")} value={settings.chatNotifications} onChange={toggleOsNotify} testID="settings-os-notify" />
-                  <T size={12} tone="muted">{t(browserPermission === undefined ? "settings.osNotifyHelp" : developer ? "settings.browserNotifyTestHelp" : "settings.browserNotifyHelp")}</T>
-                  {settings.chatNotifications && browserPermission === "default" && (
-                    <Btn small title={t("settings.browserNotifyAllow")} onPress={() => void allowBrowserNotifications()} testID="browser-notify-allow" />
-                  )}
-                  {settings.chatNotifications && browserPermission === "denied" && (
-                    <T size={12} tone="muted">{t("settings.browserNotifyBlocked")}</T>
-                  )}
-                  {settings.chatNotifications && (browserPermission === "granted" || browserPermission === undefined) && (
-                    <Btn small title={t("settings.osNotifyTest")} disabled={testingNotification} onPress={() => void testNotification()} testID="os-notify-test" />
-                  )}
-                </View>
-              )}
-            </Group>
-            <Group title={t("settings.controls")}>
-              <Slider
-                label={t("settings.tackleStart")}
-                value={settings.tackleStart}
-                min={TACKLE_START_MIN}
-                max={TACKLE_START_MAX}
-                accessibilityStep={TACKLE_START_STEP}
-                format={(v) => Math.round(v * 100) + "%"}
-                onChange={(value) => onChange({ ...settings, tackleStart: normalizeTackleStart(value) })}
-                testID="settings-tackle-start"
-              />
-              <T size={12} tone="muted">{t("settings.tackleStartHelp")}</T>
-              {Platform.OS === "web" && (
-                <View style={{ flexDirection: "row", flexWrap: "wrap", paddingTop: 4 }}>
-                  <Btn small title={t("settings.shortcuts")} onPress={() => setShortcutsOpen(true)} testID="settings-shortcuts" />
-                </View>
-              )}
-            </Group>
-            <Group title={t("settings.nature")}>
-              {nature === "ready" ? (
-                <T size={13} tone="muted">{t("settings.natureReady")}</T>
-              ) : nature === "downloading" || nature === "checking" ? (
-                <T size={13} tone="muted">{t("settings.natureDownloading")}</T>
-              ) : (
-                <Btn small variant="mint" title={t("settings.natureGet")} onPress={onDownloadNature} testID="settings-nature-download" />
-              )}
-            </Group>
-          </Section>
-
-          <Section>
-            <Group title={t("settings.nameNow", { name: shownName })}>
-              {isGuestOnline ? (
-                <View testID="guest-name-locked">
-                  <T size={12.5} tone="muted">{t("settings.guestNameLocked")}</T>
-                </View>
-              ) : (
-                <>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    <View style={{ flex: 1 }}>
-                      <Input label={t("settings.name")} placeholder={t("settings.namePlaceholder")} value={name} maxLength={NAME_MAX_LENGTH} onChangeText={setName} onSubmit={saveName} testID="settings-name" />
-                    </View>
-                    <Btn small variant="mint" title={t("settings.nameSave")} onPress={saveName} testID="settings-name-save" />
-                  </View>
-                  {!!(problem || nameError) && <T size={12.5} tone="danger">{problem ? t(problem, { n: NAME_MAX_LENGTH }) : nameError}</T>}
-                </>
-              )}
-            </Group>
-            <Group title={t("settings.character")}>
-              <CharacterPicker value={settings.character} onChange={(character) => onChange({ ...settings, character, customCharacter: "" })} />
-            </Group>
-            {!!custom && <Group title={t("custom.title")}>{custom}</Group>}
-            <Group title={t("settings.chatColor")}>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-                <Pressable
-                  accessibilityRole="radio"
-                  accessibilityLabel={t("settings.chatColorAuto")}
-                  accessibilityState={{ selected: !settings.chatColor }}
-                  testID="chat-color-auto"
-                  onPress={() => onChange({ ...settings, chatColor: "" })}
-                  style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, minHeight: 32, borderRadius: 999, borderWidth: 2, borderColor: !settings.chatColor ? colors.mintDeep : colors.panelEdge, backgroundColor: !settings.chatColor ? colors.mint : colors.white }}
-                >
-                  <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: CHARACTER_COLORS[settings.character], borderWidth: 1.5, borderColor: colors.ink }} />
-                  <T size={12.5} weight="700">{t("settings.chatColorAuto")}</T>
-                </Pressable>
-                {CHAT_RIPPLE_COLORS.map((hex) => {
-                  const selected = settings.chatColor === hex;
-                  return (
-                    <Pressable
-                      key={hex}
-                      accessibilityRole="radio"
-                      accessibilityLabel={hex}
-                      accessibilityState={{ selected }}
-                      testID={"chat-color-" + hex.slice(1)}
-                      onPress={() => onChange({ ...settings, chatColor: hex })}
-                      style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: hex, borderWidth: selected ? 3 : 2, borderColor: selected ? colors.mintDeep : colors.ink }}
+        <View testID="menu-body" style={{ flexShrink: 1, flexGrow: sideNav ? 1 : 0, flexDirection: sideNav ? "row" : "column", gap: sideNav ? 16 : 12 }}>
+          <MenuTabs value={tab} vertical={sideNav} onChange={setTab} />
+          <ScrollView testID="menu-scroll" scrollEnabled={!dragging} style={{ flex: sideNav ? 1 : undefined, flexShrink: 1 }} contentContainerStyle={{ gap: 12, paddingRight: Platform.OS === "web" ? 6 : 0 }} keyboardShouldPersistTaps="handled">
+            <View testID="menu-settings" style={{ display: tab === "settings" ? "flex" : "none", flexDirection: twoColumns ? "row" : "column", alignItems: "flex-start", gap: 12 }}>
+              <View style={{ gap: 12, flex: twoColumns ? 1 : undefined, alignSelf: "stretch", minWidth: 0 }}>
+                <Section>
+                  <Group title={t("settings.sound")}>
+                    <Slider label={t("settings.volume")} value={settings.volume} min={0} max={1} format={(v) => Math.round(v * 100) + "%"} onChange={(volume) => onChange({ ...settings, volume })} testID="settings-volume" />
+                  </Group>
+                  <Group title={t("settings.cue")}>
+                    <Chips label={t("settings.cue")} value={settings.cue} options={CUES.map((cue) => ({ value: cue, label: t(("cue." + cue) as TextKey) }))} onChange={(cue) => onChange({ ...settings, cue })} />
+                    <T size={12} tone="muted">{t("settings.cueHelp")}</T>
+                    {osNotifySupported && (
+                      <View style={{ gap: 4, paddingTop: 4 }}>
+                        <Check label={t("settings.osNotify")} value={settings.chatNotifications} onChange={toggleOsNotify} testID="settings-os-notify" />
+                        <T size={12} tone="muted">{t(browserPermission === undefined ? "settings.osNotifyHelp" : developer ? "settings.browserNotifyTestHelp" : "settings.browserNotifyHelp")}</T>
+                        {settings.chatNotifications && browserPermission === "default" && (
+                          <Btn small title={t("settings.browserNotifyAllow")} onPress={() => void allowBrowserNotifications()} testID="browser-notify-allow" />
+                        )}
+                        {settings.chatNotifications && browserPermission === "denied" && (
+                          <T size={12} tone="muted">{t("settings.browserNotifyBlocked")}</T>
+                        )}
+                        {settings.chatNotifications && (browserPermission === "granted" || browserPermission === undefined) && (
+                          <Btn small title={t("settings.osNotifyTest")} disabled={testingNotification} onPress={() => void testNotification()} testID="os-notify-test" />
+                        )}
+                      </View>
+                    )}
+                  </Group>
+                  <Group title={t("settings.controls")}>
+                    <Slider
+                      label={t("settings.tackleStart")}
+                      value={settings.tackleStart}
+                      min={TACKLE_START_MIN}
+                      max={TACKLE_START_MAX}
+                      accessibilityStep={TACKLE_START_STEP}
+                      format={(v) => Math.round(v * 100) + "%"}
+                      onChange={(value) => onChange({ ...settings, tackleStart: normalizeTackleStart(value) })}
+                      testID="settings-tackle-start"
                     />
-                  );
-                })}
+                    <T size={12} tone="muted">{t("settings.tackleStartHelp")}</T>
+                    {Platform.OS === "web" && (
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", paddingTop: 4 }}>
+                        <Btn small title={t("settings.shortcuts")} onPress={() => setShortcutsOpen(true)} testID="settings-shortcuts" />
+                      </View>
+                    )}
+                  </Group>
+                  <Group title={t("settings.nature")}>
+                    {nature === "ready" ? (
+                      <T size={13} tone="muted">{t("settings.natureReady")}</T>
+                    ) : nature === "downloading" || nature === "checking" ? (
+                      <T size={13} tone="muted">{t("settings.natureDownloading")}</T>
+                    ) : (
+                      <Btn small variant="mint" title={t("settings.natureGet")} onPress={onDownloadNature} testID="settings-nature-download" />
+                    )}
+                  </Group>
+                </Section>
+                <Section>
+                  <Group title={t("settings.language")}>
+                    <Chips label={t("settings.language")} value={settings.language} options={LANGUAGES.map((language) => ({ value: language, label: LANGUAGE_NAMES[language] }))} onChange={(language) => onChange({ ...settings, language })} />
+                  </Group>
+                  {bubbleSupported && (
+                    <Group title={t("floating.title")}>
+                      {!bubbleAllowed ? (
+                        <Btn small variant="mint" title={t("floating.grant")} onPress={requestBubbleOverlayPermission} testID="floating-grant" />
+                      ) : bubbleShown ? (
+                        <Btn small title={t("floating.hide")} onPress={() => { hideFloatingBubble(); setBubbleShown(false); }} testID="floating-hide" />
+                      ) : (
+                        <Btn small variant="mint" title={t("floating.show")} onPress={() => void showFloatingBubble(playing).then((ok) => ok && setBubbleShown(true))} testID="floating-show" />
+                      )}
+                      <T size={12} tone="muted">{t("floating.help")}</T>
+                    </Group>
+                  )}
+                </Section>
               </View>
-            </Group>
-          </Section>
-
-          <Section>
-            {online && (
-              <Group title={t("settings.account")}>
-                {user ? (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                    <T size={14} style={{ flex: 1 }} lines={1}>{user.name}</T>
-                    <Btn small title={t("settings.logout")} onPress={onLogout} testID="logout" />
+              <View style={{ gap: 12, flex: twoColumns ? 1 : undefined, alignSelf: "stretch", minWidth: 0 }}>
+                <Section>
+                  <Group title={t("settings.nameNow", { name: shownName })}>
+                    {isGuestOnline ? (
+                      <View testID="guest-name-locked">
+                        <T size={12.5} tone="muted">{t("settings.guestNameLocked")}</T>
+                      </View>
+                    ) : (
+                      <>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                          <View style={{ flex: 1 }}>
+                            <Input label={t("settings.name")} placeholder={t("settings.namePlaceholder")} value={name} maxLength={NAME_MAX_LENGTH} onChangeText={setName} onSubmit={saveName} testID="settings-name" />
+                          </View>
+                          <Btn small variant="mint" title={t("settings.nameSave")} onPress={saveName} testID="settings-name-save" />
+                        </View>
+                        {!!(problem || nameError) && <T size={12.5} tone="danger">{problem ? t(problem, { n: NAME_MAX_LENGTH }) : nameError}</T>}
+                      </>
+                    )}
+                  </Group>
+                  <Group title={t("settings.character")}>
+                    <CharacterPicker value={settings.character} onChange={(character) => onChange({ ...settings, character, customCharacter: "" })} />
+                  </Group>
+                  {!!custom && <Group title={t("custom.title")}>{custom}</Group>}
+                  <Group title={t("settings.chatColor")}>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                      <Pressable
+                        accessibilityRole="radio"
+                        accessibilityLabel={t("settings.chatColorAuto")}
+                        accessibilityState={{ selected: !settings.chatColor }}
+                        testID="chat-color-auto"
+                        onPress={() => onChange({ ...settings, chatColor: "" })}
+                        style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, minHeight: 32, borderRadius: 999, borderWidth: 2, borderColor: !settings.chatColor ? colors.mintDeep : colors.panelEdge, backgroundColor: !settings.chatColor ? colors.mint : colors.white }}
+                      >
+                        <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: CHARACTER_COLORS[settings.character], borderWidth: 1.5, borderColor: colors.ink }} />
+                        <T size={12.5} weight="700">{t("settings.chatColorAuto")}</T>
+                      </Pressable>
+                      {CHAT_RIPPLE_COLORS.map((hex) => {
+                        const selected = settings.chatColor === hex;
+                        return (
+                          <Pressable
+                            key={hex}
+                            accessibilityRole="radio"
+                            accessibilityLabel={hex}
+                            accessibilityState={{ selected }}
+                            testID={"chat-color-" + hex.slice(1)}
+                            onPress={() => onChange({ ...settings, chatColor: hex })}
+                            style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: hex, borderWidth: selected ? 3 : 2, borderColor: selected ? colors.mintDeep : colors.ink }}
+                          />
+                        );
+                      })}
+                    </View>
+                  </Group>
+                </Section>
+              </View>
+            </View>
+            <View testID="menu-garden" style={{ display: tab === "garden" ? "flex" : "none", gap: 12 }}>
+              <Section>
+                {online && (
+                  <Group title={t("settings.account")}>
+                    {user ? (
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                        <T size={14} style={{ flex: 1 }} lines={1}>{user.name}</T>
+                        <Btn small title={t("settings.logout")} onPress={onLogout} testID="logout" />
+                      </View>
+                    ) : (
+                      <Btn small variant="mint" title={t("login.submit")} onPress={onLogin} testID="open-login" />
+                    )}
+                  </Group>
+                )}
+                <Group title={t("settings.garden")}>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    {!online && <Btn small title={t("settings.presets")} onPress={onPresets} testID="open-presets" />}
+                    <Btn small variant="danger" title={t("settings.exit")} onPress={onExit} testID="exit" />
                   </View>
-                ) : (
-                  <Btn small variant="mint" title={t("login.submit")} onPress={onLogin} testID="open-login" />
-                )}
-              </Group>
-            )}
-            <Group title={t("settings.garden")}>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {!online && <Btn small title={t("settings.presets")} onPress={onPresets} testID="open-presets" />}
-                <Btn small variant="danger" title={t("settings.exit")} onPress={onExit} testID="exit" />
-              </View>
-            </Group>
-          </Section>
-
-          <Section>
-            <Group title={t("settings.language")}>
-              <Chips label={t("settings.language")} value={settings.language} options={LANGUAGES.map((language) => ({ value: language, label: LANGUAGE_NAMES[language] }))} onChange={(language) => onChange({ ...settings, language })} />
-            </Group>
-            {bubbleSupported && (
-              <Group title={t("floating.title")}>
-                {!bubbleAllowed ? (
-                  <Btn small variant="mint" title={t("floating.grant")} onPress={requestBubbleOverlayPermission} testID="floating-grant" />
-                ) : bubbleShown ? (
-                  <Btn small title={t("floating.hide")} onPress={() => { hideFloatingBubble(); setBubbleShown(false); }} testID="floating-hide" />
-                ) : (
-                  <Btn small variant="mint" title={t("floating.show")} onPress={() => void showFloatingBubble(playing).then((ok) => ok && setBubbleShown(true))} testID="floating-show" />
-                )}
-                <T size={12} tone="muted">{t("floating.help")}</T>
-              </Group>
-            )}
-            <Group title={t("settings.platform")}>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                <Btn small title={t("settings.mainPage")} onPress={() => { const url = `${SITE_ORIGIN}/about`; if (Platform.OS === "web" && typeof window !== "undefined") window.open(url, "_blank", "noopener,noreferrer"); else void Linking.openURL(url); }} testID="about-developer" />
-                <Btn small title={t("settings.guide")} onPress={() => setWebDoc({ title: t("settings.guide"), url: `${SITE_ORIGIN}/hush-garden/guide` })} testID="hush-guide" />
-                <Btn small title={t("settings.privacy")} onPress={() => setWebDoc({ title: t("settings.privacy"), url: `${SITE_ORIGIN}/hush-garden/privacy` })} testID="hush-privacy" />
-                <Btn small title={t("settings.feedback")} onPress={() => setFeedbackOpen(true)} testID="feedback" />
-              </View>
-            </Group>
-          </Section>
-
-          {developer}
-        </ScrollView>
+                </Group>
+              </Section>
+            </View>
+            <View testID="menu-info" style={{ display: tab === "info" ? "flex" : "none", gap: 12 }}>
+              <Section>
+                <Group title={t("settings.platform")}>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    <Btn small title={t("settings.mainPage")} onPress={() => { const url = `${SITE_ORIGIN}/about`; if (Platform.OS === "web" && typeof window !== "undefined") window.open(url, "_blank", "noopener,noreferrer"); else void Linking.openURL(url); }} testID="about-developer" />
+                    <Btn small title={t("settings.guide")} onPress={() => setWebDoc({ title: t("settings.guide"), url: `${SITE_ORIGIN}/hush-garden/guide` })} testID="hush-guide" />
+                    <Btn small title={t("settings.privacy")} onPress={() => setWebDoc({ title: t("settings.privacy"), url: `${SITE_ORIGIN}/hush-garden/privacy` })} testID="hush-privacy" />
+                    <Btn small title={t("settings.feedback")} onPress={() => setFeedbackOpen(true)} testID="feedback" />
+                  </View>
+                </Group>
+              </Section>
+              {developer}
+            </View>
+          </ScrollView>
+        </View>
       </DragLockContext.Provider>
-      <Btn title={t("common.close")} onPress={onClose} testID="settings-close" />
+      <Btn title={t("common.close")} onPress={onClose} testID="menu-close" />
     </Card></>
   );
 }

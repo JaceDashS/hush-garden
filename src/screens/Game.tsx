@@ -28,7 +28,7 @@ import { hidePlayback, onPlaybackButtons, showPlayback } from "../audio/session"
 import { MyCharacters } from "../components/MyCharacters";
 import { AdBanner } from "../components/AdBanner";
 import { ChatLog } from "../components/ChatLog";
-import { ConsentCard, LoginCard, NatureDownloadCard, PresetCard, SettingsCard } from "../components/Panels";
+import { ConsentCard, LoginCard, MENU_CARD_WIDTH, MenuCard, NatureDownloadCard, PresetCard } from "../components/Panels";
 import { countryFlag } from "../components/RoomLobby";
 import { ROOM_PANEL_WIDTH, RoomPanel } from "../components/RoomPanel";
 import { PlayerInfo } from "../components/PlayerInfo";
@@ -92,9 +92,9 @@ import { useT } from "../i18n";
 import { requestCoordinates } from "../location";
 import { isNotificationWindowBackground, sendNearbyChatNotification } from "../notifications";
 import type { Settings } from "../settings";
-import { Btn, GearIcon, IconBtn, Input, Modal, Slider, T, colors } from "../ui";
+import { Btn, IconBtn, Input, MenuIcon, Modal, Slider, T, colors } from "../ui";
 
-type Panel = null | "settings" | "presets" | "login" | "room";
+type Panel = null | "menu" | "presets" | "login" | "room";
 type ActionLook = NonNullable<Actor["action"]>["look"];
 type GardenPlayer = RemotePlayer & { seatApproach?: SeatApproach };
 
@@ -793,7 +793,7 @@ export function Game({
           structureEditorRef.current?.commitName();
           setEditing(false);
         }
-        else setPanel((open) => (open ? null : typing ? open : "settings"));
+        else setPanel((open) => (open ? null : typing ? open : "menu"));
         return;
       }
       if (typing) return;
@@ -2927,15 +2927,15 @@ export function Game({
     }
   }, [emoteLabel]);
 
-  const settingsHandlers = useRef({ onSettings, changeName, togglePlay, logout, onExit, downloadNature, developer });
-  settingsHandlers.current = { onSettings, changeName, togglePlay, logout, onExit, downloadNature, developer };
-  const settingsOpen = panel === "settings";
+  const menuHandlers = useRef({ onSettings, changeName, togglePlay, logout, onExit, downloadNature, developer });
+  menuHandlers.current = { onSettings, changeName, togglePlay, logout, onExit, downloadNature, developer };
+  const menuOpen = panel === "menu";
   const loggedIn = !!(entry?.user ?? client.currentUser);
-  const settingsCard = useMemo(
+  const menuCard = useMemo(
     () => (
-      <SettingsCard
+      <MenuCard
         client={client}
-        open={settingsOpen}
+        open={menuOpen}
         playing={playing}
         settings={settings}
         user={entry?.user ?? null}
@@ -2943,29 +2943,29 @@ export function Game({
         shownName={myName}
         nameError={nameError ? t(nameError) : ""}
         nature={patch?.phase ?? null}
-        onDownloadNature={() => settingsHandlers.current.downloadNature()}
+        onDownloadNature={() => menuHandlers.current.downloadNature()}
         developer={
           mode === "test" ? (
             <View testID="developer-options" style={{ gap: 6, padding: 10, borderRadius: 14, borderWidth: 2, borderColor: colors.butter, borderStyle: "dashed" }}>
               <T size={12.5} tone="muted" weight="700">{t("dev.title")}</T>
-              <Btn small title={t("dev.redownload")} onPress={() => settingsHandlers.current.developer.redownload()} testID="dev-redownload" />
-              <Btn small title={t("dev.notice")} onPress={() => settingsHandlers.current.developer.notice()} testID="dev-notice" />
-              <Btn small title={t("dev.notices")} onPress={() => settingsHandlers.current.developer.notices()} testID="dev-notices" />
-              <Btn small title={t("dev.flash")} onPress={() => settingsHandlers.current.developer.flash()} testID="dev-flash" />
+              <Btn small title={t("dev.redownload")} onPress={() => menuHandlers.current.developer.redownload()} testID="dev-redownload" />
+              <Btn small title={t("dev.notice")} onPress={() => menuHandlers.current.developer.notice()} testID="dev-notice" />
+              <Btn small title={t("dev.notices")} onPress={() => menuHandlers.current.developer.notices()} testID="dev-notices" />
+              <Btn small title={t("dev.flash")} onPress={() => menuHandlers.current.developer.flash()} testID="dev-flash" />
             </View>
           ) : undefined
         }
-        custom={<MyCharacters client={client} loggedIn={loggedIn} open={settingsOpen} settings={settings} onChange={(next) => settingsHandlers.current.onSettings(next)} />}
-        onChange={(next) => settingsHandlers.current.onSettings(next)}
-        onName={(name) => settingsHandlers.current.changeName(name)}
+        custom={<MyCharacters client={client} loggedIn={loggedIn} open={menuOpen} settings={settings} onChange={(next) => menuHandlers.current.onSettings(next)} />}
+        onChange={(next) => menuHandlers.current.onSettings(next)}
+        onName={(name) => menuHandlers.current.changeName(name)}
         onPresets={() => setPanel("presets")}
         onLogin={() => setPanel("login")}
-        onLogout={() => void settingsHandlers.current.logout()}
-        onExit={() => settingsHandlers.current.onExit()}
+        onLogout={() => void menuHandlers.current.logout()}
+        onExit={() => menuHandlers.current.onExit()}
         onClose={() => setPanel(null)}
       />
     ),
-    [settingsOpen, playing, settings, entry?.user, online, myName, nameError, t, patch?.phase, client, loggedIn, mode],
+    [menuOpen, playing, settings, entry?.user, online, myName, nameError, t, patch?.phase, client, loggedIn, mode],
   );
   const lostText = online && link === "lost" ? t(enterError || "notice.lost") : "";
   useEffect(() => {
@@ -3097,8 +3097,8 @@ export function Game({
                 onVolume={(volume) => onSettings({ ...settings, volume })}
                 onMono={(mono) => onSettings({ ...settings, mono })}
               />
-              <IconBtn label={t("top.settings")} onPress={() => setPanel("settings")} testID="open-settings">
-                <GearIcon />
+              <IconBtn label={t("top.menu")} onPress={() => setPanel("menu")} testID="open-menu">
+                <MenuIcon />
               </IconBtn>
             </View>
           </View>
@@ -3220,8 +3220,8 @@ export function Game({
           <NatureDownloadCard megabytes={Math.max(1, Math.round(askNature.bytes / 1e6))} onDownload={() => answerNature(true)} onLater={(dontAsk) => answerNature(false, dontAsk)} />
         </Modal>
       )}
-      <Modal hidden={panel !== "settings"} onClose={() => setPanel(null)}>
-        {settingsCard}
+      <Modal hidden={panel !== "menu"} onClose={() => setPanel(null)} maxWidth={MENU_CARD_WIDTH}>
+        {menuCard}
       </Modal>
       {panel === "login" && (
         <Modal onClose={() => setPanel(null)}>

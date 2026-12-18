@@ -23,7 +23,7 @@
 
 ## Settings And API
 
-- Code: `src/settings.ts` → `customCharacter` (an id or empty); `src/api/client.ts` → `myCharacters()`, `uploadCharacter()`, `deleteCharacter()`; `src/components/MyCharacters.tsx` (the "Custom characters" group passed to `SettingsCard` as `custom`), `src/components/pickPng.ts` and `pickPng.web.ts`; `src/domain/characterPrompt.ts` → `characterPrompt(language)`.
+- Code: `src/settings.ts` → `customCharacter` (an id or empty); `src/api/client.ts` → `myCharacters()`, `uploadCharacter()`, `deleteCharacter()`; `src/components/MyCharacters.tsx` (the "Custom characters" group passed to `MenuCard` as `custom`, shown in its Settings section), `src/components/pickPng.ts` and `pickPng.web.ts`; `src/domain/characterPrompt.ts` → `characterPrompt(language)`.
 - Entering sends `customCharacter` with the drawn `character`. The server keeps it only for the owner's approved character; the entry response does not say which, so the list from `myCharacters()` drops a stale id from the settings.
 - Upload reads the file as base64: on the web and in the desktop app through a file input and `FileReader`, on Android through `expo-document-picker` and `expo-file-system`. The PNG size is read from its header before sending (`readPngSize()`).
 - "Copy prompt" uses `expo-clipboard` (on the web it falls back to `navigator.clipboard`).

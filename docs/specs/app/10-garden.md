@@ -132,16 +132,18 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - The controls are three tabs so each fits a phone screen: Sound (source, noise colour for the synthesiser, and the noise or recording volume), Oscillators (each with its own volume), Equalizer. A nature source has the same three tabs.
 - While a slider, a knob or an equalizer point is dragged, the page does not scroll.
 
-## Top Bar And Settings
+## Top Bar And Menu
 
 - Top left — Build opens the creation menu. When the player holds a speaker or structure, a centered trash icon replaces Build at the same width and height as the Build button. The icon lid opens on hover or while pressed on touch devices. Reduced motion switches the lid position immediately. The lid stays closed while the button is disabled. The button has a localized accessibility label and a web tooltip for the held item.
 - Top centre: the garden name, the number of visitors in the public garden, and the number of speakers heard.
-- Top right: a sound button, then a settings icon.
+- Top right: a sound button, then a menu button (three lines).
 - Below 820 px, the first click or tap on the sound button smoothly extends its own container downward to reveal a vertical master volume slider. A subsequent press toggles sound; pressing outside folds it back. On wider screens, mouse hover extends the container left to reveal the horizontal slider, and pressing toggles sound. The M key still toggles sound on web and desktop, without a shortcut hint. Its picture shows waves while sound is on and a cross while it is off.
-- Screens are prepared before they are shown, so a half-drawn state never flashes: the settings are kept laid out while closed and open at once; the speaker editor and other panels appear only once laid out; the editor keeps all three tabs laid out so switching tabs is instant.
+- Screens are prepared before they are shown, so a half-drawn state never flashes: the menu is kept laid out while closed and opens at once, with all three of its sections laid out so switching sections is instant; the speaker editor and other panels appear only once laid out; the editor keeps all three tabs laid out so switching tabs is instant.
 - Entering the public garden sends a random device id (kept on the device; per tab in a browser). If the app was killed without closing its connection and comes back, the server replaces the character left behind at once. When a newer visit from the same id takes over, this one shows a notice and does not reconnect.
-- Escape opens the settings and closes them, or any other open panel, again (web and desktop).
-- Settings hold everything else: master volume, nature sound download, character, language, character name, nearby chat cue, tackle start distance, presets (private garden), account (public garden) and leaving the garden.
+- Escape opens the menu and closes it, or any other open panel, again (web and desktop). The menu always opens on Settings.
+- The menu holds everything else in three sections: Settings (master volume, nearby chat cue, chat notifications, tackle start distance, nature sound download, language, floating bubble, character name, character, custom characters and chat colour), Garden (account in the public garden, presets in the private garden, and leaving the garden) and About (platform links, guide, privacy policy, feedback and, in the test garden, developer options).
+- On a wide screen the menu is up to 760 px wide, lists the sections in a column on the left and lays Settings out in two columns: sound, controls, nature sounds and language on the left; name, character and chat colour on the right. On a narrow screen the sections are a row of buttons above a single column.
+- Example: Input — A desktop browser 1280 px wide in the private garden. Steps — Press Escape, then choose Garden. Result — The menu opens on Settings with two columns of settings; Garden shows Presets and Leave the garden.
 - Under Controls, Tackle start distance ranges from 0% to 200% of the joystick radius in 5% steps. The default is 120% and applies when there is no valid saved choice. The slider changes only the joystick tackle gesture. The dashed run ring stays at 65%, and the keyboard shortcut is Space while running.
 - On web and desktop, Controls also shows a Keyboard shortcuts button (`settings-shortcuts`) that opens a grouped shortcut reference dialog (Move, Objects, Menus), closable with its Close button or Escape; the button is hidden on native phones.
 - On web and desktop, `-` and `=` zoom out and in using the same steps as the mouse wheel (ignored while typing).
@@ -168,7 +170,7 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 - In the web development build, players who enter Test Garden in tabs under the same browser profile and origin can see one another move and tackle each other. Player names show a short tab identifier. Speaker edits are local to the open tab until it reloads its saved garden.
 - Players in the web test garden can send nearby chat without signing in.
 - In the test garden nature sources can be chosen before the recordings are downloaded (or when the download failed or was declined). They are drawn and light the night like any nature source but stay silent until the recordings are on the device; a note under the source pictures says so.
-- Its settings add developer options: download the nature sounds again from scratch (asking again), show a temporary notice, fetch the platform notices again (showing them again), and show a short message.
+- Its menu adds developer options under About: download the nature sounds again from scratch (asking again), show a temporary notice, fetch the platform notices again (showing them again), and show a short message.
 - The test garden has no clock: it opens at 00:00 (night) and its time of day changes only with the Time slider at the bottom of the screen, above the chat, in 5-minute steps. The light, the sun and the moon follow the slider at once.
 
 ## Notices And Messages
@@ -253,7 +255,7 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 
 ## Compact Top Bar
 
-- Below 820 px, hide the centre garden status pill to leave room for speaker creation and the sound and settings buttons.
+- Below 820 px, hide the centre garden status pill to leave room for speaker creation and the sound and menu buttons.
 - Scenario: Input: 390 px viewport with speaker creation available. Steps: enter the garden, press the sound button, adjust the vertical slider, then press outside. Result: the centre pill is absent; the same button container smoothly extends downward and folds back after the outside press.
 - Design: [Compact Top Bar Scenario](../../design/app/10-garden.md#compact-top-bar-scenario).
 

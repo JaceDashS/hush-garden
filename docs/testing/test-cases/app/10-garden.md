@@ -542,17 +542,23 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Result: OSC A at 55 Hz and 55%; OSC B appears at 165 Hz and 20% and the add button goes away; the display of OSC A shows a square wave; the level reads 82%; the frequency of OSC B reads 676 Hz.
 - Test: "wave pictures stay in range and differ by wave". Browser check 2026-11-12 at 375 by 812.
 
-## Top Bar And Settings
-- Input: the garden at phone size; the gear pressed.
-- Steps: open the garden at phone size and press the settings gear.
-- Result: speaker button left, centre status hidden below 820 px, sound button and gear right; settings show master volume, language, character name, chat cue, tackle start distance under Controls, presets and leave the garden.
-- Test: Browser check 2026-11-12; sound button and settings without the on and off button checked in Chrome 2026-11-14.
+## Top Bar And Menu
+- Input: the garden at phone size; the menu button pressed.
+- Steps: open the garden at phone size and press the menu button.
+- Result: speaker button left, centre status hidden below 820 px, sound button and menu button right; the menu opens on Settings with master volume, chat cue, tackle start distance under Controls, language and character name; Garden shows presets and leave the garden.
+- Test: Browser check 2026-11-12; sound button and settings without the on and off button checked in Chrome 2026-11-14; menu checked in Orca Chromium 2026-12-18.
+
+### Wide Menu Layout
+- Input: the test garden in a 1280 by 800 browser; then the private garden at 390 by 844.
+- Steps: press the menu button; choose About; close; at phone width open the menu and choose Garden; press Escape twice.
+- Result: at 1280 px a 760 px menu shows Settings, Garden and About in a left column, Settings in two columns (sound and controls left, name, character and chat colour right) and About with the platform buttons and developer options. At 390 px the sections are a row of buttons above one column and Garden shows Presets and Leave the garden. Escape closes the menu, and the next Escape opens it again on Settings.
+- Test: Browser check in Orca Chromium 2026-12-18 (mouse input; emulated touch taps did not reach any button, including the unchanged ones).
 
 ## Sound Button And M Key
 - Input: the private garden on a desktop browser with sound on; then a phone-size touch browser.
 - Steps: on a wide screen, hover the sound button, click it, drag the horizontal slider, move away, and press M twice. On a compact screen, press the button, drag vertically, press the icon again and press outside.
 - Result: wide hover extends the same container from 44 to 212 px and leaving folds it. Compact first press extends the same container from 44 to 214 px tall without muting; a second press toggles sound. Vertical dragging adjusts volume and outside press folds it. No M hint appears; the M shortcut remains available.
-- Design: [Top Bar And Settings](../../../design/app/10-garden.md#top-bar-and-settings).
+- Design: [Top Bar And Menu](../../../design/app/10-garden.md#top-bar-and-menu).
 
 ## Languages
 - Input: every text key in Korean, English and Japanese; device locales `ja-JP`, `ko_KR`, `fr-FR` and none; Korean chosen in settings while the screens were English.
@@ -757,14 +763,14 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Input — An empty-handed player in a private garden, with Build visible.
 - Steps — Measure the laid-out Build button (its label is Build; the B shortcut is only in the tooltip). Carry a speaker and measure the trash button, then repeat with a structure.
 - Result — Both trash buttons match Build's measured width and height. The icon is centered.
-- [Top Bar And Settings design](../../../design/app/10-garden.md#top-bar-and-settings).
+- [Top Bar And Menu design](../../../design/app/10-garden.md#top-bar-and-menu).
 
 ### Discard Lid Motion
 
 - Input — A held speaker or structure, with reduced motion off.
 - Steps — Move a mouse pointer over the trash button and then away. Repeat while pressing and releasing on a touch device. Repeat with reduced motion enabled and while the button is disabled.
 - Result — Only the lid and handle tilt around the left hinge. They open and close over about 150 ms with ease-out. Reduced motion switches the angle immediately. The lid remains closed and stationary while disabled.
-- [Top Bar And Settings design](../../../design/app/10-garden.md#top-bar-and-settings).
+- [Top Bar And Menu design](../../../design/app/10-garden.md#top-bar-and-menu).
 
 ## Time Of Day
 - Design: [Time Of Day](../../../design/app/10-garden.md#time-of-day)
@@ -913,9 +919,9 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 
 ### Settings Keyboard Shortcuts Dialog
 
-- Input — Settings opened on web/desktop (and checked on native phone gating).
+- Input — The menu's Settings section opened on web/desktop (and checked on native phone gating).
 - Steps — Click the Keyboard shortcuts button (`settings-shortcuts`), inspect the Move, Objects, and Menus groups in `shortcuts-dialog`, then close with Escape and reopen and close with the Close button.
-- Result — The dialog lists all 11 shortcuts in the three groups in the active language; Escape closes only the dialog while leaving Settings open; the button is hidden when `Platform.OS !== "web"`.
+- Result — The dialog lists all 11 shortcuts in the three groups in the active language; Escape closes only the dialog while leaving the menu open; the button is hidden when `Platform.OS !== "web"`.
 - Test: `tests/domain.test.ts` → "keyboard shortcut catalog groups all shortcuts with localized labels in every language".
 
 ### Live Lantern Brightness And Editor Buttons

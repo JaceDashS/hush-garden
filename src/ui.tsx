@@ -404,16 +404,13 @@ export function Tabs<V extends string>({ value, options, onChange }: { value: V;
   );
 }
 
-/** The gear picture of the settings button. */
-export function GearIcon({ size = 24 }: { size?: number }) {
-  const teeth = Array.from({ length: 8 }, (_, index) => index * 45);
+/** The three-line picture of the menu button. */
+export function MenuIcon({ size = 24 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" pointerEvents="none">
-      {teeth.map((angle) => (
-        <Rect key={angle} x={10.4} y={1.6} width={3.2} height={5} rx={1.2} fill={colors.ink} transform={"rotate(" + angle + " 12 12)"} />
+      {[6, 12, 18].map((y) => (
+        <Line key={y} x1={4.5} y1={y} x2={19.5} y2={y} stroke={colors.ink} strokeWidth={2.6} strokeLinecap="round" />
       ))}
-      <Circle cx={12} cy={12} r={7} fill={colors.ink} />
-      <Circle cx={12} cy={12} r={3} fill={colors.white} />
     </Svg>
   );
 }

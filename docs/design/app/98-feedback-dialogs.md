@@ -4,7 +4,7 @@
 - Output: An in app composer, a public comment confirmation or a retryable error.
 - Code: src/components/FeedbackDialog.tsx, src/components/Panels.tsx, src/screens/Game.tsx, src/api/client.ts.
 
-SettingsCard receives the existing HushClient from Game. FeedbackDialog opens a React Native Modal above settings with a fade. Account submissions omit the guest password; guest submissions require it. sourceAppId is 12. All four interface languages are retained.
+MenuCard receives the existing HushClient from Game. Feedback is in the menu's About section; FeedbackDialog opens a React Native Modal above the menu with a fade. Account submissions omit the guest password; guest submissions require it. sourceAppId is 12. All four interface languages are retained.
 
 - Spec: [Feedback Dialogs](../../specs/app/98-feedback-dialogs.md)
 - Architecture: [Overview](../../architecture/10-overview.md)
