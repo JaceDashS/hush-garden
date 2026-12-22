@@ -5,25 +5,57 @@
  * level trim itself stays on the engine's gain node, so the samples only carry the reduction.
  */
 
+import { dbToGain } from "./natureGains";
+
+/** 開発用画面で変えられる値 */
+export interface BoostLimit {
+  /** The level the boosted samples never pass, in dBFS. */
+  ceilingDb: number;
+  /** How fast the gain comes back after a peak (time constant). */
+  releaseMs: number;
+}
+
 /**
- * The highest sample (-5 dBFS) a boosted recording reaches at full speaker level. It stays under the master
- * limiter's knee with room for the peaks between samples.
+ * Measured on the built files (2026-12-22). -2 dBFS is the peak the built long recordings already reach (the
+ * build's true-peak ceiling), so a boosted recording drives the master limiter no harder at its peaks than
+ * unboosted rain, and it is above the heartbeat's own -3 dBFS. With 30 ms of release the body of a beat comes
+ * up behind its thump.
  */
-export const BOOST_CEILING = 0.56;
-/** 先読み、保持、復帰(秒) */
+export const BOOST_CEILING_DB = -2;
+export const BOOST_RELEASE_MS = 30;
+export const DEFAULT_BOOST_LIMIT: BoostLimit = { ceilingDb: BOOST_CEILING_DB, releaseMs: BOOST_RELEASE_MS };
+export const BOOST_CEILING_DB_RANGE = [-6, -1] as const;
+export const BOOST_CEILING_DB_STEP = 0.5;
+export const BOOST_RELEASE_MS_RANGE = [10, 200] as const;
+export const BOOST_RELEASE_MS_STEP = 5;
+
+const within = (value: unknown, [min, max]: readonly [number, number], fallback: number) => (typeof value === "number" && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback);
+
+/** 保存値を範囲内の設定にする */
+export function normalizeBoostLimit(value: unknown): BoostLimit {
+  const stored = (value ?? {}) as Partial<BoostLimit>;
+  return { ceilingDb: within(stored.ceilingDb, BOOST_CEILING_DB_RANGE, BOOST_CEILING_DB), releaseMs: within(stored.releaseMs, BOOST_RELEASE_MS_RANGE, BOOST_RELEASE_MS) };
+}
+
+/** 開発用画面がコピーする定数 */
+export function formatBoostLimit(limit: BoostLimit): string {
+  return `export const BOOST_CEILING_DB = ${limit.ceilingDb};\nexport const BOOST_RELEASE_MS = ${limit.releaseMs};`;
+}
+
+/** 先読みと保持(秒) */
 const LOOKAHEAD = 0.005;
-// 낮은 심장 소리(30 Hz)의 반 주기보다 길게 붙잡아, 파형 한 번마다 음량이 출렁이며 생기는 왜곡을 막는다.
-const HOLD = 0.03;
-const RELEASE = 0.12;
+// 先読みと合わせて 30 Hz の半周期(17 ms)を覆い、低音の波形の中で音量が揺れないようにする。
+// 移動平均がピークを超えないために、保持は先読み以上でなければならない。
+const HOLD = 0.012;
 
 /**
  * Turns the samples down where `boost` (a linear gain above 1) would push them past the ceiling. Channels share
  * one envelope so the stereo image holds. Nothing changes where the boosted signal already fits.
  */
-export function limitBoost(channels: readonly Float32Array[], boost: number, sampleRate: number): void {
+export function limitBoost(channels: readonly Float32Array[], boost: number, sampleRate: number, limiter: BoostLimit = DEFAULT_BOOST_LIMIT): void {
   const length = channels[0]?.length ?? 0;
   if (!(boost > 1) || !length) return;
-  const limit = BOOST_CEILING / boost;
+  const limit = dbToGain(limiter.ceilingDb) / boost;
   const need = new Float32Array(length).fill(1);
   let over = false;
   for (const data of channels) {
@@ -38,7 +70,7 @@ export function limitBoost(channels: readonly Float32Array[], boost: number, sam
   if (!over) return;
   const ahead = Math.max(1, Math.round(LOOKAHEAD * sampleRate));
   const hold = Math.round(HOLD * sampleRate);
-  const recover = 1 - Math.exp(-1 / (RELEASE * sampleRate));
+  const recover = 1 - Math.exp(-1 / ((limiter.releaseMs / 1000) * sampleRate));
   // 各位置の [i - hold, i + ahead] の最小値(単調キュー)
   const queue = new Int32Array(length);
   let head = 0;

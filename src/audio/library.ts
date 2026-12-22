@@ -4,7 +4,7 @@
  * 44.1 kHz stereo is about 21 MB), so only the most recently used few are kept.
  */
 import type { AudioBuffer, AudioContext } from "react-native-audio-api";
-import { limitBoost } from "./boostLimiter";
+import { DEFAULT_BOOST_LIMIT, limitBoost, type BoostLimit } from "./boostLimiter";
 
 export interface ManifestFile {
   path: string;
@@ -44,8 +44,8 @@ export function isManifest(value: unknown): value is SoundManifest {
 }
 
 /** Applies the boost limiter to a freshly decoded buffer. */
-function limited(buffer: AudioBuffer, boost: number): AudioBuffer {
-  if (boost > 1) limitBoost(Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel)), boost, buffer.sampleRate);
+function limited(buffer: AudioBuffer, boost: number, limit: BoostLimit): AudioBuffer {
+  if (boost > 1) limitBoost(Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel)), boost, buffer.sampleRate, limit);
   return buffer;
 }
 
@@ -53,7 +53,14 @@ export class SoundLibrary {
   private chunks = new Map<string, Promise<AudioBuffer>>();
   private beats = new Map<string, Promise<AudioBuffer[]>>();
 
-  constructor(private files: SoundFiles, private maxChunks = MAX_DECODED_CHUNKS) {}
+  constructor(private files: SoundFiles, private maxChunks = MAX_DECODED_CHUNKS, private limit: BoostLimit = DEFAULT_BOOST_LIMIT) {}
+
+  /** Changes how boosted recordings are limited; everything decoded so far is decoded again when next asked for. */
+  setBoostLimit(limit: BoostLimit): void {
+    this.limit = limit;
+    this.chunks.clear();
+    this.beats.clear();
+  }
 
   private entry(id: string): ManifestRecording | undefined {
     return this.files.manifest.recordings.find((recording) => recording.id === id);
@@ -85,7 +92,7 @@ export class SoundLibrary {
       this.chunks.set(key, cached);
       return cached;
     }
-    const decoded = this.files.source(file.path).then((input) => context.decodeAudioData(input as ArrayBuffer)).then((buffer) => limited(buffer, boost));
+    const decoded = this.files.source(file.path).then((input) => context.decodeAudioData(input as ArrayBuffer)).then((buffer) => limited(buffer, boost, this.limit));
     decoded.catch(() => this.chunks.delete(key));
     this.chunks.set(key, decoded);
     while (this.chunks.size > this.maxChunks) this.chunks.delete(this.chunks.keys().next().value as string);
@@ -99,7 +106,7 @@ export class SoundLibrary {
     const key = id + "@" + boost;
     let decoded = this.beats.get(key);
     if (!decoded) {
-      decoded = Promise.all(entry.files.map((file) => this.files.source(file.path).then((input) => context.decodeAudioData(input as ArrayBuffer)).then((buffer) => limited(buffer, boost))));
+      decoded = Promise.all(entry.files.map((file) => this.files.source(file.path).then((input) => context.decodeAudioData(input as ArrayBuffer)).then((buffer) => limited(buffer, boost, this.limit))));
       decoded.catch(() => this.beats.delete(key));
       this.beats.set(key, decoded);
     }

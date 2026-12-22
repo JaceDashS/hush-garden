@@ -7,6 +7,7 @@
 import * as Clipboard from "expo-clipboard";
 import React, { useEffect, useMemo, useState } from "react";
 import { Platform, ScrollView, View } from "react-native";
+import { BOOST_CEILING_DB_RANGE, BOOST_CEILING_DB_STEP, BOOST_RELEASE_MS_RANGE, BOOST_RELEASE_MS_STEP, DEFAULT_BOOST_LIMIT, formatBoostLimit, normalizeBoostLimit, type BoostLimit } from "../audio/boostLimiter";
 import type { GardenAudio } from "../audio/engine";
 import { GAIN_DB_RANGE, GAIN_DB_STEP, RECORDING_GAIN_DB, editsOf, formatGainTable, gainDbOf, migrateFullTable, migrateSourceGains, normalizeGains, type RecordingGains } from "../audio/natureGains";
 import { startPatch, usePatchState } from "../audio/patchSession";
@@ -19,6 +20,8 @@ import { Btn, Card, DragLockContext, Slider, T, colors } from "../ui";
 
 /** コード上の表と違う値だけを保存する */
 const STORAGE_KEY = "hush-garden.sound-tuning.edits";
+/** リミッターの変更値 */
+const LIMIT_STORAGE_KEY = "hush-garden.sound-tuning.limiter";
 /** 旧版のキー: 全録音の表と音源ごとの表 */
 const FULL_STORAGE_KEY = "hush-garden.sound-tuning.recordings";
 const SOURCE_STORAGE_KEY = "hush-garden.sound-tuning";
@@ -49,9 +52,19 @@ const loadGains = (): RecordingGains => {
   }
 };
 
+const loadLimit = (): BoostLimit => {
+  if (Platform.OS !== "web") return DEFAULT_BOOST_LIMIT;
+  try {
+    return normalizeBoostLimit(JSON.parse(localStorage.getItem(LIMIT_STORAGE_KEY) ?? "null"));
+  } catch {
+    return DEFAULT_BOOST_LIMIT;
+  }
+};
+
 export function SoundTuning({ audio, volume, mono, onExit }: { audio: GardenAudio; volume: number; mono: boolean; onExit: () => void }) {
   const patch = usePatchState();
   const [gains, setGains] = useState<RecordingGains>(loadGains);
+  const [limit, setLimit] = useState<BoostLimit>(loadLimit);
   const [playing, setPlaying] = useState<ReadonlySet<string>>(new Set());
   const [compare, setCompare] = useState({ a: RECORDINGS.heartbeat[0].id, b: RECORDINGS.rain[0].id });
   const [level, setLevel] = useState(0.7);
@@ -65,6 +78,7 @@ export function SoundTuning({ audio, volume, mono, onExit }: { audio: GardenAudi
       audio.setSpeakers([]);
       // 画面を出たらコード上の表に戻す。
       audio.setRecordingGains(RECORDING_GAIN_DB);
+      audio.setBoostLimit(DEFAULT_BOOST_LIMIT);
       void audio.pause().catch(() => undefined);
     };
   }, [audio]);
@@ -78,6 +92,17 @@ export function SoundTuning({ audio, volume, mono, onExit }: { audio: GardenAudi
     }
     return () => clearTimeout(timer);
   }, [audio, gains]);
+
+  useEffect(() => {
+    // ブーストした録音は再デコードになるので、スライダーが止まってから反映する。
+    const timer = setTimeout(() => audio.setBoostLimit(limit), APPLY_DELAY_MS);
+    if (Platform.OS === "web") {
+      // 既定値は保存しないので、コードの値が変われば画面にも反映される。
+      if (formatBoostLimit(limit) === formatBoostLimit(DEFAULT_BOOST_LIMIT)) localStorage.removeItem(LIMIT_STORAGE_KEY);
+      else localStorage.setItem(LIMIT_STORAGE_KEY, JSON.stringify(limit));
+    }
+    return () => clearTimeout(timer);
+  }, [audio, limit]);
 
   const speakers = useMemo<Speaker[]>(
     () =>
@@ -112,8 +137,9 @@ export function SoundTuning({ audio, volume, mono, onExit }: { audio: GardenAudi
   const onlyA = playing.size === 1 && playing.has(compare.a);
   const onlyB = playing.size === 1 && playing.has(compare.b);
   const switchAB = () => play(new Set([onlyA ? compare.b : compare.a]));
+  const values = formatGainTable(gains) + "\n\n" + formatBoostLimit(limit);
   const copy = () => {
-    void Clipboard.setStringAsync(formatGainTable(gains)).then(() => showMessage("Gain table copied"));
+    void Clipboard.setStringAsync(values).then(() => showMessage("Values copied"));
   };
   const ready = patch?.phase === "ready";
 
@@ -131,6 +157,11 @@ export function SoundTuning({ audio, volume, mono, onExit }: { audio: GardenAudi
             <Btn variant="primary" title={`Switch A / B (now ${onlyA ? "A" : onlyB ? "B" : "—"})`} onPress={switchAB} disabled={!ready} testID="tuning-switch" />
             <Btn title="Stop all" onPress={() => play(new Set())} testID="tuning-stop" />
           </View>
+        </Card>
+        <Card title="Boost limiter" style={{ padding: 12, gap: 8 }}>
+          <T size={12} tone="muted">Acts only on recordings above 0 dB. A higher ceiling is louder; a shorter release is louder and rougher.</T>
+          <Slider label="Ceiling" value={limit.ceilingDb} min={BOOST_CEILING_DB_RANGE[0]} max={BOOST_CEILING_DB_RANGE[1]} accessibilityStep={BOOST_CEILING_DB_STEP} onChange={(v) => setLimit((current) => ({ ...current, ceilingDb: Math.round(v / BOOST_CEILING_DB_STEP) * BOOST_CEILING_DB_STEP }))} format={(v) => v.toFixed(1) + " dBFS"} testID="tuning-ceiling" />
+          <Slider label="Release" value={limit.releaseMs} min={BOOST_RELEASE_MS_RANGE[0]} max={BOOST_RELEASE_MS_RANGE[1]} accessibilityStep={BOOST_RELEASE_MS_STEP} onChange={(v) => setLimit((current) => ({ ...current, releaseMs: Math.round(v / BOOST_RELEASE_MS_STEP) * BOOST_RELEASE_MS_STEP }))} format={(v) => v + " ms"} testID="tuning-release" />
         </Card>
         {NATURE_SOURCES.map((source) => (
           <Card key={source} title={source} style={{ padding: 12, gap: 8 }}>
@@ -150,9 +181,9 @@ export function SoundTuning({ audio, volume, mono, onExit }: { audio: GardenAudi
           </Card>
         ))}
         <Card title="Values">
-          <T size={12} style={{ fontFamily: Platform.OS === "web" ? "monospace" : undefined }}>{formatGainTable(gains)}</T>
+          <T size={12} style={{ fontFamily: Platform.OS === "web" ? "monospace" : undefined }}>{values}</T>
           <Btn variant="primary" title="Copy values" onPress={copy} testID="tuning-copy" />
-          <Btn title="Reset to the code table" onPress={() => setGains(RECORDING_GAIN_DB)} testID="tuning-reset" />
+          <Btn title="Reset to the code table" onPress={() => { setGains(RECORDING_GAIN_DB); setLimit(DEFAULT_BOOST_LIMIT); }} testID="tuning-reset" />
           <Btn title="Back" onPress={onExit} testID="tuning-back" />
         </Card>
       </ScrollView>

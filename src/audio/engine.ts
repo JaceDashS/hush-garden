@@ -15,6 +15,7 @@ import { baseLevel, gainAt, isMono, isSynth, loudnessOf, mixFor, panFor, reachOf
 import { distance, type Point } from "../domain/world";
 import { LIMIT_RANGE, limiterCurve, outputClampCurve } from "./limiter";
 import { SoundLibrary, type SoundFiles } from "./library";
+import { DEFAULT_BOOST_LIMIT, type BoostLimit } from "./boostLimiter";
 import { RECORDING_GAIN_DB, dbToGain, gainDbOf, type RecordingGains } from "./natureGains";
 import { NaturePlayer } from "./naturePlayer";
 import { NOISE_CHUNK_SECONDS, NOISE_CROSSFADE_SECONDS, createNoiseState, fillNoise, fillNoiseChunk } from "./noise";
@@ -159,6 +160,7 @@ export class GardenAudio {
   private volume = 1;
   private mono = false;
   private recordingGains: RecordingGains = RECORDING_GAIN_DB;
+  private boostLimit: BoostLimit = DEFAULT_BOOST_LIMIT;
   private tackleSlideBuffer: AudioBuffer | null = null;
   private mixAnalyser: AnalyserNode | null = null;
   private spectrumData: Float32Array | null = null;
@@ -253,13 +255,21 @@ export class GardenAudio {
 
   /** The nature sound files on the device, or null while they are not all there. Nature voices are rebuilt. */
   setSoundFiles(files: SoundFiles | null): void {
-    this.library = files ? new SoundLibrary(files) : null;
+    this.library = files ? new SoundLibrary(files, undefined, this.boostLimit) : null;
     this.refresh();
   }
 
   /** Replaces the per-recording level trim; used by the development tuning screen. */
   setRecordingGains(gains: RecordingGains): void {
     this.recordingGains = gains;
+    this.refresh();
+  }
+
+  /** Replaces the boost limiter's values; used by the development tuning screen. Boosted voices are rebuilt. */
+  setBoostLimit(limit: BoostLimit): void {
+    if (limit.ceilingDb === this.boostLimit.ceilingDb && limit.releaseMs === this.boostLimit.releaseMs) return;
+    this.boostLimit = limit;
+    this.library?.setBoostLimit(limit);
     this.refresh();
   }
 
@@ -276,6 +286,12 @@ export class GardenAudio {
     return Math.max(1, this.trimOf(sound));
   }
 
+  /** What the samples of a sound were limited with: they change with the boost and, when boosted, the limiter. */
+  private boostKey(sound: SpeakerSound): string {
+    const boost = this.boostOf(sound);
+    return boost > 1 ? boost + ":" + this.boostLimit.ceilingDb + ":" + this.boostLimit.releaseMs : "1";
+  }
+
   /** Whether a nature source's recording can play now. */
   private hasRecording(sound: SpeakerSound): boolean {
     return !isSynth(sound) && !!this.library?.has(sound.recording);
@@ -288,7 +304,7 @@ export class GardenAudio {
 
   /** Changes when the nodes must be rebuilt: noise colour or recording (and whether it is here), oscillator waves. */
   private shapeOf(sound: SpeakerSound): string {
-    return (isSynth(sound) ? sound.noise.color : sound.source + ":" + sound.recording + ":" + this.hasRecording(sound) + ":" + this.boostOf(sound)) + "|" + waves(sound);
+    return (isSynth(sound) ? sound.noise.color : sound.source + ":" + sound.recording + ":" + this.hasRecording(sound) + ":" + this.boostKey(sound)) + "|" + waves(sound);
   }
 
   /** Moves the listener; speaker levels and balance follow. */

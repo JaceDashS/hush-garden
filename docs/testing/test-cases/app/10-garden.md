@@ -1033,11 +1033,32 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 
 ### Boosted Recording Stays Under The Ceiling
 
-- Input: the built heartbeat beats at +18 dB and airplane chunks at +4 dB, speaker volume 1, distance 0.
-- Steps: limit each decoded file with `limitBoost()`, render 120 s with the bed or beat planner, measure with ffmpeg.
-- Result: no sample reaches full scale and the true peak of the recording is -5 dBFS or lower.
+- Input: the built heartbeat beats at +18 dB, airplane chunks at +4 dB and campfire chunks at +3.5 dB.
+- Steps: limit each decoded file with `limitBoost()`, render the beats at 60 per minute or two chunks in a row, measure with ffmpeg.
+- Result: no sample of the boosted recording passes -2 dBFS.
 - Test: `tests/boost-limiter.test.ts`
-- Checked: 2026-12-22 (heartbeat -24.8 to -20.5 LUFS, airplane -21.2 to -17.2 LUFS, both true peak -5.0 dBTP).
+- Checked: 2026-12-22 (true peak: heartbeat -2.0, airplane -2.0, campfire +0.6 dBTP, between samples).
+
+### Boost Makes A Beat Louder
+
+- Input: the built heartbeat at +18 dB.
+- Steps: limit the beats and measure the loudness of the recording before the master chain.
+- Result: clearly louder than unboosted, with the body of each beat raised, not only the gaps.
+- Test: `tests/boost-limiter.test.ts`
+- Checked: 2026-12-22 (-24.8 LUFS unboosted, -20.5 with the earlier limiter, -17.0 now).
+
+### Low Tone Is Not Modulated
+
+- Input: a steady 30 Hz tone boosted past the ceiling.
+- Steps: limit it.
+- Result: the tone is turned down as a whole and keeps its shape.
+- Test: `tests/boost-limiter.test.ts`
+
+### Limiter Sliders In The Tuning Screen
+
+- Input: the development tuning screen with the heartbeat playing.
+- Steps: move the ceiling and release sliders, press "Copy values", reload, then press "Reset to the code table".
+- Result: the sound follows after the slider rests, the values text holds `BOOST_CEILING_DB` and `BOOST_RELEASE_MS`, the changed values are kept over the reload, and the reset restores the shipped ones.
 
 ### Recordings Without A Boost Are Unchanged
 
