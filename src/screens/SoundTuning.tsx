@@ -9,6 +9,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Platform, ScrollView, View } from "react-native";
 import { BOOST_CEILING_DB_RANGE, BOOST_CEILING_DB_STEP, BOOST_RELEASE_MS_RANGE, BOOST_RELEASE_MS_STEP, DEFAULT_BOOST_LIMIT, formatBoostLimit, normalizeBoostLimit, type BoostLimit } from "../audio/boostLimiter";
 import type { GardenAudio } from "../audio/engine";
+import { HIGH_PASS_HZ_RANGE, RECORDING_HIGH_PASS_HZ, formatHighPass, normalizeHighPassSetting, type HighPassSetting, type RecordingHighPass } from "../audio/highPass";
 import { GAIN_DB_RANGE, GAIN_DB_STEP, RECORDING_GAIN_DB, editsOf, formatGainTable, gainDbOf, migrateFullTable, migrateSourceGains, normalizeGains, type RecordingGains } from "../audio/natureGains";
 import { startPatch, usePatchState } from "../audio/patchSession";
 import { SOUNDS_URL } from "../config";
@@ -22,6 +23,8 @@ import { Btn, Card, DragLockContext, Slider, T, colors } from "../ui";
 const STORAGE_KEY = "hush-garden.sound-tuning.edits";
 /** リミッターの変更値 */
 const LIMIT_STORAGE_KEY = "hush-garden.sound-tuning.limiter";
+/** ハイパスの変更値 */
+const HIGH_PASS_STORAGE_KEY = "hush-garden.sound-tuning.highpass";
 /** 旧版のキー: 全録音の表と音源ごとの表 */
 const FULL_STORAGE_KEY = "hush-garden.sound-tuning.recordings";
 const SOURCE_STORAGE_KEY = "hush-garden.sound-tuning";
@@ -61,10 +64,24 @@ const loadLimit = (): BoostLimit => {
   }
 };
 
+const HEARTBEAT = RECORDINGS.heartbeat[0].id;
+const DEFAULT_HIGH_PASS: HighPassSetting = { enabled: HEARTBEAT in RECORDING_HIGH_PASS_HZ, hz: RECORDING_HIGH_PASS_HZ[HEARTBEAT] ?? 35 };
+const highPassTable = ({ enabled, hz }: HighPassSetting): RecordingHighPass => (enabled ? { [HEARTBEAT]: hz } : {});
+
+const loadHighPass = (): HighPassSetting => {
+  if (Platform.OS !== "web") return DEFAULT_HIGH_PASS;
+  try {
+    return normalizeHighPassSetting(JSON.parse(localStorage.getItem(HIGH_PASS_STORAGE_KEY) ?? "null"), DEFAULT_HIGH_PASS);
+  } catch {
+    return DEFAULT_HIGH_PASS;
+  }
+};
+
 export function SoundTuning({ audio, volume, mono, onExit }: { audio: GardenAudio; volume: number; mono: boolean; onExit: () => void }) {
   const patch = usePatchState();
   const [gains, setGains] = useState<RecordingGains>(loadGains);
   const [limit, setLimit] = useState<BoostLimit>(loadLimit);
+  const [highPass, setHighPass] = useState<HighPassSetting>(loadHighPass);
   const [playing, setPlaying] = useState<ReadonlySet<string>>(new Set());
   const [compare, setCompare] = useState({ a: RECORDINGS.heartbeat[0].id, b: RECORDINGS.rain[0].id });
   const [level, setLevel] = useState(0.7);
@@ -79,6 +96,7 @@ export function SoundTuning({ audio, volume, mono, onExit }: { audio: GardenAudi
       // 画面を出たらコード上の表に戻す。
       audio.setRecordingGains(RECORDING_GAIN_DB);
       audio.setBoostLimit(DEFAULT_BOOST_LIMIT);
+      audio.setRecordingHighPass(RECORDING_HIGH_PASS_HZ);
       void audio.pause().catch(() => undefined);
     };
   }, [audio]);
@@ -103,6 +121,15 @@ export function SoundTuning({ audio, volume, mono, onExit }: { audio: GardenAudi
     }
     return () => clearTimeout(timer);
   }, [audio, limit]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => audio.setRecordingHighPass(highPassTable(highPass)), APPLY_DELAY_MS);
+    if (Platform.OS === "web") {
+      if (highPass.enabled === DEFAULT_HIGH_PASS.enabled && highPass.hz === DEFAULT_HIGH_PASS.hz) localStorage.removeItem(HIGH_PASS_STORAGE_KEY);
+      else localStorage.setItem(HIGH_PASS_STORAGE_KEY, JSON.stringify(highPass));
+    }
+    return () => clearTimeout(timer);
+  }, [audio, highPass]);
 
   const speakers = useMemo<Speaker[]>(
     () =>
@@ -137,7 +164,7 @@ export function SoundTuning({ audio, volume, mono, onExit }: { audio: GardenAudi
   const onlyA = playing.size === 1 && playing.has(compare.a);
   const onlyB = playing.size === 1 && playing.has(compare.b);
   const switchAB = () => play(new Set([onlyA ? compare.b : compare.a]));
-  const values = formatGainTable(gains) + "\n\n" + formatBoostLimit(limit);
+  const values = formatGainTable(gains) + "\n\n" + formatBoostLimit(limit) + "\n\n" + formatHighPass(highPassTable(highPass));
   const copy = () => {
     void Clipboard.setStringAsync(values).then(() => showMessage("Values copied"));
   };
@@ -163,6 +190,11 @@ export function SoundTuning({ audio, volume, mono, onExit }: { audio: GardenAudi
           <Slider label="Ceiling" value={limit.ceilingDb} min={BOOST_CEILING_DB_RANGE[0]} max={BOOST_CEILING_DB_RANGE[1]} accessibilityStep={BOOST_CEILING_DB_STEP} onChange={(v) => setLimit((current) => ({ ...current, ceilingDb: Math.round(v / BOOST_CEILING_DB_STEP) * BOOST_CEILING_DB_STEP }))} format={(v) => v.toFixed(1) + " dBFS"} testID="tuning-ceiling" />
           <Slider label="Release" value={limit.releaseMs} min={BOOST_RELEASE_MS_RANGE[0]} max={BOOST_RELEASE_MS_RANGE[1]} accessibilityStep={BOOST_RELEASE_MS_STEP} onChange={(v) => setLimit((current) => ({ ...current, releaseMs: Math.round(v / BOOST_RELEASE_MS_STEP) * BOOST_RELEASE_MS_STEP }))} format={(v) => v + " ms"} testID="tuning-release" />
         </Card>
+        <Card title="Heartbeat high-pass" style={{ padding: 12, gap: 8 }}>
+          <T size={12} tone="muted">Removes sub-bass before the boost limiter, so the audible thump can get louder.</T>
+          <Btn small variant={highPass.enabled ? "primary" : "plain"} title={highPass.enabled ? "On" : "Off"} onPress={() => setHighPass((current) => ({ ...current, enabled: !current.enabled }))} testID="tuning-highpass-toggle" />
+          <Slider label="Cutoff" value={highPass.hz} min={HIGH_PASS_HZ_RANGE[0]} max={HIGH_PASS_HZ_RANGE[1]} accessibilityStep={1} onChange={(v) => setHighPass((current) => ({ ...current, hz: Math.round(v) }))} format={(v) => v + " Hz"} testID="tuning-highpass" />
+        </Card>
         {NATURE_SOURCES.map((source) => (
           <Card key={source} title={source} style={{ padding: 12, gap: 8 }}>
             {hasTempo(source) && <Slider label="Tempo" value={tempo} min={TEMPO[0]} max={TEMPO[1]} onChange={(v) => setTempo(Math.round(v))} />}
@@ -183,7 +215,7 @@ export function SoundTuning({ audio, volume, mono, onExit }: { audio: GardenAudi
         <Card title="Values">
           <T size={12} style={{ fontFamily: Platform.OS === "web" ? "monospace" : undefined }}>{values}</T>
           <Btn variant="primary" title="Copy values" onPress={copy} testID="tuning-copy" />
-          <Btn title="Reset to the code table" onPress={() => { setGains(RECORDING_GAIN_DB); setLimit(DEFAULT_BOOST_LIMIT); }} testID="tuning-reset" />
+          <Btn title="Reset to the code table" onPress={() => { setGains(RECORDING_GAIN_DB); setLimit(DEFAULT_BOOST_LIMIT); setHighPass(DEFAULT_HIGH_PASS); }} testID="tuning-reset" />
           <Btn title="Back" onPress={onExit} testID="tuning-back" />
         </Card>
       </ScrollView>

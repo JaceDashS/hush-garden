@@ -1060,6 +1060,27 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Steps: move the ceiling and release sliders, press "Copy values", reload, then press "Reset to the code table".
 - Result: the sound follows after the slider rests, the values text holds `BOOST_CEILING_DB` and `BOOST_RELEASE_MS`, the changed values are kept over the reload, and the reset restores the shipped ones.
 
+### Heartbeat Sub Bass Is Removed
+
+- Input: the built heartbeat beats at +18 dB with the 35 Hz high-pass.
+- Steps: filter each beat with `highPass()`, limit it, render 60 per minute and measure the recording with ffmpeg.
+- Result: louder than without the filter at the same trim, with no sound ahead of the thump.
+- Test: `tests/high-pass.test.ts`
+- Checked: 2026-12-22 (-17.0 LUFS without, -15.5 with).
+
+### Other Recordings Are Not Filtered
+
+- Input: any recording without an entry in `RECORDING_HIGH_PASS_HZ`.
+- Steps: decode it.
+- Result: the high-pass leaves it alone.
+- Test: `tests/high-pass.test.ts`
+
+### High Pass Controls In The Tuning Screen
+
+- Input: the development tuning screen with the heartbeat playing.
+- Steps: switch the high-pass off, move the cutoff, reload, then press "Reset to the code table".
+- Result: the sound follows after the control rests, the copied values hold the table (empty when off), the choice is kept over the reload and the reset restores the shipped one.
+
 ### Recordings Without A Boost Are Unchanged
 
 - Input: a rain recording at 0 dB.

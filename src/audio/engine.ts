@@ -15,6 +15,7 @@ import { baseLevel, gainAt, isMono, isSynth, loudnessOf, mixFor, panFor, reachOf
 import { distance, type Point } from "../domain/world";
 import { LIMIT_RANGE, limiterCurve, outputClampCurve } from "./limiter";
 import { SoundLibrary, type SoundFiles } from "./library";
+import { RECORDING_HIGH_PASS_HZ, type RecordingHighPass } from "./highPass";
 import { DEFAULT_BOOST_LIMIT, type BoostLimit } from "./boostLimiter";
 import { RECORDING_GAIN_DB, dbToGain, gainDbOf, type RecordingGains } from "./natureGains";
 import { NaturePlayer } from "./naturePlayer";
@@ -161,6 +162,7 @@ export class GardenAudio {
   private mono = false;
   private recordingGains: RecordingGains = RECORDING_GAIN_DB;
   private boostLimit: BoostLimit = DEFAULT_BOOST_LIMIT;
+  private highPassHz: RecordingHighPass = RECORDING_HIGH_PASS_HZ;
   private tackleSlideBuffer: AudioBuffer | null = null;
   private mixAnalyser: AnalyserNode | null = null;
   private spectrumData: Float32Array | null = null;
@@ -255,7 +257,7 @@ export class GardenAudio {
 
   /** The nature sound files on the device, or null while they are not all there. Nature voices are rebuilt. */
   setSoundFiles(files: SoundFiles | null): void {
-    this.library = files ? new SoundLibrary(files, undefined, this.boostLimit) : null;
+    this.library = files ? new SoundLibrary(files, undefined, this.boostLimit, this.highPassHz) : null;
     this.refresh();
   }
 
@@ -270,6 +272,14 @@ export class GardenAudio {
     if (limit.ceilingDb === this.boostLimit.ceilingDb && limit.releaseMs === this.boostLimit.releaseMs) return;
     this.boostLimit = limit;
     this.library?.setBoostLimit(limit);
+    this.refresh();
+  }
+
+  /** Replaces the per-recording high-pass; used by the development tuning screen. Changed voices are rebuilt. */
+  setRecordingHighPass(table: RecordingHighPass): void {
+    if (JSON.stringify(table) === JSON.stringify(this.highPassHz)) return;
+    this.highPassHz = table;
+    this.library?.setHighPass(table);
     this.refresh();
   }
 
@@ -304,7 +314,7 @@ export class GardenAudio {
 
   /** Changes when the nodes must be rebuilt: noise colour or recording (and whether it is here), oscillator waves. */
   private shapeOf(sound: SpeakerSound): string {
-    return (isSynth(sound) ? sound.noise.color : sound.source + ":" + sound.recording + ":" + this.hasRecording(sound) + ":" + this.boostKey(sound)) + "|" + waves(sound);
+    return (isSynth(sound) ? sound.noise.color : sound.source + ":" + sound.recording + ":" + this.hasRecording(sound) + ":" + this.boostKey(sound) + ":" + (this.highPassHz[sound.recording] ?? 0)) + "|" + waves(sound);
   }
 
   /** Moves the listener; speaker levels and balance follow. */

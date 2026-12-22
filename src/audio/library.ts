@@ -5,6 +5,7 @@
  */
 import type { AudioBuffer, AudioContext } from "react-native-audio-api";
 import { DEFAULT_BOOST_LIMIT, limitBoost, type BoostLimit } from "./boostLimiter";
+import { RECORDING_HIGH_PASS_HZ, highPass, type RecordingHighPass } from "./highPass";
 
 export interface ManifestFile {
   path: string;
@@ -43,9 +44,12 @@ export function isManifest(value: unknown): value is SoundManifest {
   return !!v && typeof v.version === "string" && typeof v.totalBytes === "number" && Array.isArray(v.recordings) && v.recordings.every((r) => typeof r.id === "string" && Array.isArray(r.files));
 }
 
-/** Applies the boost limiter to a freshly decoded buffer. */
-function limited(buffer: AudioBuffer, boost: number, limit: BoostLimit): AudioBuffer {
-  if (boost > 1) limitBoost(Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel)), boost, buffer.sampleRate, limit);
+/** Filters and limits a freshly decoded buffer in place: the high-pass first, so the limiter sees what is left. */
+function prepared(buffer: AudioBuffer, hz: number | undefined, boost: number, limit: BoostLimit): AudioBuffer {
+  if (!hz && !(boost > 1)) return buffer;
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel));
+  if (hz) highPass(channels, hz, buffer.sampleRate);
+  if (boost > 1) limitBoost(channels, boost, buffer.sampleRate, limit);
   return buffer;
 }
 
@@ -53,11 +57,21 @@ export class SoundLibrary {
   private chunks = new Map<string, Promise<AudioBuffer>>();
   private beats = new Map<string, Promise<AudioBuffer[]>>();
 
-  constructor(private files: SoundFiles, private maxChunks = MAX_DECODED_CHUNKS, private limit: BoostLimit = DEFAULT_BOOST_LIMIT) {}
+  constructor(private files: SoundFiles, private maxChunks = MAX_DECODED_CHUNKS, private limit: BoostLimit = DEFAULT_BOOST_LIMIT, private highPassHz: RecordingHighPass = RECORDING_HIGH_PASS_HZ) {}
 
   /** Changes how boosted recordings are limited; everything decoded so far is decoded again when next asked for. */
   setBoostLimit(limit: BoostLimit): void {
     this.limit = limit;
+    this.forget();
+  }
+
+  /** Changes which recordings lose their sub-bass, and below what; decoded audio is dropped as above. */
+  setHighPass(table: RecordingHighPass): void {
+    this.highPassHz = table;
+    this.forget();
+  }
+
+  private forget(): void {
     this.chunks.clear();
     this.beats.clear();
   }
@@ -92,7 +106,7 @@ export class SoundLibrary {
       this.chunks.set(key, cached);
       return cached;
     }
-    const decoded = this.files.source(file.path).then((input) => context.decodeAudioData(input as ArrayBuffer)).then((buffer) => limited(buffer, boost, this.limit));
+    const decoded = this.files.source(file.path).then((input) => context.decodeAudioData(input as ArrayBuffer)).then((buffer) => prepared(buffer, this.highPassHz[id], boost, this.limit));
     decoded.catch(() => this.chunks.delete(key));
     this.chunks.set(key, decoded);
     while (this.chunks.size > this.maxChunks) this.chunks.delete(this.chunks.keys().next().value as string);
@@ -106,7 +120,7 @@ export class SoundLibrary {
     const key = id + "@" + boost;
     let decoded = this.beats.get(key);
     if (!decoded) {
-      decoded = Promise.all(entry.files.map((file) => this.files.source(file.path).then((input) => context.decodeAudioData(input as ArrayBuffer)).then((buffer) => limited(buffer, boost, this.limit))));
+      decoded = Promise.all(entry.files.map((file) => this.files.source(file.path).then((input) => context.decodeAudioData(input as ArrayBuffer)).then((buffer) => prepared(buffer, this.highPassHz[id], boost, this.limit))));
       decoded.catch(() => this.beats.delete(key));
       this.beats.set(key, decoded);
     }
