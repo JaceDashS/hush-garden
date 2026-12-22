@@ -292,6 +292,19 @@ flowchart LR
 - Code: `src-tauri/` (Tauri 2, NSIS installer), `isDesktopApp()` in `src/api/transport.web.ts`.
 - The window loads the bundled web export, so the private garden works offline. HTTP is limited to the API origin in `src-tauri/capabilities/default.json`.
 
+### Desktop Content Security Policy
+
+- Code: `src-tauri/tauri.conf.json` → `app.security.csp` and `dangerousDisableAssetCspModification`; the web policy is in `vercel.json`; `tests/csp.test.ts` keeps the two together.
+- Input: the web policy. Output: the `Content-Security-Policy` header Tauri sends with the bundled pages (`http://tauri.localhost` on Windows).
+- The desktop policy is the web policy plus `ipc:` and `http://ipc.localhost` in `connect-src`, the address the page uses to call the Rust side (HTTP and notification plugins). The asset protocol is not enabled, so it has no source in the policy.
+- Tauri adds hashes of the bundled scripts to `script-src` at build time. It would also add a nonce to `style-src`, which makes the browser ignore `'unsafe-inline'` and block the inline styles React Native Web relies on, so modification of `style-src` only is turned off.
+- `frame-ancestors 'none'` is kept for parity; it has no effect on a top-level window.
+- The policy applies to built apps. `npm run desktop:dev` loads the Expo dev server, which sends no policy, so check policy changes with a release build.
+- The dialogs' pages on jace-s.com follow their own policy inside the frame.
+- Known limit (2026-12-22): the platform API answers 403 to the origin `http://tauri.localhost`, so sign-in, the public garden rooms and the nature sound download do not work in the desktop app. This is a server origin rule, not the policy.
+- Scenario: Input the release app on Windows; steps enter the private garden, open the menu and the Guide; result the garden and dialog render and the app's own page reports no policy violation.
+- All test cases: [Desktop Content Security Policy Scenarios](../../testing/test-cases/app/10-garden.md#desktop-content-security-policy)
+
 ## Equalizer
 
 - Input: a stored or edited equalizer; drag positions on the graph; analyser data.

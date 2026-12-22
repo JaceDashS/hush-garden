@@ -576,7 +576,7 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Knobs, sliders and the equalizer were dragged with a mouse at phone size, not with a finger on a phone. Japanese screens were not looked at.
 - Sound and chat cue by ear on real earphones (the signal was measured in the browser: running context, non-zero level, strongest below 200 Hz).
 - Android: installation, background playback with the screen off, lock screen buttons, vibration, device location.
-- Windows desktop app: login through the HTTP plugin, location prompt, offline start.
+- Windows desktop app: login through the HTTP plugin (refused by the server's origin rule as of 2026-12-22), location prompt, start without a network connection.
 - iPhone: no build.
 
 ## Desktop Chat Focus
@@ -935,3 +935,20 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Input — A development build's test garden.
 - Steps — Enter the test garden, read the Time slider, drag it to 12:00 and wait 35 seconds.
 - Result — It opens at 00:00 with the night tint (shade 0.68) and the moon. At 12:00 the tint is gone and the sun is up, and the slider still reads 12:00 after 35 seconds: the test garden never follows a clock. Checked in Orca's browser 2026-12-15.
+
+## Desktop Content Security Policy
+
+- Design: [Desktop Content Security Policy](../../../design/app/10-garden.md#desktop-content-security-policy).
+
+### Release App Runs Under The Policy
+
+- Input — A Windows release build started with `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`, with a debugger recording `securitypolicyviolation` events and console errors.
+- Steps — Enter the private garden; open the menu; choose Test notification; open Guide and Privacy Policy; from the public garden lobby press Log in without typing anything.
+- Result — Every screen renders with its styles, the notification request is accepted, both dialogs show the jace-s.com pages, the sign-in card renders, and the app's own page reports no violation. Checked 2026-12-22 on WebView2 159: the only violation was the Cloudflare beacon script blocked inside the dialog frame by jace-s.com's own policy. Google's button did not appear (API 403 for the desktop origin); loaded by hand, Google's script and frame passed the policy and Google refused the origin.
+
+### Desktop Policy Follows The Web Policy
+
+- Input — The policies in `vercel.json` and `src-tauri/tauri.conf.json`.
+- Steps — Compare them directive by directive.
+- Result — They differ only by `ipc:` and `http://ipc.localhost` in `connect-src`, and Tauri is told not to modify `style-src`.
+- Test: `tests/csp.test.ts` → "the desktop policy is the web policy plus only the Tauri IPC sources".
