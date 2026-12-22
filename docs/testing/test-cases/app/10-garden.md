@@ -557,6 +557,12 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Result: the speakers start at different moments and the gaps between rings vary between 0.6 and 1.4 s, differently for each speaker; no speaker pulses at a fixed period.
 - Test: "speakers send their sound waves at an uneven pace". Browser check in Chrome 2026-11-14: first rings at 0.35, 0.45 and 0.9 s, gaps between 0.6 and 1.15 s.
 
+### Volume Flipped Between Silent And Full
+- Input: a held speaker without oscillators, its editor open.
+- Steps: click the Sound volume slider at its two ends twelve times at 40 to 300 ms intervals, end on full, and compare each visible ring 250 ms apart; then set it to 0.
+- Result: no visible ring stands still, and a silent speaker shows none. Headless Chrome on the web build 2026-12-22: before the fix up to 5 of 5 rings stood still, after it none in six rounds. The native driver was not run on a device.
+- Test: "stopping a speaker's sound waves rests every ring, and they start again cleanly" (the scheduler; the view behaviour is checked in a browser).
+
 ## Speaker Cabinet At Different Distances
 - Input: a synthesiser speaker in the private garden with its noise volume above zero.
 - Steps: Start outside its sound range, then walk into the ground rings and up to the speaker.

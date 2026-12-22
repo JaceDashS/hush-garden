@@ -6,7 +6,7 @@ import Svg, { Circle, Defs, Ellipse, G, Path, Polygon, RadialGradient, Rect, Sto
 import { NOISE_COLORS, lookOf, loudnessOf, reachOf, waveShape, type NoiseColor, type SourceLook, type SpeakerSound, type Wave } from "../domain/sound";
 import { NATURE_TINT, NatureArt } from "./nature";
 import { GARDEN_SIZE, TILE_HEIGHT, TILE_WIDTH, toScreen } from "../domain/world";
-import { RIPPLE_POOL, RIPPLE_SECONDS, firstRippleDelay, nextRippleInterval } from "./ripple";
+import { RIPPLE_POOL, RIPPLE_SECONDS, startRipples } from "./ripple";
 
 /** Screen size of the whole garden; x is shifted so the left corner starts at 0. */
 export const GROUND_WIDTH = GARDEN_SIZE * TILE_WIDTH;
@@ -118,27 +118,24 @@ export function shadowSize(sound: SpeakerSound): { width: number; height: number
 }
 
 /**
- * Sends rings at an uneven pace: each one after a random wait, starting at a random moment. The rings are a fixed
- * set of animated values used in turn; the set is large enough that a ring has finished before it is reused.
+ * The rings of one speaker: a fixed set of animated values used in turn, large enough that a ring has finished before
+ * it is reused. They are sent only while `active`, and are all at rest otherwise.
  */
-function useRipples(): Animated.Value[] {
+function useRipples(active: boolean): Animated.Value[] {
   const rings = useRef(Array.from({ length: RIPPLE_POOL }, () => new Animated.Value(0))).current;
   useEffect(() => {
-    let next = 0;
-    let timer: ReturnType<typeof setTimeout>;
-    const send = () => {
-      const ring = rings[next];
-      next = (next + 1) % rings.length;
-      ring.setValue(0);
-      Animated.timing(ring, { toValue: 1, duration: RIPPLE_SECONDS * 1000, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE_DRIVER }).start();
-      timer = setTimeout(send, nextRippleInterval() * 1000);
-    };
-    timer = setTimeout(send, firstRippleDelay() * 1000);
-    return () => {
-      clearTimeout(timer);
-      for (const ring of rings) ring.stopAnimation();
-    };
-  }, [rings]);
+    if (!active) return;
+    return startRipples(rings.map((ring) => ({
+      send: () => {
+        ring.setValue(0);
+        Animated.timing(ring, { toValue: 1, duration: RIPPLE_SECONDS * 1000, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE_DRIVER }).start();
+      },
+      rest: () => {
+        ring.stopAnimation();
+        ring.setValue(0);
+      },
+    })));
+  }, [rings, active]);
   return rings;
 }
 
@@ -165,10 +162,11 @@ export const SoundShadow = React.memo(function SoundShadow({ sound }: { id: stri
   const { width, height } = shadowSize(sound);
   const strength = shadowStrength(sound);
   const color = SHADOW_TINT[lookOf(sound)];
-  const rings = useRipples();
-  if (strength <= 0) return null;
+  const rings = useRipples(strength > 0);
+  // 소리가 없어도 물결 뷰는 그대로 둔다. 애니메이션 값에 붙은 뷰가 모두 사라지면 값의 애니메이션이 그 자리에서
+  // 멈춰, 다시 나타날 때 멈춘 물결이 보인다.
   return (
-    <View pointerEvents="none" style={{ width, height }}>
+    <View pointerEvents="none" style={{ width, height, opacity: strength > 0 ? 1 : 0 }}>
       <Svg width={width} height={height} style={{ position: "absolute", left: 0, top: 0 }}>
         <Ellipse cx={width / 2} cy={height / 2} rx={width / 2} ry={height / 2} fill={color} fillOpacity={0.07 + 0.08 * loudnessOf(sound)} />
       </Svg>

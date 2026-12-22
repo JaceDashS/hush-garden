@@ -8,7 +8,7 @@ import { runPatch, type PatchState, type SoundStore } from "../src/audio/patch.t
 import type { SoundManifest } from "../src/audio/library.ts";
 import { BEAT_JITTER, CHUNK_SECONDS, EXTRA_PEAK, FADE_SECONDS, LAYER_SECONDS, layerGain, nextBeat, nextLayers, type Layer } from "../src/audio/bed.ts";
 import { lookOf } from "../src/domain/sound.ts";
-import { RIPPLE_INTERVAL, RIPPLE_POOL, RIPPLE_SECONDS, firstRippleDelay, nextRippleInterval } from "../src/game/ripple.ts";
+import { RIPPLE_INTERVAL, RIPPLE_POOL, RIPPLE_SECONDS, firstRippleDelay, nextRippleInterval, startRipples } from "../src/game/ripple.ts";
 import { parseServerMessage, socketUrl } from "../src/api/socket.ts";
 import { LOCATION_MAX_AGE_MS, LOCATION_STALE_MS, freshCoordinates, roundCoordinate, type LocationSource } from "../src/coordinates.ts";
 import { CHARACTER_KINDS, isCharacterKind, randomCharacter } from "../src/domain/characters.ts";
@@ -1002,4 +1002,21 @@ test("a room announces kind changes of carried structures", () => {
     room: { id: "r", code: "ABC123", name: "Room", hostPeerId: null, hostName: "", hostCountry: { code: "KR", name: "Korea" }, playerCount: 1, maxPlayers: 8 },
   }));
   assert.equal(hello && hello.t === "roomHello" ? hello.structureKindChange : undefined, true);
+});
+
+test("stopping a speaker's sound waves rests every ring, and they start again cleanly", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const log: string[] = [];
+  const rings = [0, 1, 2].map((index) => ({ send: () => log.push("send" + index), rest: () => log.push("rest" + index) }));
+  const stop = startRipples(rings, () => 0.5);
+  t.mock.timers.tick(700);
+  t.mock.timers.tick(1000);
+  stop();
+  // 소리가 0이 되면 이미 보낸 물결까지 모두 되돌리고 더 보내지 않는다.
+  assert.deepEqual(log, ["send0", "send1", "rest0", "rest1", "rest2"]);
+  t.mock.timers.tick(10_000);
+  assert.equal(log.length, 5);
+  log.length = 0;
+  startRipples(rings, () => 0)();
+  assert.deepEqual(log, ["rest0", "rest1", "rest2"]);
 });

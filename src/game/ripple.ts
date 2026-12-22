@@ -20,3 +20,26 @@ export function nextRippleInterval(random: () => number = Math.random): number {
 export function firstRippleDelay(random: () => number = Math.random): number {
   return RIPPLE_INTERVAL[1] * Math.min(1, Math.max(0, random()));
 }
+
+/** One ring of a speaker: `send` starts it from the speaker, `rest` stops it and puts it back there, unseen. */
+export interface RippleRing {
+  send(): void;
+  rest(): void;
+}
+
+/** Sends the rings in turn at an uneven pace until the returned function is called, which rests every ring. */
+export function startRipples(rings: readonly RippleRing[], random: () => number = Math.random): () => void {
+  let next = 0;
+  let timer: ReturnType<typeof setTimeout>;
+  const send = () => {
+    rings[next].send();
+    next = (next + 1) % rings.length;
+    timer = setTimeout(send, nextRippleInterval(random) * 1000);
+  };
+  timer = setTimeout(send, firstRippleDelay(random) * 1000);
+  return () => {
+    clearTimeout(timer);
+    // 멈춘 자리에 남은 물결이 다시 보이지 않도록 처음 상태로 되돌린다.
+    for (const ring of rings) ring.rest();
+  };
+}
