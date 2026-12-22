@@ -320,6 +320,12 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Result: 37.57 and -126.98.
 - Test: "coordinates are rounded to about one kilometre before leaving the device".
 
+## Position Of Now On Entering
+- Input: the browser remembers a position in another city from an hour ago; the player enters a room.
+- Steps: `requestCoordinates()` asks with `maximumAge` 60 s; also a position older than 5 minutes, a failed fix, a refused permission and no answer within the limit.
+- Result: the present position is used; in the other cases no coordinates are sent and the place comes from the IP region.
+- Test: "entering asks for a fresh position and refuses an old or missing one".
+
 ## Noise Loops
 - Input: one second of each noise colour from a fixed random source.
 - Result: all samples within ±1, none silent; brown noise ends where it starts.

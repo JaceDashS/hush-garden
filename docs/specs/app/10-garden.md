@@ -186,7 +186,7 @@ Hush Garden masks surrounding noise. The player walks a small quarter-view garde
 
 - One garden shared by everyone, served by the jace-s API.
 - Entering needs location consent. The consent card says what is used and that chat is recorded.
-- With device location permission the place is the city nearest to the device; otherwise it is estimated from the internet address. Coordinates are rounded to about 1 km before they leave the device. Coordinates and the internet address are never shown.
+- With device location permission the place is the city nearest to where the device is now; a position remembered from earlier is not used. Without permission or a present position it is estimated from the internet address. Coordinates are rounded to about 1 km before they leave the device. Coordinates and the internet address are never shown.
 - The city-level place is shown above every character.
 - Guests can walk and listen. Chat needs a jace-s account login.
 - Speakers can be made, moved, tuned and discarded only by an administrator or an account or role granted the edit permission. Others do not see the speaker buttons.

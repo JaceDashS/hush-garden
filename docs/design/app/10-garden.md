@@ -218,8 +218,9 @@ flowchart LR
 
 - Input: consent, optional coordinates, the account session.
 - Output: a live connection with other players, speakers and chat.
-- Code: `src/api/client.ts` → `HushClient.enter()`, `saveSpeaker()`, `deleteSpeaker()`; `src/api/socket.ts` → `GardenSocket`, `parseServerMessage()`, `socketUrl()`; `src/location.ts` → `requestCoordinates()`; `src/coordinates.ts` → `roundCoordinate()`; flow in `src/screens/Game.tsx`.
+- Code: `src/api/client.ts` → `HushClient.enter()`, `saveSpeaker()`, `deleteSpeaker()`; `src/api/socket.ts` → `GardenSocket`, `parseServerMessage()`, `socketUrl()`; `src/location.ts` → `requestCoordinates()`; `src/coordinates.ts` → `freshCoordinates()`, `roundCoordinate()`; flow in `src/screens/Game.tsx`.
 - Steps: consent card → device location with an 8 s limit, rounded to two decimals, or none → `POST /hush-garden/enter` → WebSocket with the returned ticket → `hello` gives the start position, players and speakers.
+- `freshCoordinates()` asks for a position of now: it passes `maximumAge` `LOCATION_MAX_AGE_MS` (60 s), because `expo-location` on the web otherwise passes `Infinity` and the browser may answer with a position from another place. Android and iOS ignore that option (Android's own limit for low accuracy is 5 s; iOS `requestLocation()` takes none), so a position whose time is older than `LOCATION_STALE_MS` (5 min) is also dropped on every platform. A denied permission, a failed fix, an old position or the 8 s limit all give none, and the server uses the IP region.
 - A lost connection is retried every 3 seconds with a new ticket. Login and logout also re-enter, because the ticket carries the identity.
 - Positions are sent at most every 100 ms. Other characters glide to their reported positions.
 - An editor's speaker change is shown at once and sent 400 ms after the last change. A made speaker is saved when it appears in the hands, a put down speaker when it is put down, and a discarded one is deleted when its animation ends.

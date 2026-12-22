@@ -10,7 +10,7 @@ import { BEAT_JITTER, CHUNK_SECONDS, EXTRA_PEAK, FADE_SECONDS, LAYER_SECONDS, la
 import { lookOf } from "../src/domain/sound.ts";
 import { RIPPLE_INTERVAL, RIPPLE_POOL, RIPPLE_SECONDS, firstRippleDelay, nextRippleInterval } from "../src/game/ripple.ts";
 import { parseServerMessage, socketUrl } from "../src/api/socket.ts";
-import { roundCoordinate } from "../src/coordinates.ts";
+import { LOCATION_MAX_AGE_MS, LOCATION_STALE_MS, freshCoordinates, roundCoordinate, type LocationSource } from "../src/coordinates.ts";
 import { CHARACTER_KINDS, isCharacterKind, randomCharacter } from "../src/domain/characters.ts";
 import { DEFAULT_SETTINGS, deviceLanguage, normalizeSettings, resolveLoadedSettings } from "../src/settings.ts";
 
@@ -105,6 +105,26 @@ test("randomCharacter and resolveLoadedSettings assign and preserve initial char
 test("coordinates are rounded to about one kilometre before leaving the device", () => {
   assert.equal(roundCoordinate(37.566535), 37.57);
   assert.equal(roundCoordinate(-126.97796), -126.98);
+});
+
+test("entering asks for a fresh position and refuses an old or missing one", async () => {
+  const asked: unknown[] = [];
+  const source = (overrides: Partial<LocationSource<number>> = {}, age = 0): LocationSource<number> => ({
+    requestForegroundPermissionsAsync: async () => ({ granted: true }),
+    getCurrentPositionAsync: async (options) => {
+      asked.push(options);
+      return { timestamp: Date.now() - age, coords: { latitude: 37.566535, longitude: 126.97796 } };
+    },
+    ...overrides,
+  });
+  assert.deepEqual(await freshCoordinates(source(), 2), { latitude: 37.57, longitude: 126.98 });
+  // 브라우저가 오래된 캐시를 돌려주지 않도록 나이 제한을 몇 분 안으로 넘긴다.
+  assert.deepEqual(asked, [{ accuracy: 2, maximumAge: LOCATION_MAX_AGE_MS }]);
+  assert.ok(LOCATION_MAX_AGE_MS <= 3 * 60_000);
+  assert.equal(await freshCoordinates(source({}, LOCATION_STALE_MS + 1000), 2), null);
+  assert.equal(await freshCoordinates(source({ getCurrentPositionAsync: async () => { throw new Error("unavailable"); } }), 2), null);
+  assert.equal(await freshCoordinates(source({ requestForegroundPermissionsAsync: async () => ({ granted: false }) }), 2), null);
+  assert.equal(await freshCoordinates(source({ getCurrentPositionAsync: () => new Promise(() => undefined) }), 2, 20), null);
 });
 
 test("noise loops stay within range and brown noise loops without a jump", () => {
