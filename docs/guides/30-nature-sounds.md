@@ -42,10 +42,10 @@ Each recording has its own level trim in dB, keyed by its id, in `src/audio/natu
 2. Open `http://localhost:8095/?sound-tuning` (or the first screen's "Sound tuning (test)" button).
 3. Play, solo or A/B any recordings (also across sources) and drag each one's gain slider. Listen on the kind of device players use.
 4. If a boosted recording sounds rough or still too quiet, adjust the two "Boost limiter" sliders: a higher ceiling is louder, a shorter release is louder and rougher. They act only on recordings above 0 dB.
-5. The heartbeat also has a "Heartbeat high-pass" card: on/off and the cutoff below which its sub-bass is removed (35 Hz shipped). A higher cutoff takes more of the deep rumble that headphones can play.
-6. Press "Copy values". Paste the gain table over `RECORDING_GAIN_DB`, the two constants over `BOOST_CEILING_DB` and `BOOST_RELEASE_MS` in `src/audio/boostLimiter.ts`, and the last table over `RECORDING_HIGH_PASS_HZ` in `src/audio/highPass.ts`. Nothing is rebuilt or downloaded again.
+5. The heartbeat also has a "Heartbeat band" card: each of the high-pass (35 Hz shipped, removes sub-bass) and the low-pass (150 Hz shipped, removes the noise above the thump) has an on/off button and a cutoff slider. A higher trim raises what is left of that noise more than the thump.
+6. Press "Copy values". Paste the gain table over `RECORDING_GAIN_DB`, the two constants over `BOOST_CEILING_DB` and `BOOST_RELEASE_MS` in `src/audio/boostLimiter.ts`, and the last two tables over `RECORDING_HIGH_PASS_HZ` and `RECORDING_LOW_PASS_HZ` in `src/audio/bandLimit.ts`. Nothing is rebuilt or downloaded again.
 
-A boosted recording's peaks are held on their own, so past some gain it gets denser rather than louder, and close to the speaker the master limiter takes back part of the gain. The heartbeat has almost no energy above 200 Hz (measured about -50 LUFS there, 2026-12-22), so small phone and laptop speakers stay quiet whatever the gain. Removing the sub-bass makes the beat louder but adds nothing above 200 Hz.
+A boosted recording's peaks are held on their own, so past some gain it gets denser rather than louder, and close to the speaker the master limiter takes back part of the gain. The heartbeat has almost no energy above 200 Hz (measured about -50 LUFS there, 2026-12-22), so small phone and laptop speakers stay quiet whatever the gain. With the shipped band the recording has next to nothing above 200 Hz; small speakers hear mostly what the master limiter adds when the speaker is close.
 
 - Input: the heartbeat is much quieter than rain.
 - Steps: run the screen → A = heartbeat, B = rain → raise the heartbeat gain while switching → copy the values → paste into `natureGains.ts`.

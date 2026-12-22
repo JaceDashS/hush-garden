@@ -1065,21 +1065,29 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Input: the built heartbeat beats at +18 dB with the 35 Hz high-pass.
 - Steps: filter each beat with `highPass()`, limit it, render 60 per minute and measure the recording with ffmpeg.
 - Result: louder than without the filter at the same trim, with no sound ahead of the thump.
-- Test: `tests/high-pass.test.ts`
+- Test: `tests/band-limit.test.ts`
 - Checked: 2026-12-22 (-17.0 LUFS without, -15.5 with).
 
 ### Other Recordings Are Not Filtered
 
-- Input: any recording without an entry in `RECORDING_HIGH_PASS_HZ`.
+- Input: any recording without an entry in `RECORDING_HIGH_PASS_HZ` or `RECORDING_LOW_PASS_HZ`.
 - Steps: decode it.
-- Result: the high-pass leaves it alone.
-- Test: `tests/high-pass.test.ts`
+- Result: the filters leave it alone.
+- Test: `tests/band-limit.test.ts`
 
-### High Pass Controls In The Tuning Screen
+### Heartbeat Is Only The Thump
+
+- Input: the built heartbeat beats at +18 dB with the 35 Hz high-pass and the 150 Hz low-pass.
+- Steps: filter and limit each beat, render 60 per minute, measure the recording above 150 Hz between the thumps.
+- Result: the noise there is lower than with the high-pass alone, the thump is as loud, and nothing sounds ahead of it.
+- Test: `tests/band-limit.test.ts`
+- Checked: 2026-12-22 (-15.5 LUFS with and without the low-pass; 150 Hz and up between thumps -43.2 dB without, -47.9 dB with).
+
+### Band Controls In The Tuning Screen
 
 - Input: the development tuning screen with the heartbeat playing.
-- Steps: switch the high-pass off, move the cutoff, reload, then press "Reset to the code table".
-- Result: the sound follows after the control rests, the copied values hold the table (empty when off), the choice is kept over the reload and the reset restores the shipped one.
+- Steps: switch a filter off, move the other cutoff, reload, then press "Reset to the code table".
+- Result: the sound follows after the control rests, the copied values hold both tables (a table is empty when its filter is off), the choice is kept over the reload and the reset restores the shipped one.
 
 ### Recordings Without A Boost Are Unchanged
 
