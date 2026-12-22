@@ -1162,3 +1162,24 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Result: the running speed.
 - Test: `tests/follow.test.ts`
 
+## Live Speaker Edit Scenarios
+
+- Design: [Speaker Editor](../../design/app/10-garden.md#speaker-editor)
+
+### Drag Is Heard While It Goes On
+- Input: a room, one player dragging a speaker's volume for 2 s, another player listening.
+- Steps: the editor saves the first value at once and the latest one every 100 ms.
+- Result: the listener's volume follows during the drag and ends at the released value.
+- Test: `tests/speakerSave.test.ts` → "a continuous drag is sent at once, then every interval, ending with the last value"
+
+### Older Echo Does Not Move The Control Back
+- Input: a broadcast carrying a value older than the one now under the editor's finger.
+- Steps: the list is merged with the local speaker.
+- Result: the local name and sound stay; position and owner are taken from the server. 2 s after the last send the broadcast applies as it is.
+- Test: `tests/speakerSave.test.ts` → "a stale echo keeps the newer local name and sound but takes the rest"
+
+### Speaker Removed Or Taken Over
+- Input: a value waiting to be sent when the speaker is discarded, or another player picks it up.
+- Steps: the waiting value is dropped.
+- Result: nothing more is sent for it and later broadcasts apply as they are.
+- Test: `tests/speakerSave.test.ts` → "removing a speaker cancels the value still waiting", "broadcasts apply as they are once another player takes the speaker"

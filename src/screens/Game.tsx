@@ -86,6 +86,7 @@ import { LATE_JOIN_MS, PARACHUTE_LAND_MS, PARACHUTE_MS } from "../domain/spawn";
 import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, TACKLE_MS, TACKLE_SPEED, tackleTarget, type ImpactRole } from "../domain/tackle";
 import { EMOTE_CHOICES, EMOTE_COOLDOWN_MS, EMOTE_DURATION_MS, EMOTE_ICONS, type ActiveEmote, type Emote } from "../domain/emotes";
 import type { TextKey } from "../domain/text";
+import { ROOM_SAVE_INTERVAL_MS, SpeakerSaves } from "../domain/speakerSave";
 import { FOLLOW_IDLE_MS, followStep, remoteTarget, type RemoteTarget } from "../domain/follow";
 import { GARDEN_SIZE, TILE_WIDTH, WALK_SPEED, clampToGarden, distance, keysToInput, step, toGarden, toScreen, updateMovementKey, type Point } from "../domain/world";
 import { Scene, groundSpotFor, type Actor, type CarriedStructureLook, type ChatRipple, type Marker, type StructurePlacement } from "../game/Scene";
@@ -1702,7 +1703,7 @@ export function Game({
           break;
         }
         case "speakers":
-          setPublicSpeakers(message.speakers);
+          setPublicSpeakers((current) => speakerSaves.keepLocal(message.speakers, current));
           break;
         case "hold": {
           if (message.playerId === myId.current) {
@@ -1726,6 +1727,7 @@ export function Game({
               roomSocket.current?.release(message.id);
             }
           } else {
+            speakerSaves.forget(message.id);
             setOthers((cur) => (cur[message.playerId] ? { ...cur, [message.playerId]: { ...cur[message.playerId], carrying: message.id } } : cur));
             const other = othersRef.current[message.playerId];
             const speaker = placedRef.current.find((item) => item.id === message.id);
@@ -1850,7 +1852,7 @@ export function Game({
           for (const move of message.moves) if (move.id !== myId.current) targets.current[move.id] = remoteTarget(targets.current[move.id], move, Date.now());
           break;
         case "speakers":
-          setPublicSpeakers(message.speakers);
+          setPublicSpeakers((current) => speakerSaves.keepLocal(message.speakers, current));
           break;
         case "hold": {
           if (message.playerId === myId.current) {
@@ -1874,6 +1876,7 @@ export function Game({
               socket.current?.release(message.id);
             }
           } else {
+            speakerSaves.forget(message.id);
             setOthers((current) => (current[message.playerId] ? { ...current, [message.playerId]: { ...current[message.playerId], carrying: message.id } } : current));
             const other = othersRef.current[message.playerId];
             const speaker = placedRef.current.find((item) => item.id === message.id);
@@ -1969,6 +1972,7 @@ export function Game({
       setCarryId(null);
       setEditing(false);
       setPublicSpeakers([]);
+      speakerSaves.clear();
       setOthers({});
       void audio.pause().catch(() => undefined);
       setPlaying(false);
@@ -2136,31 +2140,29 @@ export function Game({
   }, []);
 
   // --- speakers ----------------------------------------------------------------------------------------------
-  const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
-  const pushPublic = useCallback(
-    (speaker: Speaker) => {
-      clearTimeout(saveTimers.current[speaker.id]);
-      saveTimers.current[speaker.id] = setTimeout(() => {
-        if (isRoom) {
-          roomSocket.current?.saveSpeaker(speaker);
-        } else {
-          client.saveSpeaker(speaker).catch((cause) =>
-            flash(cause instanceof ApiError && cause.status === 403 ? "notice.noPermission" : "notice.saveFailed"),
-          );
-        }
-      }, isRoom ? 150 : SAVE_DELAY_MS);
-    },
-    [client, flash, isRoom],
-  );
+  const sendSpeakerRef = useRef<(speaker: Speaker) => void>(() => undefined);
+  sendSpeakerRef.current = (speaker) => {
+    if (isRoom) {
+      roomSocket.current?.saveSpeaker(speaker);
+    } else {
+      client.saveSpeaker(speaker).catch((cause) =>
+        flash(cause instanceof ApiError && cause.status === 403 ? "notice.noPermission" : "notice.saveFailed"),
+      );
+    }
+  };
+  // The public garden saves over HTTP, one request at a time, so it sends less often than a room.
+  const saveIntervalRef = useRef(SAVE_DELAY_MS);
+  saveIntervalRef.current = isRoom ? ROOM_SAVE_INTERVAL_MS : SAVE_DELAY_MS;
+  const [speakerSaves] = useState(() => new SpeakerSaves((speaker) => sendSpeakerRef.current(speaker), () => saveIntervalRef.current));
 
   const changeSpeakers = useCallback(
     (next: Speaker[], changedId?: string) => {
       if (!online) return onGarden({ ...gardenRef.current, speakers: next });
       setPublicSpeakers(next);
       const changed = next.find((speaker) => speaker.id === changedId);
-      if (changed) pushPublic(changed);
+      if (changed) speakerSaves.push(changed);
     },
-    [online, onGarden, pushPublic],
+    [online, onGarden, speakerSaves],
   );
   changeSpeakersRef.current = changeSpeakers;
 
@@ -2471,7 +2473,7 @@ export function Game({
       setCarryId(null);
       if (!online) return onGarden({ ...gardenRef.current, speakers: removeSpeaker(placedRef.current, id) });
       setPublicSpeakers(removeSpeaker(placedRef.current, id));
-      clearTimeout(saveTimers.current[id]);
+      speakerSaves.forget(id);
       if (isRoom) {
         roomSocket.current?.deleteSpeaker(id);
       } else {
