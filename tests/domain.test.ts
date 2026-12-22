@@ -15,6 +15,7 @@ import { DEFAULT_TEMPO, RECORDINGS, TEMPO, defaultRecording } from "../src/domai
 import { MAX_OSCILLATORS, MAX_PAN, MAX_SPEAKERS, NATURE_SOURCES, beatPeriodMs, natureIntensity, REACH, WAVES, audibleCount, baseLevel, defaultSound, gainAt, isMono, isSynth, lookOf, loudnessAt, loudnessOf, mixFor, normalizeSound, reachOf, waveShape, withMono, withSource, type Speaker, type SpeakerSound, type SynthSound } from "../src/domain/sound.ts";
 import { FLICK_MS, GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, SCREEN_PX_PER_TILE, TACKLE_START_MAX, flickDirection, joystickToInput, keysToInput, nextZoom, step, stickStage, toGarden, toScreen, trackStick, updateMovementKey, zoomDeltaFromKey, type StickTrack } from "../src/domain/world.ts";
 import { TACKLE_EFFECT_MS, TACKLE_MS, slidePose, tackleDust, tackleTarget } from "../src/domain/tackle.ts";
+import { carriedState, heldSoundOf, speakerIdsBeingPutDown } from "../src/domain/carried.ts";
 import { PARACHUTE_HEIGHT, PARACHUTE_LAND_MS, PARACHUTE_MS, parachuteAt } from "../src/domain/spawn.ts";
 import { CAMPFIRE_MAX_LIGHT, SUNRISE, SUNSET, campfireLightStrength, coverArea, daylightAt, DEFAULT_SKY_ARC, skyArcPoint, skyBodyAt, daylightNow, lightPool, minutesOfDay, roomMinutesOfDay } from "../src/domain/daylight.ts";
 import {
@@ -1262,4 +1263,38 @@ test("keyboard shortcut catalog groups all shortcuts with localized labels in ev
       }
     }
   }
+});
+
+const campfire = (level: number, ownerKey?: string): Speaker => ({ id: "fire", name: "", x: 1, y: 1, ownerKey, sound: normalizeSound({ source: "campfire", level, oscillators: [] }) });
+
+test("a speaker being put down keeps its own sound, so a silent campfire stays out", () => {
+  // 내려놓는 동안에는 손에 든 스피커가 없어도 동작이 지닌 상태로 그린다.
+  const out = carriedState({ sound: heldSoundOf(campfire(0), []) }, undefined);
+  assert.deepEqual(out, { carryingLevel: 0, carryingLoudness: 0, carryingTempo: undefined, grayscaleProp: false });
+  const heart = heldSoundOf({ id: "heart", name: "", x: 1, y: 1, sound: normalizeSound({ source: "heartbeat", level: 0.3, tempo: 90, oscillators: [] }) }, []);
+  assert.equal(carriedState({ sound: heart }, undefined).carryingTempo, 90);
+  assert.equal(carriedState({ sound: heart }, undefined).carryingLevel, 0.3);
+});
+
+test("a thrown away speaker keeps its sound after it left the list, and a held one uses its current sound", () => {
+  const atStart = heldSoundOf(campfire(0.5), []);
+  assert.equal(carriedState({ sound: atStart }, heldSoundOf(undefined, [])).carryingLevel, 0.5);
+  assert.equal(carriedState(undefined, heldSoundOf(campfire(0.8), [])).carryingLevel, 0.8);
+  assert.equal(carriedState(undefined, undefined).carryingLevel, undefined);
+  assert.equal(carriedState(undefined, undefined).grayscaleProp, false);
+});
+
+test("a blocked owner's speaker is grayscale and gives no light while held or in an action", () => {
+  const blocked = heldSoundOf(campfire(1, "owner-a"), ["owner-a"]);
+  for (const state of [carriedState({ sound: blocked }, undefined), carriedState(undefined, blocked)]) {
+    assert.equal(state.grayscaleProp, true);
+    assert.equal(state.carryingLoudness, 0);
+    assert.equal(state.carryingLevel, 1);
+  }
+});
+
+test("only speakers another present player is putting down are left off the ground", () => {
+  const sound = heldSoundOf(campfire(0), []);
+  const actions = { a: { name: "putDown", sound }, b: { name: "lift", sound }, c: { name: "putDown" }, gone: { name: "putDown", sound }, d: undefined };
+  assert.deepEqual(speakerIdsBeingPutDown(actions, { a: {}, b: {}, c: {}, d: {} }), ["fire"]);
 });

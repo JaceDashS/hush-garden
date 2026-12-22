@@ -45,6 +45,7 @@ import { StructureEditor, type StructureEditorHandle } from "../components/Struc
 import { clearPatch, startPatch, usePatchState } from "../audio/patchSession";
 import { API_ORIGIN, TEST_GARDEN } from "../config";
 import { actionDuration, actionKindOf, liftTravel, type ActionName, type GroundSpot } from "../domain/actions";
+import { carriedState, heldSoundOf, speakerIdsBeingPutDown, type HeldSound } from "../domain/carried";
 import { PICK_UP_TILES, resolveChatColor } from "../domain/characters";
 import { BUBBLE_MS, CHAT_MAX_LENGTH, CHAT_RANGE, appendChatEntry, cleanMessage, cueFor, inChatRange, shouldNotifyNearbyChat, type ChatEntry } from "../domain/chat";
 import {
@@ -78,7 +79,7 @@ import {
   type StructureEdits,
 } from "../domain/chairs";
 import { addSpeaker, applyPreset, deletePreset, moveSpeaker, removeSpeaker, resetGarden, savePreset, updateSpeaker, type MyGarden } from "../domain/garden";
-import { MAX_SPEAKERS, audibleCount, baseLevel, defaultSound, lookOf, loudnessOf, soundTempo, type Speaker, type SpeakerSound } from "../domain/sound";
+import { MAX_SPEAKERS, audibleCount, defaultSound, lookOf, type Speaker, type SpeakerSound } from "../domain/sound";
 import { MAX_STAMINA, RUN_SPEED, initialStaminaState, spendTackleStamina, stepStamina, type StaminaState } from "../domain/stamina";
 import { TEST_GARDEN_START_MINUTES, TEST_TIME_STEP, daylightAt, daylightNow, formatClock, type Daylight, type RoomTime } from "../domain/daylight";
 import { LATE_JOIN_MS, PARACHUTE_LAND_MS, PARACHUTE_MS } from "../domain/spawn";
@@ -465,8 +466,10 @@ export function Game({
   const heldIds = useMemo(() => {
     const set = new Set<string>(heldByOther.keys());
     if (carryId) set.add(carryId);
+    // 남이 내려놓는 중인 스피커는 동작이 끝날 때까지 손에 든 모습만 그린다.
+    for (const id of speakerIdsBeingPutDown(remoteActions, others)) set.add(id);
     return set;
-  }, [heldByOther, carryId]);
+  }, [heldByOther, carryId, remoteActions, others]);
   const speakers = useMemo(() => {
     if (!carryId && heldByOther.size === 0) return placed;
     return placed.map((speaker) => {
@@ -1043,9 +1046,9 @@ export function Game({
     return () => cancelAnimationFrame(frame);
   }, [audio, clearSeatApproach, isLocalTest, isRoom, standUp, triggerBonkEffect]);
 
-  const play = useCallback((name: ActionName, look: ActionLook, after: () => void, ground?: GroundSpot, spot?: Point, placement?: StructurePlacement) => {
+  const play = useCallback((name: ActionName, look: ActionLook, after: () => void, ground?: GroundSpot, spot?: Point, placement?: StructurePlacement, sound?: HeldSound) => {
     acting.current = true;
-    setAction({ name, startedAt: Date.now(), look, ground, spot, placement });
+    setAction({ name, startedAt: Date.now(), look, ground, spot, placement, sound });
     setTimeout(() => {
       if (!alive.current) return;
       acting.current = false;
@@ -1054,9 +1057,9 @@ export function Game({
     }, actionDuration(actionKindOf(settingsRef.current.character, settingsRef.current.customCharacter), name));
   }, []);
 
-  const playRemote = useCallback((playerId: string, kind: ReturnType<typeof actionKindOf>, name: ActionName, look: ActionLook, ground?: GroundSpot, placement?: StructurePlacement) => {
+  const playRemote = useCallback((playerId: string, kind: ReturnType<typeof actionKindOf>, name: ActionName, look: ActionLook, ground?: GroundSpot, placement?: StructurePlacement, sound?: HeldSound) => {
     clearTimeout(remoteTimers.current[playerId]);
-    setRemoteActions((current) => ({ ...current, [playerId]: { name, startedAt: Date.now(), look, ground, placement } }));
+    setRemoteActions((current) => ({ ...current, [playerId]: { name, startedAt: Date.now(), look, ground, placement, sound } }));
     remoteTimers.current[playerId] = setTimeout(() => {
       delete remoteTimers.current[playerId];
       if (!alive.current) return;
@@ -1068,6 +1071,10 @@ export function Game({
       });
     }, actionDuration(kind, name));
   }, []);
+
+  /** The sound of the speaker another player holds, for an action message that only names how it looks. */
+  const remoteHeldSound = useCallback((id: string | undefined) =>
+    heldSoundOf(placedRef.current.find((speaker) => speaker.id === id), roomBlocksRef.current.blockedOwnerKeys), []);
 
   const dropStructureRef = useRef<(spot?: Point) => void>(() => undefined);
   const stunPlayer = useCallback(() => {
@@ -1256,7 +1263,7 @@ export function Game({
         }
         case "action": {
           const other = othersRef.current[fromPeerId];
-          if (other) playRemote(fromPeerId, actionKindOf(other.character, other.custom), message.name, message.look);
+          if (other) playRemote(fromPeerId, actionKindOf(other.character, other.custom), message.name, message.look, undefined, undefined, remoteHeldSound(other.carrying));
           break;
         }
         case "chat": {
@@ -1701,7 +1708,7 @@ export function Game({
               acting.current = true;
               const kind = actionKindOf(settingsRef.current.character, settingsRef.current.customCharacter);
               const ground = groundSpotFor(meRef.current, speaker, facingRef.current);
-              setAction({ name: "lift", startedAt: Date.now(), look: lookOf(speaker.sound), ground, spot: { x: speaker.x, y: speaker.y } });
+              setAction({ name: "lift", startedAt: Date.now(), look: lookOf(speaker.sound), ground, spot: { x: speaker.x, y: speaker.y }, sound: heldSoundOf(speaker, roomBlocksRef.current.blockedOwnerKeys) });
               setTimeout(() => {
                 if (!alive.current) return;
                 acting.current = false;
@@ -1716,7 +1723,7 @@ export function Game({
             const speaker = placedRef.current.find((item) => item.id === message.id);
             if (other && speaker) {
               const otherFacing = message.facing ?? motionRef.current[message.playerId]?.facing ?? 1;
-              playRemote(message.playerId, actionKindOf(other.character, other.custom), "lift", lookOf(speaker.sound), groundSpotFor(other, speaker, otherFacing));
+              playRemote(message.playerId, actionKindOf(other.character, other.custom), "lift", lookOf(speaker.sound), groundSpotFor(other, speaker, otherFacing), undefined, heldSoundOf(speaker, roomBlocksRef.current.blockedOwnerKeys));
             }
           }
           break;
@@ -1739,7 +1746,7 @@ export function Game({
               const speaker = placedRef.current.find((item) => item.id === message.id);
               if (other && speaker) {
                 const otherFacing = message.facing ?? motionRef.current[message.playerId]?.facing ?? 1;
-                playRemote(message.playerId, actionKindOf(other.character, other.custom), "putDown", lookOf(speaker.sound), groundSpotFor(other, { x: message.x, y: message.y }, otherFacing));
+                playRemote(message.playerId, actionKindOf(other.character, other.custom), "putDown", lookOf(speaker.sound), groundSpotFor(other, { x: message.x, y: message.y }, otherFacing), undefined, heldSoundOf(speaker, roomBlocksRef.current.blockedOwnerKeys));
               }
             }
           } else if (message.x == null && message.y == null) {
@@ -1849,7 +1856,7 @@ export function Game({
               acting.current = true;
               const kind = actionKindOf(settingsRef.current.character, settingsRef.current.customCharacter);
               const ground = groundSpotFor(meRef.current, speaker, facingRef.current);
-              setAction({ name: "lift", startedAt: Date.now(), look: lookOf(speaker.sound), ground, spot: { x: speaker.x, y: speaker.y } });
+              setAction({ name: "lift", startedAt: Date.now(), look: lookOf(speaker.sound), ground, spot: { x: speaker.x, y: speaker.y }, sound: heldSoundOf(speaker, roomBlocksRef.current.blockedOwnerKeys) });
               setTimeout(() => {
                 if (!alive.current) return;
                 acting.current = false;
@@ -1864,7 +1871,7 @@ export function Game({
             const speaker = placedRef.current.find((item) => item.id === message.id);
             if (other && speaker) {
               const otherFacing = message.facing ?? motionRef.current[message.playerId]?.facing ?? 1;
-              playRemote(message.playerId, actionKindOf(other.character, other.custom), "lift", lookOf(speaker.sound), groundSpotFor(other, speaker, otherFacing));
+              playRemote(message.playerId, actionKindOf(other.character, other.custom), "lift", lookOf(speaker.sound), groundSpotFor(other, speaker, otherFacing), undefined, heldSoundOf(speaker, roomBlocksRef.current.blockedOwnerKeys));
             }
           }
           break;
@@ -1887,7 +1894,7 @@ export function Game({
               const speaker = placedRef.current.find((item) => item.id === message.id);
               if (other && speaker) {
                 const otherFacing = message.facing ?? motionRef.current[message.playerId]?.facing ?? 1;
-                playRemote(message.playerId, actionKindOf(other.character, other.custom), "putDown", lookOf(speaker.sound), groundSpotFor(other, { x: message.x, y: message.y }, otherFacing));
+                playRemote(message.playerId, actionKindOf(other.character, other.custom), "putDown", lookOf(speaker.sound), groundSpotFor(other, { x: message.x, y: message.y }, otherFacing), undefined, heldSoundOf(speaker, roomBlocksRef.current.blockedOwnerKeys));
               }
             }
           }
@@ -1895,7 +1902,7 @@ export function Game({
         case "action":
           if (message.playerId !== myId.current) {
             const other = othersRef.current[message.playerId];
-            if (other) playRemote(message.playerId, actionKindOf(other.character, other.custom), message.name, message.look);
+            if (other) playRemote(message.playerId, actionKindOf(other.character, other.custom), message.name, message.look, undefined, undefined, remoteHeldSound(other.carrying));
           }
           break;
         case "look":
@@ -2169,7 +2176,7 @@ export function Game({
       return;
     }
     setCarryId(speaker.id);
-    play("lift", lookOf(speaker.sound), () => undefined, groundSpotFor(meRef.current, speaker, facing), { x: speaker.x, y: speaker.y });
+    play("lift", lookOf(speaker.sound), () => undefined, groundSpotFor(meRef.current, speaker, facing), { x: speaker.x, y: speaker.y }, undefined, heldSoundOf(speaker, roomBlocksRef.current.blockedOwnerKeys));
   };
 
   const putDown = () => {
@@ -2184,7 +2191,7 @@ export function Game({
     play("putDown", lookOf(carried.sound), () => {
       setCarryId(null);
       if (placedRef.current.some((speaker) => speaker.id === id)) changeSpeakers(moveSpeaker(placedRef.current, id, spot), id);
-    }, groundSpotFor(meRef.current, spot, facing), spot);
+    }, groundSpotFor(meRef.current, spot, facing), spot, undefined, heldSoundOf(carried, roomBlocksRef.current.blockedOwnerKeys));
   };
 
   const showChair = !online || (roomStructureBuild && roomChairs !== undefined);
@@ -2462,7 +2469,7 @@ export function Game({
       } else {
         client.deleteSpeaker(id).catch(() => flash("notice.deleteFailed"));
       }
-    });
+    }, undefined, undefined, undefined, heldSoundOf(carried, roomBlocksRef.current.blockedOwnerKeys));
   };
 
   /* Temporarily disabled with the toy hammer button.
@@ -2630,6 +2637,7 @@ export function Game({
       const blocked = roomBlocks.blockedPeerIds.includes(player.id);
       const seatChairId = seatByPeer[player.id];
       const seatedChair = seatChairId ? chairById.get(seatChairId) : undefined;
+      const sound = carriedState(remoteAction, heldSoundOf(held, roomBlocks.blockedOwnerKeys));
       return {
         id: player.id,
         x: seatedChair ? seatedChair.x : player.x,
@@ -2646,13 +2654,11 @@ export function Game({
         seatApproach: seatedChair ? player.seatApproach : undefined,
         muted: player.muted,
         grayscale: blocked,
-        grayscaleProp: blocked || (!!held && mutedSpeakerIds.has(held.id)),
         bonk: blocked ? undefined : bonks[player.id],
         spawnedAt: spawns[player.id],
         carrying: remoteAction ? undefined : held ? lookOf(held.sound) : undefined,
-        carryingLoudness: held ? loudnessOf(held.sound) : undefined,
-        carryingLevel: held ? baseLevel(held.sound) : undefined,
-        carryingTempo: held ? soundTempo(held.sound) : undefined,
+        ...sound,
+        grayscaleProp: blocked || sound.grayscaleProp,
         carryingStructure: remoteAction ? undefined : structureLook(player.carryingStructure),
         action: remoteAction,
       };
@@ -2677,11 +2683,8 @@ export function Game({
       bonk: bonks.me,
       spawnedAt: spawns.me,
       carrying: action ? undefined : carried ? lookOf(carried.sound) : undefined,
-      carryingLoudness: carried ? loudnessOf(carried.sound) : undefined,
-      carryingLevel: carried ? baseLevel(carried.sound) : undefined,
-      carryingTempo: carried ? soundTempo(carried.sound) : undefined,
+      ...carriedState(action, heldSoundOf(carried, roomBlocks.blockedOwnerKeys)),
       carryingStructure: action ? undefined : structureLook(carriedStructure),
-      grayscaleProp: !!carried && mutedSpeakerIds.has(carried.id),
       action,
     });
     return list;

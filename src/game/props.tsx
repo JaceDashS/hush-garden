@@ -4,6 +4,7 @@ import { View } from "react-native";
 import Svg, { Circle, Ellipse, G, Path, Rect } from "react-native-svg";
 import type { FxKind, PropForm, PropState } from "../domain/actions";
 import type { SourceLook } from "../domain/sound";
+import { GardenSvg } from "./GardenSvg";
 import { SPEAKER_SIZE, SourceArt } from "./sprites";
 
 const INK = "#4a4038";
@@ -12,31 +13,31 @@ const FOOT = { x: SPEAKER_SIZE.width / 2, y: 70 };
 
 function EggArt() {
   return (
-    <Svg width={SPEAKER_SIZE.width} height={SPEAKER_SIZE.height} viewBox="0 0 60 76" pointerEvents="none">
+    <GardenSvg width={SPEAKER_SIZE.width} height={SPEAKER_SIZE.height} viewBox="0 0 60 76" pointerEvents="none">
       <Ellipse cx={30} cy={44} rx={19} ry={25} fill="#fffaf2" stroke={INK} strokeWidth={2.5} />
       <Ellipse cx={23} cy={33} rx={4} ry={7} fill="#ffffff" opacity={0.8} />
       <Circle cx={36} cy={52} r={3} fill="#ffe08a" />
       <Circle cx={25} cy={56} r={2.2} fill="#ffc2cf" />
-    </Svg>
+    </GardenSvg>
   );
 }
 
 function YarnArt() {
   return (
-    <Svg width={SPEAKER_SIZE.width} height={SPEAKER_SIZE.height} viewBox="0 0 60 76" pointerEvents="none">
+    <GardenSvg width={SPEAKER_SIZE.width} height={SPEAKER_SIZE.height} viewBox="0 0 60 76" pointerEvents="none">
       <Circle cx={30} cy={46} r={23} fill="#ff9eb5" stroke={INK} strokeWidth={2.5} />
       <Path d="M11 40 q19 -16 38 2 M9 50 q21 -14 42 2 M16 62 q14 -22 30 -34 M30 23 q12 20 6 44" stroke="#e9728f" strokeWidth={2.2} fill="none" strokeLinecap="round" />
       <Path d="M48 62 q8 6 4 10" stroke="#e9728f" strokeWidth={2.2} fill="none" strokeLinecap="round" />
-    </Svg>
+    </GardenSvg>
   );
 }
 
 function LeafArt() {
   return (
-    <Svg width={SPEAKER_SIZE.width} height={SPEAKER_SIZE.height} viewBox="0 0 60 76" pointerEvents="none">
+    <GardenSvg width={SPEAKER_SIZE.width} height={SPEAKER_SIZE.height} viewBox="0 0 60 76" pointerEvents="none">
       <Path d="M30 70 q-26 -22 0 -52 q26 30 0 52 z" fill="#8fd6b4" stroke={INK} strokeWidth={2.5} strokeLinejoin="round" />
       <Path d="M30 66 v-40 M30 52 l-8 -8 M30 44 l8 -8" stroke="#5fb893" strokeWidth={2} fill="none" strokeLinecap="round" />
-    </Svg>
+    </GardenSvg>
   );
 }
 

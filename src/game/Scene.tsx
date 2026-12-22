@@ -21,6 +21,7 @@ import { DECORATION_SIZES, DecorationArt } from "./DecorationArt";
 import type { ActiveEmote } from "../domain/emotes";
 import { EmoteOverlay, useReducedEmoteMotion } from "./EmoteOverlay";
 import { GrayscaleContext } from "./GardenSvg";
+import type { HeldSound } from "../domain/carried";
 import { DaylightLayer, SKY_CLEAR_RADIUS, SkyBodyView, type Clearing, type LightSpot } from "./Daylight";
 import { campfireLightStrength, coverArea, skyArcPoint, skyBodyAt, type Daylight } from "../domain/daylight";
 import { GROUND_OFFSET_X, Ground, SPEAKER_SIZE, SoundShadow, SourceArt, TREES, TREE_SIZE, Tree, shadowSize } from "./sprites";
@@ -43,7 +44,7 @@ export interface Actor {
   carryingTempo?: number;
   /** 머리 위로 들고 있는 의자나 장식의 모습이다. */
   carryingStructure?: CarriedStructureLook;
-  action?: { name: ActionName; startedAt: number; look: SourceLook | CarriedStructureLook; ground?: GroundSpot; placement?: StructurePlacement };
+  action?: { name: ActionName; startedAt: number; look: SourceLook | CarriedStructureLook; ground?: GroundSpot; placement?: StructurePlacement; sound?: HeldSound };
   bubble?: string;
   emote?: ActiveEmote;
   /** Which of the ten characters to draw. */

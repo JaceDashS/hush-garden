@@ -405,6 +405,25 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Result: a lift button appears beside the speaker only within 1.6 tiles and only with free hands; after lifting, the speaker is overhead with the arms up while the feet keep stepping, and put down and edit buttons appear beside the character; after putting down the speaker stands one step in front and the lift button is back.
 - Test: "a carrying character keeps its arms up while its feet keep stepping", "a lifted speaker rises from the ground in front to overhead". Browser check 2026-11-12 at phone size: lift button beside the speaker, then put down and edit under the character.
 
+### Silent Campfire Put Down By Another Player
+- Input: two players in one public garden; player A holds a campfire at volume 0.
+- Steps: A presses put down while B watches.
+- Result: B sees bare logs with one line of smoke in A's hands and then on the ground, never flames, sparks or orange light, and only one campfire at any moment.
+- Test: `tests/domain.test.ts`, "a speaker being put down keeps its own sound, so a silent campfire stays out", "only speakers another present player is putting down are left off the ground".
+- Browser check 2026-12-22 (two headless Chrome pages against a local API, the watching page sampled every 30 ms): at volume 0 no frame showed flames and there was one campfire throughout the put down, lift and discard; before the fix the put down showed flames in 15 frames and two campfires. At volume 1 the flames were there in every frame of the put down and lift.
+
+### Discard Keeps The Sound
+- Input: a nature source at volume 0.5 is thrown away; the server removes it before a watcher's animation ends.
+- Steps: the watcher draws the rest of the discard animation.
+- Result: the object keeps the motion of volume 0.5.
+- Test: "a thrown away speaker keeps its sound after it left the list, and a held one uses its current sound".
+
+### Blocked Speaker In An Animation
+- Input: a campfire at full volume whose owner is blocked, held and then put down.
+- Steps: watch the carry and the put down at night.
+- Result: the fire is grayscale and lights nothing.
+- Test: "a blocked owner's speaker is grayscale and gives no light while held or in an action".
+
 ## Nature Sources Have Oscillators And Equalizer
 - Design: [Nature Sources](../../../design/app/10-garden.md#nature-sources)
 - Input: stored sounds `{source: "waterfall", level: 0.4, noise: {...}, oscillators: []}`, `{source: "rain", level: 7}`, `{source: "train"}`, a cafe with three oscillators (one at 99999 Hz), a low shelf of +6 dB and a bass drone, `{source: "dragon", level: 0.5}`, an old sound without a source, and `{source: "rain", volume: 0.4}` saved before part volumes.
