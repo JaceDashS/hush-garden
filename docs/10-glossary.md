@@ -40,6 +40,11 @@
 - Code: `NATURE_SOURCES`, `NatureSound`, `NatureArt`, `NATURE_TINT`, `withSource()`
 - Avoid: "nature speaker" in code (use source); "ambience" (too broad)
 
+## Source Gain
+- Definition: The level trim in dB the audio engine applies to one nature source's recording, set by ear in the development-only sound tuning screen.
+- Code: `NATURE_GAIN_DB`, `setNatureGains()`, `SoundTuning`
+- Avoid: "volume" (the speaker's own setting)
+
 ## Test Garden
 - Definition: A garden that exists only in development builds, with its own stored speakers and developer options. In web builds, tabs sharing a browser profile and origin share character presence and tackles.
 - Code: `TEST_GARDEN`, mode `test`, `loadTestGarden()`, `developer` in `Game`

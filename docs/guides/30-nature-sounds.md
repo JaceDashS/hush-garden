@@ -34,6 +34,21 @@ Key points in text: recordings are chosen and listed in `src/domain/recordings.t
 - The API serves them at `/hush-garden/sounds/<file>` (`HUSH_GARDEN_SOUNDS_DIR` overrides the folder). Old files may stay; devices remove what the current manifest no longer lists.
 - Check: `curl https://api.jace-s.com/hush-garden/sounds/manifest.json` shows the new version.
 
+## Loudness Tuning
+
+Each nature source has a level trim in dB in `src/audio/natureGains.ts` (`NATURE_GAIN_DB`, 0 by default). Tune it by ear in the development-only screen:
+
+1. In the repository run `npm run tune:sounds`. The first run downloads the built files (about 231 MB) into `dist-sounds/`; it then serves them on `http://localhost:8790` and starts the web app on port 8095 (`WEB_PORT`, `SOUND_PORT` override).
+2. Open `http://localhost:8095/?sound-tuning` (or the first screen's "Sound tuning (test)" button).
+3. Play, solo or A/B the sources and drag the gain sliders. Listen on the kind of device players use.
+4. Press "Copy values" and paste the table over `NATURE_GAIN_DB`. Nothing is rebuilt or downloaded again.
+
+The limiter after the master rounds off peaks, so past some gain a source gets denser rather than louder. The heartbeat has almost no energy above 200 Hz (measured about -50 LUFS there, 2026-12-22), so small phone and laptop speakers stay quiet whatever the gain.
+
+- Input: the heartbeat is much quieter than rain.
+- Steps: run the screen → A = heartbeat, B = rain → raise the heartbeat gain while switching → copy the values → paste into `natureGains.ts`.
+- Result: the game plays the heartbeat louder by that many dB.
+
 ## Local Development
 
 - Serve `dist-sounds/` with CORS on a local port and start the web app with `EXPO_PUBLIC_HG_SOUNDS_URL` pointing at it, for example `EXPO_PUBLIC_HG_SOUNDS_URL=http://localhost:8790 npx expo start --web`. Without it the app downloads from the platform server.

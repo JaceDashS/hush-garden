@@ -983,3 +983,28 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Steps — Compare them directive by directive.
 - Result — They differ only by `ipc:` and `http://ipc.localhost` in `connect-src`, and Tauri is told not to modify `style-src`.
 - Test: `tests/csp.test.ts` → "the desktop policy is the web policy plus only the Tauri IPC sources".
+
+## Sound Level Tuning Scenarios
+
+- Design: [Sound Level Tuning](../../../design/app/10-garden.md#sound-level-tuning)
+
+### Gains Default To Zero
+
+- Input: the gain table as committed, and a stored table with missing, invalid or out-of-range values.
+- Steps: read `NATURE_GAIN_DB`; pass the stored table to `normalizeGains()`.
+- Result: every nature source has an entry; missing or invalid values take the code table's value and others are clamped to -24 to +30 dB.
+- Test: `tests/nature-gains.test.ts`
+
+### Gain Heard In The Tuning Screen
+
+- Input: the development server from `npm run tune:sounds` and the heartbeat at +12 dB.
+- Steps: open `?sound-tuning`, solo the heartbeat, measure the output at 0 dB and at +12 dB.
+- Result: the output is louder at +12 dB and its peak stays at or below -1 dBFS.
+- Checked: 2026-12-22 in headless Chrome (RMS -19.3 → -12.2 dBFS, peak -1.4 dBFS; less than 12 dB because the limiter rounds peaks).
+
+### Not In Production Builds
+
+- Input: `npm run export:web`.
+- Steps: search `dist/` for `tuning-gain-` and `Sound tuning`.
+- Result: neither is found.
+- Checked: 2026-12-22.

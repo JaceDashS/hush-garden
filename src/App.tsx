@@ -22,12 +22,17 @@ import { Toast } from "./components/Toast";
 import { translate } from "./domain/text";
 import { DEFAULT_SETTINGS, type Settings } from "./settings";
 import { loadGarden, loadSettings, loadTestGarden, saveGarden, saveSettings, saveTestGarden } from "./storage";
-import { Btn, Card, Prepared, T, colors } from "./ui";
+import { Btn, Card, Prepared, T, TEST_ONLY_MARK, colors } from "./ui";
 
-type Mode = "home" | "mine" | "lobby" | "room" | "test";
+type Mode = "home" | "mine" | "lobby" | "room" | "test" | "tuning";
+
+// The sound tuning screen exists only in development bundles; the literal __DEV__ keeps it out of production builds.
+const SoundTuning: typeof import("./screens/SoundTuning").SoundTuning | null = __DEV__ ? require("./screens/SoundTuning").SoundTuning : null;
+/** 開発時は URL の ?sound-tuning で直接開ける */
+const OPEN_TUNING = __DEV__ && Platform.OS === "web" && typeof location !== "undefined" && new URLSearchParams(location.search).has("sound-tuning");
 
 /** Title screen: choose the private offline garden or the online P2P room lobby; in development also the test garden. */
-function Home({ character, onPick }: { character: CharacterKind; onPick: (mode: "mine" | "lobby" | "test") => void }) {
+function Home({ character, onPick }: { character: CharacterKind; onPick: (mode: "mine" | "lobby" | "test" | "tuning") => void }) {
   const t = useT();
   return (
     <View style={{ flex: 1, backgroundColor: colors.sky, alignItems: "center", justifyContent: "center", padding: 20 }}>
@@ -43,6 +48,7 @@ function Home({ character, onPick }: { character: CharacterKind; onPick: (mode: 
           <Btn variant="primary" title={t("home.mine")} onPress={() => onPick("mine")} testID="pick-mine" />
           <Btn variant="mint" title={t("home.public")} onPress={() => onPick("lobby")} testID="pick-public" />
           {TEST_GARDEN && <Btn title={t("home.test")} onPress={() => onPick("test")} testID="pick-test" />}
+          {__DEV__ && <Btn title={"Sound tuning" + TEST_ONLY_MARK} onPress={() => onPick("tuning")} testID="pick-tuning" />}
           <T size={12} tone="muted" style={{ textAlign: "center" }}>{t("home.controls")}</T>
         </Card>
       </Prepared>
@@ -69,7 +75,7 @@ if (Platform.OS === "web" && typeof document !== "undefined" && !document.getEle
 export default function App() {
   const client = useMemo(() => new HushClient(createTransport(API_ORIGIN)), []);
   const audio = useRef(new GardenAudio()).current;
-  const [mode, setMode] = useState<Mode>("home");
+  const [mode, setMode] = useState<Mode>(OPEN_TUNING ? "tuning" : "home");
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -175,7 +181,7 @@ export default function App() {
   };
 
   /** Runs inside the button press, which browsers require before any sound may start. */
-  const pick = (next: "mine" | "lobby" | "test") => {
+  const pick = (next: "mine" | "lobby" | "test" | "tuning") => {
     if (next === "mine" || next === "test") {
       audio.setVolume(settings.volume);
       audio.setMono(settings.mono);
@@ -220,6 +226,8 @@ export default function App() {
         <View style={{ flex: 1, backgroundColor: colors.sky }} />
       ) : mode === "home" ? (
         <Home character={settings.character} onPick={pick} />
+      ) : mode === "tuning" && SoundTuning ? (
+        <SoundTuning audio={audio} volume={settings.volume} mono={settings.mono} onExit={() => setMode("home")} />
       ) : mode === "lobby" ? (
         <RoomLobby
           client={client}
@@ -232,7 +240,7 @@ export default function App() {
       ) : (
         <Game
           key={mode === "room" ? "room-" + (activeRoom?.room.id ?? "x") : mode}
-          mode={mode}
+          mode={mode === "tuning" ? "mine" : mode}
           client={client}
           audio={audio}
           settings={settings}

@@ -15,6 +15,7 @@ import { baseLevel, gainAt, isMono, isSynth, loudnessOf, mixFor, panFor, reachOf
 import { distance, type Point } from "../domain/world";
 import { LIMIT_RANGE, limiterCurve, outputClampCurve } from "./limiter";
 import { SoundLibrary, type SoundFiles } from "./library";
+import { NATURE_GAIN_DB, dbToGain, type NatureGains } from "./natureGains";
 import { NaturePlayer } from "./naturePlayer";
 import { NOISE_CHUNK_SECONDS, NOISE_CROSSFADE_SECONDS, createNoiseState, fillNoise, fillNoiseChunk } from "./noise";
 import { AudioRunningTracker } from "./state";
@@ -157,6 +158,7 @@ export class GardenAudio {
   private master!: GainNode;
   private volume = 1;
   private mono = false;
+  private natureGains: NatureGains = NATURE_GAIN_DB;
   private tackleSlideBuffer: AudioBuffer | null = null;
   private mixAnalyser: AnalyserNode | null = null;
   private spectrumData: Float32Array | null = null;
@@ -253,6 +255,17 @@ export class GardenAudio {
   setSoundFiles(files: SoundFiles | null): void {
     this.library = files ? new SoundLibrary(files) : null;
     this.refresh();
+  }
+
+  /** Replaces the per-source level trim; used by the development tuning screen. */
+  setNatureGains(gains: NatureGains): void {
+    this.natureGains = gains;
+    this.refresh();
+  }
+
+  /** Linear level trim of a sound's recording; the synthesiser has none. */
+  private trimOf(sound: SpeakerSound): number {
+    return isSynth(sound) ? 1 : dbToGain(this.natureGains[sound.source]);
   }
 
   /** Whether a nature source's recording can play now. */
@@ -440,7 +453,7 @@ export class GardenAudio {
       const awake = distance(this.listener, speaker) < reachOf(speaker.sound) + WAKE_MARGIN && loudnessOf(speaker.sound) > 0;
       if (!awake) return;
       wanted.add(speaker.id);
-      const key = JSON.stringify(speaker.sound);
+      const key = JSON.stringify(speaker.sound) + this.trimOf(speaker.sound);
       let voice = this.voices.get(speaker.id);
       if (voice && voice.shape !== this.shapeOf(speaker.sound)) {
         this.drop(speaker.id);
@@ -523,7 +536,7 @@ export class GardenAudio {
     voice.level.channelCount = synthVoice ? 1 : 2;
     voice.level.channelCountMode = synthVoice || mono ? "explicit" : "max";
     voice.level.channelInterpretation = "speakers";
-    set(voice.baseGain.gain, baseLevel(sound));
+    set(voice.baseGain.gain, baseLevel(sound) * this.trimOf(sound));
     if (!isSynth(sound) && sound.tempo != null) voice.player?.setTempo(sound.tempo);
     voice.tones.forEach((tone, index) => {
       set(tone.oscillator.frequency, sound.oscillators[index].frequency);

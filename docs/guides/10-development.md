@@ -10,6 +10,7 @@
 | Command | What it does |
 | --- | --- |
 | `npm run web` | Expo web dev server |
+| `npm run tune:sounds` | Sound level tuning screen ([Nature Sounds](30-nature-sounds.md#loudness-tuning)) |
 | `npm run typecheck` | TypeScript check |
 | `npm test` | Rule and client tests with Node |
 | `npm run export:web` | Static web build in `dist/` |
