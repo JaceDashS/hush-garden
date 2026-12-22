@@ -1220,3 +1220,9 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Steps: `stop()` is called, twice.
 - Result: one reliable `move` with the final position and `stop: true`; nothing when there was no walk.
 - Test: `tests/moveChannel.test.ts` → "the end of a walk goes out at once as a stop, once"
+
+### Watchers See A Structure Discarded
+- Input: a room, one player throwing away a carried chair or lantern, another watching.
+- Steps: the thrower sends `action` `discard` with the structure's kind and id as the animation starts; the watcher draws it with that structure's look from its own layout.
+- Result: the watcher sees the discard animation with the lantern's light or the chair's facing, then the structure is gone. An earlier version drops the message and sees it vanish as before.
+- Test: `tests/moveChannel.test.ts` → "a structure discard is read without a look, so earlier versions drop it"

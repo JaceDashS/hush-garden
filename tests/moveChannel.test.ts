@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MeshPeerManager, type MeshDataMessage } from "../src/api/meshPeer.ts";
+import { MeshPeerManager, readMeshMessage, type MeshDataMessage } from "../src/api/meshPeer.ts";
 
 type Init = RTCDataChannelInit | undefined;
 
@@ -212,4 +212,13 @@ test("the end of a walk goes out at once as a stop, once", (context) => {
   assert.deepEqual(reliable.sent.map(({ t, x, stop }) => ({ t, x, stop })), [{ t: "move", x: 1.1, stop: true }]);
   assert.equal(moves.sent.filter((message) => message.t === "move").length, 1, "the pending position is not sent again");
   mesh.closeAll();
+});
+
+test("a structure discard is read without a look, so earlier versions drop it", () => {
+  const discard = { t: "action", name: "discard", structure: { kind: "chair", id: "chair-1" }, facing: -1 };
+  assert.deepEqual(readMeshMessage(discard), discard);
+  assert.equal("look" in discard, false);
+  for (const broken of [{ ...discard, name: "create" }, { ...discard, structure: { kind: "tree", id: "1" } }, { ...discard, structure: { kind: "chair", id: "" } }, { ...discard, structure: null }]) {
+    assert.equal(readMeshMessage(broken), null, JSON.stringify(broken));
+  }
 });

@@ -9,6 +9,7 @@ import { readEmote, type Emote } from "../domain/emotes";
 import type { SourceLook } from "../domain/sound";
 import { TACKLE_SPEED } from "../domain/tackle";
 import { clampToGarden, type Point } from "../domain/world";
+import type { CarriedStructure } from "../domain/chairs";
 
 /**
  * Positions go out 20 times a second: every three display frames at 60 Hz. Casual walking games use 10 to 20 a
@@ -34,7 +35,9 @@ export type MeshDataMessage =
   | { t: "emote"; emote: Emote }
   | { t: "bonk"; targetId: string; x: number; y: number }
   | { t: "tackle"; x: number; y: number; targetId?: string }
-  | { t: "action"; name: "create" | "discard"; look: SourceLook; facing?: 1 | -1 };
+  | { t: "action"; name: "create" | "discard"; look: SourceLook; facing?: 1 | -1 }
+  // look가 없으므로 이전 버전은 이 메시지를 버린다. 모양은 받는 쪽이 자기 배치에서 찾는다.
+  | { t: "action"; name: "discard"; structure: CarriedStructure; facing?: 1 | -1 };
 
 export function isWebRtcSupported(): boolean {
   return typeof RTCPeerConnection !== "undefined";
@@ -91,13 +94,16 @@ export function readMeshMessage(value: unknown): MeshDataMessage | null {
       return m.t === "tackle" && targetId === undefined ? { t: "tackle", ...point } : null;
     }
     case "action": {
-      if ((m.name !== "create" && m.name !== "discard") || typeof m.look !== "string" || !m.look) return null;
-      return {
-        t: "action",
-        name: m.name,
-        look: m.look as SourceLook,
-        ...(m.facing === 1 || m.facing === -1 ? { facing: m.facing } : {}),
-      };
+      if (m.name !== "create" && m.name !== "discard") return null;
+      const facing = m.facing === 1 || m.facing === -1 ? { facing: m.facing as 1 | -1 } : {};
+      if (m.structure !== undefined) {
+        const structure = m.structure as { kind?: unknown; id?: unknown } | null;
+        if (m.name !== "discard" || !structure || (structure.kind !== "chair" && structure.kind !== "decoration")
+          || typeof structure.id !== "string" || !structure.id) return null;
+        return { t: "action", name: "discard", structure: { kind: structure.kind, id: structure.id }, ...facing };
+      }
+      if (typeof m.look !== "string" || !m.look) return null;
+      return { t: "action", name: m.name, look: m.look as SourceLook, ...facing };
     }
     default:
       return null;

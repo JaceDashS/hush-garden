@@ -1287,7 +1287,15 @@ export function Game({
           const other = othersRef.current[fromPeerId];
           const walk = targets.current[fromPeerId];
           if (walk) targets.current[fromPeerId] = held(walk);
-          if (other) playRemote(fromPeerId, actionKindOf(other.character, other.custom), message.name, message.look, undefined, undefined, remoteHeldSound(other.carrying));
+          if (!other) break;
+          const kind = actionKindOf(other.character, other.custom);
+          if ("structure" in message) {
+            // 들고 있다고 알려진 구조물만, 내 배치에 있는 모양대로 버리는 동작을 그린다.
+            const target = sameStructure(other.carryingStructure, message.structure)
+              ? structureLiftTarget(message.structure, roomChairsRef.current ?? [], roomDecorationsRef.current ?? [])
+              : undefined;
+            if (target) playRemote(fromPeerId, kind, "discard", target.look);
+          } else playRemote(fromPeerId, kind, message.name, message.look, undefined, undefined, remoteHeldSound(other.carrying));
           break;
         }
         case "chat": {
@@ -1641,7 +1649,8 @@ export function Game({
                 belowFeet: target.belowFeet,
               });
             } else {
-              setRemoteActions((current) => typeof current[message.playerId]?.look === "object" && !current[message.playerId]?.placement
+              // 버리는 동작은 구조물이 사라진 뒤에도 끝까지 그린다.
+              setRemoteActions((current) => typeof current[message.playerId]?.look === "object" && !current[message.playerId]?.placement && current[message.playerId]?.name !== "discard"
                 ? { ...current, [message.playerId]: undefined }
                 : current);
             }
@@ -2390,6 +2399,7 @@ export function Game({
     const target = structureLiftTarget(held, chairs, decorations);
     if (!target) return;
     setEditing(false);
+    if (isRoom) mesh.current?.broadcast({ t: "action", name: "discard", structure: held, facing });
     play("discard", target.look, () => {
       if (!sameStructure(carriedStructureRef.current, held)) return;
       if (isRoom) {
