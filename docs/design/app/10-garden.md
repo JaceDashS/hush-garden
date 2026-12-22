@@ -272,10 +272,14 @@ flowchart LR
 
 ## Room Message Delivery
 
-- Input: room members from `roomHello` and `peerJoined`, and every game message (`helloPos`, `move`, `chat`, `bonk`, `tackle`, `action`).
+- Input: room members from `roomHello` and `peerJoined`, and every game message (`helloPos`, `move`, `chat`, `emote`, `bonk`, `tackle`, `action`).
 - Output: the message reaches every other member, over a direct DataChannel when one is open and through the room server otherwise.
-- Code: `src/api/meshPeer.ts` → `MeshPeerManager.connectPeer()`, `broadcast()`, `sendTo()`, `receiveRelay()`, `readMeshMessage()`; `src/api/roomSocket.ts` → `RoomSocket.relay()`, `parseRoomServerMessage()` (`relay`); `src/screens/Game.tsx` → room socket handler (`relay` case).
+- Code: `src/api/meshPeer.ts` → `MeshPeerManager.connectPeer()`, `broadcast()`, `sendTo()`, `move()`, `receiveRelay()`, `readMeshMessage()`; `src/api/roomSocket.ts` → `RoomSocket.relay()`, `parseRoomServerMessage()` (`relay`); `src/screens/Game.tsx` → room socket handler (`relay` case).
 - Steps: `connectPeer()` records the member and sends my `helloPos` through the relay at once. It then starts WebRTC with public STUN servers only. When sending, members with an open DataChannel get the message directly. All other members are gathered into one `relay` frame, `{ t: "relay", to: [...], data }`. A relayed message is validated by the same `readMeshMessage()` as a DataChannel message and handled by the same `handleMeshMessage()`.
+- Move channel: the reliable channel keeps order, so one lost packet holds back every newer position until it is sent again. Positions therefore go over a second channel, `hush-move` (`ordered: false`, `maxRetransmits: 0`). Everything else stays on the reliable ordered channel `hush`.
+- The move channel is negotiated in advance with a fixed id, so it raises no `datachannel` event. An earlier version takes any announced channel as its only one, and never sees this one. A peer that has it sends `{ t: "caps", moves: true }` when the reliable channel opens, which earlier versions ignore. `move` goes over the move channel only to a peer that sent it, and only while that channel is open; otherwise it goes as before. Both channels and the relay are always listened on.
+- Sequence: every `move` and `helloPos` carries `seq`, counted per sender from the current time. A receiver drops one that is not newer than the last it took from that member, whichever path it came by, and takes messages without `seq` from earlier versions in arrival order.
+- Last position: a lost packet on the move channel is not sent again, so 150 ms after the movement stops the final position goes out once more on the reliable channel. The one-off position after standing up is sent reliably too.
 - Without a TURN server, a direct link fails on mobile data, behind strict NAT or on routers without hairpin routing. Before the relay existed, those players stood still to each other and their chat never arrived. The relay also covers the first second or so while a link is still opening.
 - Server contract: the jace-s platform repository, `docs/api/75-hush-garden-room-socket.md`. The server drops unknown types, guest chat, frames over 2 KB and more than 40 relays a second from one member.
 - Scenario: The host is on a PC and a member joins on mobile data. Their link never opens. The member's moves arrive as `relay` frames and the host's character walks along. The host's chat goes out as `relay` to that member and over the DataChannel to anyone else.
@@ -284,7 +288,9 @@ flowchart LR
 ```mermaid
 flowchart LR
     S[broadcast message] --> O{DataChannel to member open}
-    O -- Yes --> D[Send directly]
+    O -- Yes --> M{Move and member has the move channel}
+    M -- Yes --> U[Send on the unordered channel]
+    M -- No --> D[Send on the reliable channel]
     O -- No --> R[Add member to one relay frame]
     R --> V[Room server checks type, account, size and rate]
     V --> H[Member handles it like a DataChannel message]

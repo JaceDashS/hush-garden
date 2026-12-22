@@ -1,7 +1,8 @@
 /**
  * WebRTC full-mesh peer connection manager for player movement, chat, and actions.
  * Messages go over a direct DataChannel when it is open; for any other room member they go through the room
- * server's relay, so peers that cannot connect directly (no TURN server) still see each other.
+ * server's relay, so peers that cannot connect directly (no TURN server) still see each other. Moves go over a
+ * second, unordered channel between peers that both have it, so one lost packet does not hold back the newer ones.
  */
 import { cleanMessage } from "../domain/chat";
 import { readEmote, type Emote } from "../domain/emotes";
@@ -10,13 +11,20 @@ import { TACKLE_SPEED } from "../domain/tackle";
 import { clampToGarden, type Point } from "../domain/world";
 
 const MOVE_INTERVAL_MS = 60;
+/** The last position is sent again, reliably, this long after the movement stops. */
+const SETTLE_MS = 150;
+/**
+ * The move channel is negotiated in advance with a fixed id on both ends. It therefore raises no `datachannel`
+ * event: an earlier version, which takes any new channel as its only one, never sees it.
+ */
+const MOVE_CHANNEL = { label: "hush-move", options: { negotiated: true, id: 100, ordered: false, maxRetransmits: 0 } };
 const ICE_SERVERS: RTCIceServer[] = [
   { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
 ];
 
 export type MeshDataMessage =
-  | { t: "helloPos"; x: number; y: number }
-  | { t: "move"; x: number; y: number; speed?: number }
+  | { t: "helloPos"; x: number; y: number; seq?: number }
+  | { t: "move"; x: number; y: number; speed?: number; seq?: number }
   | { t: "chat"; text: string; color?: string; x: number; y: number }
   | { t: "emote"; emote: Emote }
   | { t: "bonk"; targetId: string; x: number; y: number }
@@ -32,6 +40,11 @@ function readCoords(v: Record<string, unknown>): Point | null {
   return clampToGarden({ x: v.x, y: v.y });
 }
 
+/** Order of a sender's positions; messages from earlier versions have none. */
+function readSeq(m: Record<string, unknown>): { seq: number } | null {
+  return typeof m.seq === "number" && Number.isSafeInteger(m.seq) && m.seq > 0 ? { seq: m.seq } : null;
+}
+
 export function parseMeshMessage(raw: string): MeshDataMessage | null {
   let value: unknown;
   try { value = JSON.parse(raw); } catch { return null; }
@@ -45,13 +58,13 @@ export function readMeshMessage(value: unknown): MeshDataMessage | null {
   switch (m.t) {
     case "helloPos": {
       const point = readCoords(m);
-      return point ? { t: "helloPos", x: point.x, y: point.y } : null;
+      return point ? { t: "helloPos", x: point.x, y: point.y, ...readSeq(m) } : null;
     }
     case "move": {
       const point = readCoords(m);
       if (!point) return null;
       const speed = typeof m.speed === "number" && m.speed > 0 && m.speed <= TACKLE_SPEED ? { speed: m.speed } : null;
-      return { t: "move", x: point.x, y: point.y, ...speed };
+      return { t: "move", x: point.x, y: point.y, ...speed, ...readSeq(m) };
     }
     case "emote": {
       const emote = readEmote(m.emote);
@@ -89,6 +102,9 @@ export function readMeshMessage(value: unknown): MeshDataMessage | null {
 interface PeerSlot {
   pc: RTCPeerConnection;
   dc: RTCDataChannel | null;
+  moves: RTCDataChannel | null;
+  /** The peer said it listens on the move channel. */
+  peerHasMoves: boolean;
   makingOffer: boolean;
   ignoreOffer: boolean;
   polite: boolean;
@@ -102,6 +118,11 @@ export class MeshPeerManager {
   private lastMoveAt = 0;
   private pendingMove: (Point & { speed?: number }) | null = null;
   private moveTimer: ReturnType<typeof setTimeout> | null = null;
+  private settleTimer: ReturnType<typeof setTimeout> | null = null;
+  // 시각에서 시작하므로 다시 접속해도 이전보다 큰 번호가 된다.
+  private seq = Date.now();
+  /** The newest position number seen from each member. */
+  private seen = new Map<string, number>();
   private closed = false;
 
   constructor(
@@ -118,7 +139,7 @@ export class MeshPeerManager {
     this.members.add(remotePeerId);
     // Until (or unless) the direct link opens, the peer learns where I stand through the relay.
     const pos = this.getMyPosition();
-    this.sendRelay?.([remotePeerId], { t: "helloPos", x: pos.x, y: pos.y });
+    this.sendRelay?.([remotePeerId], this.stamp({ t: "helloPos", x: pos.x, y: pos.y }));
     if (!isWebRtcSupported() || this.peers.has(remotePeerId)) return;
     this.ensurePeer(remotePeerId, this.myPeerId < remotePeerId);
   }
@@ -127,7 +148,21 @@ export class MeshPeerManager {
   receiveRelay(fromPeerId: string, data: unknown): void {
     if (this.closed || !this.members.has(fromPeerId)) return;
     const msg = readMeshMessage(data);
-    if (msg) this.onMessage(fromPeerId, msg);
+    if (msg) this.deliver(fromPeerId, msg);
+  }
+
+  /** Drops a position older than one already seen: the channels and the relay can overtake each other. */
+  private deliver(fromPeerId: string, message: MeshDataMessage): void {
+    if ((message.t === "move" || message.t === "helloPos") && message.seq !== undefined) {
+      if (message.seq <= (this.seen.get(fromPeerId) ?? 0)) return;
+      this.seen.set(fromPeerId, message.seq);
+    }
+    this.onMessage(fromPeerId, message);
+  }
+
+  /** Numbers a position message. */
+  private stamp(message: MeshDataMessage): MeshDataMessage {
+    return message.t === "move" || message.t === "helloPos" ? { ...message, seq: ++this.seq } : message;
   }
 
   /** Whether the direct link to a peer is open (otherwise its messages use the relay). */
@@ -144,6 +179,8 @@ export class MeshPeerManager {
     const slot: PeerSlot = {
       pc,
       dc: null,
+      moves: null,
+      peerHasMoves: false,
       makingOffer: false,
       ignoreOffer: false,
       polite,
@@ -164,6 +201,9 @@ export class MeshPeerManager {
     };
 
     pc.ondatachannel = (event) => {
+      if (event.channel.label !== "hush") return;
+      // Opened only now, on the answering side, so that it does not start a negotiation of its own.
+      this.openMoveChannel(remotePeerId, slot);
       this.attachChannel(remotePeerId, slot, event.channel);
     };
 
@@ -184,22 +224,47 @@ export class MeshPeerManager {
     if (shouldOffer) {
       const dc = pc.createDataChannel("hush", { ordered: true });
       this.attachChannel(remotePeerId, slot, dc);
+      this.openMoveChannel(remotePeerId, slot);
     }
 
     return slot;
   }
 
+  private openMoveChannel(remotePeerId: string, slot: PeerSlot): void {
+    if (slot.moves) return;
+    try {
+      const channel = slot.pc.createDataChannel(MOVE_CHANNEL.label, MOVE_CHANNEL.options);
+      channel.onmessage = (event) => this.receive(remotePeerId, slot, event.data);
+      slot.moves = channel;
+    } catch {
+      // Without it, moves stay on the reliable channel.
+    }
+  }
+
   private attachChannel(remotePeerId: string, slot: PeerSlot, dc: RTCDataChannel): void {
     slot.dc = dc;
     dc.onopen = () => {
+      // Earlier versions ignore this unknown message, so they are never sent anything on the move channel.
+      if (slot.moves) {
+        try { dc.send(JSON.stringify({ t: "caps", moves: true })); } catch { /* ignore */ }
+      }
       const pos = this.getMyPosition();
-      this.sendOnChannel(dc, { t: "helloPos", x: pos.x, y: pos.y });
+      this.sendOnChannel(dc, this.stamp({ t: "helloPos", x: pos.x, y: pos.y }));
     };
-    dc.onmessage = (event) => {
-      if (typeof event.data !== "string") return;
-      const msg = parseMeshMessage(event.data);
-      if (msg) this.onMessage(remotePeerId, msg);
-    };
+    dc.onmessage = (event) => this.receive(remotePeerId, slot, event.data);
+  }
+
+  private receive(remotePeerId: string, slot: PeerSlot, raw: unknown): void {
+    if (typeof raw !== "string") return;
+    let value: unknown;
+    try { value = JSON.parse(raw); } catch { return; }
+    const record = value as { t?: unknown; moves?: unknown } | null;
+    if (record?.t === "caps") {
+      slot.peerHasMoves = record.moves === true;
+      return;
+    }
+    const message = readMeshMessage(value);
+    if (message) this.deliver(remotePeerId, message);
   }
 
   async handleSignal(fromPeerId: string, payload: { description?: unknown; candidate?: unknown }): Promise<void> {
@@ -240,14 +305,19 @@ export class MeshPeerManager {
 
   removePeer(remotePeerId: string): void {
     this.members.delete(remotePeerId);
+    this.seen.delete(remotePeerId);
     const slot = this.peers.get(remotePeerId);
     if (!slot) return;
     this.peers.delete(remotePeerId);
+    try { slot.moves?.close(); } catch { /* ignore */ }
     try { slot.dc?.close(); } catch { /* ignore */ }
     try { slot.pc.close(); } catch { /* ignore */ }
   }
 
-  /** Throttled broadcast of the player's position over direct peer DataChannels. */
+  /**
+   * Throttled broadcast of the player's position. The unordered channel may lose the last one, so once the movement
+   * stops the final position goes out again on the reliable path.
+   */
   move(point: Point, speed?: number): void {
     this.pendingMove = { x: point.x, y: point.y, ...(speed === undefined ? null : { speed }) };
     if (this.moveTimer) return;
@@ -255,30 +325,41 @@ export class MeshPeerManager {
     this.moveTimer = setTimeout(() => {
       this.moveTimer = null;
       this.lastMoveAt = Date.now();
-      if (this.pendingMove) {
-        this.broadcast({ t: "move", ...this.pendingMove });
+      const last = this.pendingMove;
+      if (last) {
+        this.broadcast({ t: "move", ...last });
+        if (this.settleTimer) clearTimeout(this.settleTimer);
+        this.settleTimer = setTimeout(() => {
+          this.settleTimer = null;
+          this.broadcast({ t: "move", ...last }, true);
+        }, SETTLE_MS);
       }
       this.pendingMove = null;
     }, wait);
   }
 
-  broadcast(message: MeshDataMessage): void {
-    const encoded = JSON.stringify(message);
+  broadcast(message: MeshDataMessage, reliable = false): void {
+    const stamped = this.stamp(message);
+    const encoded = JSON.stringify(stamped);
     const relayed: string[] = [];
     for (const peerId of this.members) {
-      const dc = this.peers.get(peerId)?.dc;
+      const slot = this.peers.get(peerId);
+      if (!reliable && stamped.t === "move" && slot?.peerHasMoves && slot.moves?.readyState === "open" && slot.dc?.readyState === "open") {
+        try { slot.moves.send(encoded); continue; } catch { /* fall back to the reliable channel */ }
+      }
+      const dc = slot?.dc;
       if (dc?.readyState === "open") {
         try { dc.send(encoded); continue; } catch { /* fall back to the relay */ }
       }
       relayed.push(peerId);
     }
-    if (relayed.length > 0) this.sendRelay?.(relayed, message);
+    if (relayed.length > 0) this.sendRelay?.(relayed, stamped);
   }
 
   sendTo(peerId: string, message: MeshDataMessage): void {
     const dc = this.peers.get(peerId)?.dc;
-    if (dc?.readyState === "open") this.sendOnChannel(dc, message);
-    else if (this.members.has(peerId)) this.sendRelay?.([peerId], message);
+    if (dc?.readyState === "open") this.sendOnChannel(dc, this.stamp(message));
+    else if (this.members.has(peerId)) this.sendRelay?.([peerId], this.stamp(message));
   }
 
   private sendOnChannel(dc: RTCDataChannel, message: MeshDataMessage): void {
@@ -290,6 +371,8 @@ export class MeshPeerManager {
     this.closed = true;
     if (this.moveTimer) clearTimeout(this.moveTimer);
     this.moveTimer = null;
+    if (this.settleTimer) clearTimeout(this.settleTimer);
+    this.settleTimer = null;
     this.pendingMove = null;
     for (const peerId of [...this.peers.keys()]) {
       this.removePeer(peerId);

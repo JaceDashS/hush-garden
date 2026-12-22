@@ -736,7 +736,10 @@ test("room peers without a direct link exchange game messages through the server
     (from, message) => received.push({ from, message }),
     () => ({ x: 5, y: 6 }),
     undefined,
-    (to, message) => relayed.push({ to, message }),
+    (to, message) => {
+      const { seq: _seq, ...rest } = message as MeshDataMessage & { seq?: number };
+      relayed.push({ to, message: rest as MeshDataMessage });
+    },
   );
 
   mesh.connectPeer("a");

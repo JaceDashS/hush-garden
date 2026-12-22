@@ -88,6 +88,40 @@ Automated tests: `tests/domain.test.ts` and `tests/client.test.ts` (`npm test`).
 - Result: Both see each other's position and chat through `relay` frames; the host's chat log shows the member's message and the member receives the host's. The guest chat, unknown type and oversized frame reach no one. Only 40 relays in that second are delivered.
 - Test: `tests/client.test.ts` → "room peers without a direct link exchange game messages through the server relay"; platform `services/api/scripts/test-hush-garden-rooms.ts` → "Game message relay". Checked with a local api and a scripted member on 2026-12-04.
 
+## Unordered Move Channel Scenarios
+
+- Design: [Room Message Delivery](../../design/app/10-garden.md#room-message-delivery)
+
+### Moves Take The Unordered Channel
+- Input: two members on this version with a direct link.
+- Steps: the links open, each announces the move channel, one member walks, chats and tackles.
+- Result: moves arrive on the unordered channel; chat, emotes and tackles on the reliable one.
+- Test: `tests/moveChannel.test.ts` → "moves use the move channel only for a peer that announced it"
+
+### Late Position Is Dropped
+- Input: positions numbered 10 to 13 arriving out of order over the move channel, the reliable channel and the relay.
+- Steps: the receiver compares each number with the newest one taken.
+- Result: only newer positions are applied; unnumbered ones from an earlier version are always applied.
+- Test: `tests/moveChannel.test.ts` → "a position older than the newest one is dropped whichever way it came"
+
+### Lost Final Position Is Repeated
+- Input: a member walks two steps and stops, and the last packet on the move channel is lost.
+- Steps: 150 ms pass without a further move.
+- Result: the final position arrives once on the reliable channel.
+- Test: `tests/moveChannel.test.ts` → "the last position is repeated reliably after the movement stops"
+
+### Member On An Earlier Version
+- Input: one member on this version, one on an earlier version.
+- Steps: they connect directly and both walk.
+- Result: the earlier version keeps one channel and receives and sends moves on it; neither side loses movement.
+- Test: `tests/moveChannel.test.ts` → "moves use the move channel only for a peer that announced it" (the part before the announcement)
+
+### Move Channel Not Open
+- Input: a member who announced the move channel while it is still opening or already closed.
+- Steps: a move is sent.
+- Result: it goes over the reliable channel, or over the relay when that is closed too.
+- Test: `tests/moveChannel.test.ts` → "moves stay on the reliable channel while the move channel is opening or closed, then on the relay"
+
 ## Default Room Scenarios
 
 - Design: [Default Room](../../../design/app/10-garden.md#default-room)

@@ -1533,7 +1533,7 @@ export function Game({
             localSeatRef.current = next;
             setLocalSeat(next);
             if (rebroadcastPos) {
-              mesh.current?.broadcast({ t: "move", ...meRef.current });
+              mesh.current?.broadcast({ t: "move", ...meRef.current }, true);
             }
           } else {
             const now = Date.now();
