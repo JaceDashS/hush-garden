@@ -207,7 +207,7 @@ flowchart LR
 - The ring views stay mounted while the speaker is silent (the shadow is only made fully transparent). `startRipples()` sends rings only while the strength is above 0, and stopping it rests every ring at the speaker, so they restart cleanly. Removing the views instead would detach the animated values, and an `Animated.Value` with no view left stops its animation where it is (native driver too); the rings then came back frozen after a volume flipped between 0 and full.
 - Shadows are drawn with ordinary transparency, so overlapping shadows blend their colours.
 - `Scene` renders the cabinet through `SourceArt` and `SpeakerArt` using its noise colour. The cabinet artwork is independent of the listener position, and `SoundShadow` draws the ground rings separately.
-- The scene draws the shadow from the same list the audio engine gets, in which a held speaker sits at the character's position.
+- The scene draws the shadow from the same list the audio engine gets, in which a held speaker sits at the character's position. When another player puts a speaker down, `release` carries the spot and `Game` moves the speaker there in its own list at once, so the waves (and the sound) are at the spot while the put-down plays, instead of at the old stored position until the putter's save arrives. There is one entry per speaker, so there is never a second set of waves.
 - Scenario: A pink speaker whose loudest part is at volume 1 next to a brown one whose loudest part is at 0.4 → a wide, strong pink shadow of 11 tiles and a small faint brown one of 5.6 tiles; where they overlap the ground looks brownish pink.
 
 ## Test Garden And Developer Options

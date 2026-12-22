@@ -1783,6 +1783,9 @@ export function Game({
           if (message.playerId !== myId.current) {
             setOthers((cur) => (cur[message.playerId] ? { ...cur, [message.playerId]: { ...cur[message.playerId], carrying: undefined } } : cur));
             if (message.x != null && message.y != null) {
+              // 놓는 사람의 저장이 오기 전에도 음파와 소리가 놓는 자리에 있게 한다.
+              const spot = { x: message.x, y: message.y };
+              setPublicSpeakers((list) => moveSpeaker(list, message.id, spot));
               const other = othersRef.current[message.playerId];
               const speaker = placedRef.current.find((item) => item.id === message.id);
               if (other && speaker) {
@@ -1934,6 +1937,9 @@ export function Game({
           if (message.playerId !== myId.current) {
             setOthers((current) => (current[message.playerId] ? { ...current, [message.playerId]: { ...current[message.playerId], carrying: undefined } } : current));
             if (message.x != null && message.y != null) {
+              // 놓는 사람의 저장이 오기 전에도 음파와 소리가 놓는 자리에 있게 한다.
+              const spot = { x: message.x, y: message.y };
+              setPublicSpeakers((list) => moveSpeaker(list, message.id, spot));
               const other = othersRef.current[message.playerId];
               const speaker = placedRef.current.find((item) => item.id === message.id);
               if (other && speaker) {

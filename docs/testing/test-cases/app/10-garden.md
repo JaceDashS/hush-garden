@@ -1226,3 +1226,8 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Steps: the thrower sends `action` `discard` with the structure's kind and id as the animation starts; the watcher draws it with that structure's look from its own layout.
 - Result: the watcher sees the discard animation with the lantern's light or the chair's facing, then the structure is gone. An earlier version drops the message and sees it vanish as before.
 - Test: `tests/moveChannel.test.ts` → "a structure discard is read without a look, so earlier versions drop it"
+
+### Waves Follow Another Players Put Down
+- Input: a room, one player carrying a speaker away from its place and putting it down, another watching.
+- Steps: the watcher receives `release` with the spot and plays the put-down.
+- Result: the speaker's waves are at the holder while carried and at the spot from the start of the put-down, never at the old place and never twice.
