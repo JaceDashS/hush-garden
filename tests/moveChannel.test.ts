@@ -195,3 +195,21 @@ test("a walk is sent 20 times a second", (context) => {
   assert.equal(moves.length, 20);
   mesh.closeAll();
 });
+
+test("the end of a walk goes out at once as a stop, once", (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const { mesh, reliable, moves } = offered();
+  reliable.receive({ t: "caps", moves: true });
+  reliable.sent.length = 0;
+  mesh.stop();
+  assert.equal(reliable.sent.length, 0, "there was no walk");
+  mesh.move({ x: 1, y: 2 }, 1.9);
+  context.mock.timers.tick(1);
+  mesh.move({ x: 1.1, y: 2 }, 1.9);
+  mesh.stop();
+  mesh.stop();
+  context.mock.timers.tick(500);
+  assert.deepEqual(reliable.sent.map(({ t, x, stop }) => ({ t, x, stop })), [{ t: "move", x: 1.1, stop: true }]);
+  assert.equal(moves.sent.filter((message) => message.t === "move").length, 1, "the pending position is not sent again");
+  mesh.closeAll();
+});

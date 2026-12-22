@@ -29,7 +29,7 @@ const ICE_SERVERS: RTCIceServer[] = [
 
 export type MeshDataMessage =
   | { t: "helloPos"; x: number; y: number; seq?: number }
-  | { t: "move"; x: number; y: number; speed?: number; seq?: number }
+  | { t: "move"; x: number; y: number; speed?: number; stop?: boolean; seq?: number }
   | { t: "chat"; text: string; color?: string; x: number; y: number }
   | { t: "emote"; emote: Emote }
   | { t: "bonk"; targetId: string; x: number; y: number }
@@ -69,7 +69,7 @@ export function readMeshMessage(value: unknown): MeshDataMessage | null {
       const point = readCoords(m);
       if (!point) return null;
       const speed = typeof m.speed === "number" && m.speed > 0 && m.speed <= TACKLE_SPEED ? { speed: m.speed } : null;
-      return { t: "move", x: point.x, y: point.y, ...speed, ...readSeq(m) };
+      return { t: "move", x: point.x, y: point.y, ...speed, ...(m.stop === true ? { stop: true } : null), ...readSeq(m) };
     }
     case "emote": {
       const emote = readEmote(m.emote);
@@ -122,6 +122,8 @@ export class MeshPeerManager {
   private members = new Set<string>();
   private lastMoveAt = 0;
   private pendingMove: (Point & { speed?: number }) | null = null;
+  /** The newest position of a walk that has not been reported as stopped. */
+  private walk: (Point & { speed?: number }) | null = null;
   private moveTimer: ReturnType<typeof setTimeout> | null = null;
   private settleTimer: ReturnType<typeof setTimeout> | null = null;
   // 시각에서 시작하므로 다시 접속해도 이전보다 큰 번호가 된다.
@@ -325,6 +327,7 @@ export class MeshPeerManager {
    */
   move(point: Point, speed?: number): void {
     this.pendingMove = { x: point.x, y: point.y, ...(speed === undefined ? null : { speed }) };
+    this.walk = this.pendingMove;
     if (this.moveTimer) return;
     const wait = Math.max(0, MOVE_INTERVAL_MS - (Date.now() - this.lastMoveAt));
     this.moveTimer = setTimeout(() => {
@@ -336,11 +339,27 @@ export class MeshPeerManager {
         if (this.settleTimer) clearTimeout(this.settleTimer);
         this.settleTimer = setTimeout(() => {
           this.settleTimer = null;
-          this.broadcast({ t: "move", ...last }, true);
+          this.broadcast({ t: "move", ...last, stop: true }, true);
         }, SETTLE_MS);
       }
       this.pendingMove = null;
     }, wait);
+  }
+
+  /**
+   * The walk ended: the final position goes out at once, marked as a stop, so that watchers do not walk the character
+   * on past it. Does nothing when there was no walk.
+   */
+  stop(): void {
+    const last = this.walk;
+    if (!last) return;
+    this.walk = null;
+    if (this.moveTimer) clearTimeout(this.moveTimer);
+    this.moveTimer = null;
+    if (this.settleTimer) clearTimeout(this.settleTimer);
+    this.settleTimer = null;
+    this.pendingMove = null;
+    this.broadcast({ t: "move", ...last, stop: true }, true);
   }
 
   broadcast(message: MeshDataMessage, reliable = false): void {
@@ -379,6 +398,7 @@ export class MeshPeerManager {
     if (this.settleTimer) clearTimeout(this.settleTimer);
     this.settleTimer = null;
     this.pendingMove = null;
+    this.walk = null;
     for (const peerId of [...this.peers.keys()]) {
       this.removePeer(peerId);
     }

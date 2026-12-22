@@ -87,7 +87,7 @@ import { BONK_MS, STUN_MS, TACKLE_EFFECT_MS, TACKLE_MS, TACKLE_SPEED, tackleTarg
 import { EMOTE_CHOICES, EMOTE_COOLDOWN_MS, EMOTE_DURATION_MS, EMOTE_ICONS, type ActiveEmote, type Emote } from "../domain/emotes";
 import type { TextKey } from "../domain/text";
 import { ROOM_SAVE_INTERVAL_MS, SpeakerSaves } from "../domain/speakerSave";
-import { FOLLOW_IDLE_MS, followStep, remoteTarget, type RemoteTarget } from "../domain/follow";
+import { FOLLOW_IDLE_MS, followStep, held, remoteTarget, screenTiles, type RemoteTarget } from "../domain/follow";
 import { GARDEN_SIZE, TILE_WIDTH, WALK_SPEED, clampToGarden, distance, keysToInput, step, toGarden, toScreen, updateMovementKey, type Point } from "../domain/world";
 import { Scene, groundSpotFor, type Actor, type CarriedStructureLook, type ChatRipple, type Marker, type StructurePlacement } from "../game/Scene";
 import { useReducedEmoteMotion } from "../game/EmoteOverlay";
@@ -517,6 +517,8 @@ export function Game({
   const onSettingsRef = useRef(onSettings);
   onSettingsRef.current = onSettings;
   const targets = useRef<Record<string, RemoteTarget>>({});
+  /** The pace of the walk others were last told about; null once they were told it stopped. */
+  const movedPaceRef = useRef<number | null>(null);
   const alive = useRef(true);
 
   const flash = useCallback((key: TextKey, values?: Record<string, string | number>) => showMessage(t(key, values)), [t]);
@@ -966,6 +968,12 @@ export function Game({
         setStaminaUi(ui);
       }
 
+      if (!active && !diving && movedPaceRef.current !== null) {
+        if (isRoom) mesh.current?.stop();
+        else localTest.current?.broadcast({ t: "move", ...meRef.current, speed: movedPaceRef.current, stop: true });
+        movedPaceRef.current = null;
+      }
+
       if (active || diving) {
         const direction = diving?.direction ?? input;
         const speed = diving ? TACKLE_SPEED : nextStamina.sprinting ? RUN_SPEED : WALK_SPEED;
@@ -977,6 +985,7 @@ export function Game({
           setMe(next);
           // A half-pushed joystick walks slower; others draw the character at the same speed.
           const pace = speed * Math.min(1, Math.hypot(direction.x, direction.y));
+          if (isRoom || isLocalTest) movedPaceRef.current = pace;
           if (isRoom) mesh.current?.move(next, pace);
           else if (isLocalTest) localTest.current?.broadcast({ t: "move", ...next, speed: pace });
           else socket.current?.move(next);
@@ -1022,7 +1031,9 @@ export function Game({
             if (at.snapped) arrived.push(id);
             else {
               const side = at.x - player.x - (at.y - player.y);
-              walkers[id] = side > 0.001 ? 1 : side < -0.001 ? -1 : 0;
+              // A small correction back to where the sender stopped does not turn the character round.
+              const correcting = target.stop && screenTiles(player, target) < 0.3;
+              walkers[id] = correcting ? 0 : side > 0.001 ? 1 : side < -0.001 ? -1 : 0;
             }
             next[id] = { ...player, x: at.x, y: at.y };
             changed = true;
@@ -1116,6 +1127,8 @@ export function Game({
     const target = mine ? meRef.current : othersRef.current[message.targetId];
     if (!target || distance(target, message) > 1.5) return;
     triggerBonkEffect(mine ? "me" : message.targetId, "knockdown");
+    const walk = targets.current[message.targetId];
+    if (walk) targets.current[message.targetId] = held(walk);
     if (!roomBlocksRef.current.blockedPeerIds.includes(message.targetId)) {
       audio.playTackle("impact", mine ? undefined : target);
     }
@@ -1222,7 +1235,7 @@ export function Game({
         });
       },
       onAction: (id, message) => {
-        if (message.t === "move") targets.current[id] = remoteTarget(targets.current[id], message, Date.now(), message.speed);
+        if (message.t === "move") targets.current[id] = remoteTarget(targets.current[id], message, Date.now(), message.speed, message.stop, othersRef.current[id]);
         else if (message.t === "chat") receivePeerChat(id, message);
         else if (message.t === "emote") showEmote(id, message.emote);
         else receiveTackle(id, message);
@@ -1267,11 +1280,13 @@ export function Game({
         }
         case "move": {
           if (seatByPeerRef.current[fromPeerId]) break;
-          targets.current[fromPeerId] = remoteTarget(targets.current[fromPeerId], message, Date.now(), message.speed);
+          targets.current[fromPeerId] = remoteTarget(targets.current[fromPeerId], message, Date.now(), message.speed, message.stop, othersRef.current[fromPeerId]);
           break;
         }
         case "action": {
           const other = othersRef.current[fromPeerId];
+          const walk = targets.current[fromPeerId];
+          if (walk) targets.current[fromPeerId] = held(walk);
           if (other) playRemote(fromPeerId, actionKindOf(other.character, other.custom), message.name, message.look, undefined, undefined, remoteHeldSound(other.carrying));
           break;
         }

@@ -1145,7 +1145,7 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 
 - Input: a sender that stops after 1.5 s.
 - Steps: follow its reports.
-- Result: the copy reaches the same spot within 0.1 s, never passes it and stops walking 150 ms after the last report.
+- Result: the sender's stop mark arrives with the stop: the copy reaches the same spot within 0.1 s, never passes it and stops walking 150 ms after the last report.
 - Test: `tests/follow.test.ts`
 
 ### Large Gaps Jump
@@ -1196,3 +1196,27 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Result: 20 `move` messages in that second.
 - Test: `tests/moveChannel.test.ts` → "a walk is sent 20 times a second"
 
+
+### Walk Start Does Not Pause
+- Input: the first position of a walk, one frame of travel, with no newer one yet.
+- Steps: run `followStep()` for several frames.
+- Result: the copy moves every frame, for at most 70 ms of walking past the position.
+- Test: `tests/follow.test.ts` → "walks on past the newest position, so a walk does not pause after its first report", "goes no farther than the lead when nothing new comes, at any frame length"
+
+### Error After Walking On Is Blended
+- Input: a copy that walked on, then a position behind it on the same line, a 90 degree turn, or a stop.
+- Steps: follow the new position.
+- Result: on the same line it does not step back; after a turn it walks to the new position and on in the new direction; after a stop it returns to that spot. None of these jumps.
+- Test: `tests/follow.test.ts` → "does not step back to a new position it has already walked past on the same line", "turns toward a new direction and walks on that way", "returns to the spot where the sender says it stopped"
+
+### No Walking On Without A Walk
+- Input: a stop mark, a tackle speed, a knocked-down or acting character, a sender without speed, a far position, a position at the garden edge.
+- Steps: follow it for several seconds.
+- Result: the copy ends on the position, and never leaves the garden.
+- Test: `tests/follow.test.ts` → "does not walk past a stop, a tackle, a held character, an old sender or a jump", "stays inside the garden"
+
+### Walk End Is Sent At Once
+- Input: a walk that ends between two sends.
+- Steps: `stop()` is called, twice.
+- Result: one reliable `move` with the final position and `stop: true`; nothing when there was no walk.
+- Test: `tests/moveChannel.test.ts` → "the end of a walk goes out at once as a stop, once"
