@@ -1095,3 +1095,36 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Steps: play it.
 - Result: the decoded samples are used as they are.
 - Test: `tests/boost-limiter.test.ts`
+
+## Remote Movement Scenarios
+
+- Design: [Remote Movement](../../../design/app/10-garden.md#remote-movement)
+
+### Follows At The Senders Speed
+
+- Input: a sender walking, running or tackling, reporting every 64 ms, in the screen's horizontal and vertical directions.
+- Steps: run `followStep()` frame by frame.
+- Result: the copy stays within 0.12 s of movement behind and looks equally fast in both directions, at 30, 60 and 144 fps.
+- Test: `tests/follow.test.ts`
+
+### Stops With The Sender
+
+- Input: a sender that stops after 1.5 s.
+- Steps: follow its reports.
+- Result: the copy reaches the same spot within 0.1 s, never passes it and stops walking 150 ms after the last report.
+- Test: `tests/follow.test.ts`
+
+### Large Gaps Jump
+
+- Input: a target more than 4 screen tiles away.
+- Steps: one frame.
+- Result: the copy is on the target without walking across the garden.
+- Test: `tests/follow.test.ts`
+
+### Sender Without Speed
+
+- Input: positions from an earlier version, spaced like running.
+- Steps: `remoteTarget()` estimates the speed.
+- Result: the running speed.
+- Test: `tests/follow.test.ts`
+

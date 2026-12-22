@@ -252,12 +252,23 @@ flowchart LR
 - Steps: consent card → device location with an 8 s limit, rounded to two decimals, or none → `POST /hush-garden/enter` → WebSocket with the returned ticket → `hello` gives the start position, players and speakers.
 - `freshCoordinates()` asks for a position of now: it passes `maximumAge` `LOCATION_MAX_AGE_MS` (60 s), because `expo-location` on the web otherwise passes `Infinity` and the browser may answer with a position from another place. Android and iOS ignore that option (Android's own limit for low accuracy is 5 s; iOS `requestLocation()` takes none), so a position whose time is older than `LOCATION_STALE_MS` (5 min) is also dropped on every platform. A denied permission, a failed fix, an old position or the 8 s limit all give none, and the server uses the IP region.
 - A lost connection is retried every 3 seconds with a new ticket. Login and logout also re-enter, because the ticket carries the identity.
-- Positions are sent at most every 100 ms. Other characters glide to their reported positions.
+- The legacy garden sends positions at most every 100 ms. Other characters walk to their reported positions ([Remote Movement](#remote-movement)).
 - An editor's speaker change is shown at once and sent 400 ms after the last change. A made speaker is saved when it appears in the hands, a put down speaker when it is put down, and a discarded one is deleted when its animation ends.
 - Every socket message is validated; unknown shapes are dropped.
 - Server contract: the Hush Garden API documents in the jace-s platform repository (`docs/api/71-hush-garden-api.md`).
 - The entry request also carries the chosen character and the typed name; the result has the name the server accepted. A name change while connected is a `rename` socket message; the server answers with `rename` to everyone or with an error.
 - Scenario: A guest agrees, the device refuses location → the server names the place from the internet address and the guest enters.
+
+## Remote Movement
+
+- Input: the newest reported position of another player with its speed (`move` → `speed`, tiles per second on screen), the drawn position and the frame time.
+- Output: the next drawn position, facing and whether the character walks.
+- Code: `src/domain/follow.ts` → `remoteTarget()`, `followStep()`, `screenTiles()`, `SNAP_TILES`, `FOLLOW_IDLE_MS`; frame loop and `targets` in `src/screens/Game.tsx`; `speed` in `src/api/meshPeer.ts`.
+- Steps: the character moves toward the newest position at the sender's speed (walk, run, tackle or a half-pushed joystick), measured on screen like `step()`. More than 0.1 s of walking behind, it hurries in proportion, up to three times as fast. More than 4 tiles behind (a seat, a respawn, a long stall) it jumps. It stops on the position itself, so it never glides past or eases in; after 150 ms without a newer one the walking animation ends.
+- A sender of an earlier version sends no speed; it is estimated from the distance between its last two positions.
+- The earlier exponential ease (`seconds * 10`) drew others about 125 ms behind and kept them gliding about 0.23 s after they stopped.
+- Scenario: a player runs right and stops → the others' copy runs about 0.06 s behind and stops on the same spot within 0.1 s.
+- All test cases: [Remote Movement Scenarios](../../testing/test-cases/app/10-garden.md#remote-movement-scenarios)
 
 ## Room Message Delivery
 
@@ -267,7 +278,7 @@ flowchart LR
 - Steps: `connectPeer()` records the member and sends my `helloPos` through the relay at once. It then starts WebRTC with public STUN servers only. When sending, members with an open DataChannel get the message directly. All other members are gathered into one `relay` frame, `{ t: "relay", to: [...], data }`. A relayed message is validated by the same `readMeshMessage()` as a DataChannel message and handled by the same `handleMeshMessage()`.
 - Without a TURN server, a direct link fails on mobile data, behind strict NAT or on routers without hairpin routing. Before the relay existed, those players stood still to each other and their chat never arrived. The relay also covers the first second or so while a link is still opening.
 - Server contract: the jace-s platform repository, `docs/api/75-hush-garden-room-socket.md`. The server drops unknown types, guest chat, frames over 2 KB and more than 40 relays a second from one member.
-- Scenario: The host is on a PC and a member joins on mobile data. Their link never opens. The member's moves arrive as `relay` frames and the host's character glides along. The host's chat goes out as `relay` to that member and over the DataChannel to anyone else.
+- Scenario: The host is on a PC and a member joins on mobile data. Their link never opens. The member's moves arrive as `relay` frames and the host's character walks along. The host's chat goes out as `relay` to that member and over the DataChannel to anyone else.
 - All test cases: [Room Messages Without A Direct Link](../../testing/test-cases/app/10-garden.md#room-messages-without-a-direct-link)
 
 ```mermaid

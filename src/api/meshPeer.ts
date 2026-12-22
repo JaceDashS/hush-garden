@@ -6,6 +6,7 @@
 import { cleanMessage } from "../domain/chat";
 import { readEmote, type Emote } from "../domain/emotes";
 import type { SourceLook } from "../domain/sound";
+import { TACKLE_SPEED } from "../domain/tackle";
 import { clampToGarden, type Point } from "../domain/world";
 
 const MOVE_INTERVAL_MS = 60;
@@ -15,7 +16,7 @@ const ICE_SERVERS: RTCIceServer[] = [
 
 export type MeshDataMessage =
   | { t: "helloPos"; x: number; y: number }
-  | { t: "move"; x: number; y: number }
+  | { t: "move"; x: number; y: number; speed?: number }
   | { t: "chat"; text: string; color?: string; x: number; y: number }
   | { t: "emote"; emote: Emote }
   | { t: "bonk"; targetId: string; x: number; y: number }
@@ -42,10 +43,15 @@ export function readMeshMessage(value: unknown): MeshDataMessage | null {
   if (!value || typeof value !== "object") return null;
   const m = value as Record<string, unknown>;
   switch (m.t) {
-    case "helloPos":
+    case "helloPos": {
+      const point = readCoords(m);
+      return point ? { t: "helloPos", x: point.x, y: point.y } : null;
+    }
     case "move": {
       const point = readCoords(m);
-      return point ? { t: m.t, x: point.x, y: point.y } : null;
+      if (!point) return null;
+      const speed = typeof m.speed === "number" && m.speed > 0 && m.speed <= TACKLE_SPEED ? { speed: m.speed } : null;
+      return { t: "move", x: point.x, y: point.y, ...speed };
     }
     case "emote": {
       const emote = readEmote(m.emote);
@@ -94,7 +100,7 @@ export class MeshPeerManager {
   /** Every room member, with or without a direct link. */
   private members = new Set<string>();
   private lastMoveAt = 0;
-  private pendingMove: Point | null = null;
+  private pendingMove: (Point & { speed?: number }) | null = null;
   private moveTimer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
 
@@ -242,15 +248,15 @@ export class MeshPeerManager {
   }
 
   /** Throttled broadcast of the player's position over direct peer DataChannels. */
-  move(point: Point): void {
-    this.pendingMove = point;
+  move(point: Point, speed?: number): void {
+    this.pendingMove = { x: point.x, y: point.y, ...(speed === undefined ? null : { speed }) };
     if (this.moveTimer) return;
     const wait = Math.max(0, MOVE_INTERVAL_MS - (Date.now() - this.lastMoveAt));
     this.moveTimer = setTimeout(() => {
       this.moveTimer = null;
       this.lastMoveAt = Date.now();
       if (this.pendingMove) {
-        this.broadcast({ t: "move", x: this.pendingMove.x, y: this.pendingMove.y });
+        this.broadcast({ t: "move", ...this.pendingMove });
       }
       this.pendingMove = null;
     }, wait);
