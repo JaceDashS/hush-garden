@@ -1006,7 +1006,7 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 
 - Input: a browser that stored `{rain: 6}` with the per-source version of the screen.
 - Steps: open the tuning screen; `migrateSourceGains()` reads the old value.
-- Result: all three rain recordings start at +6 dB, the others at 0 dB, and the old storage key is removed.
+- Result: all three rain recordings start at +6 dB, the others at their shipped values, and the old storage key is removed.
 - Test: `tests/nature-gains.test.ts`
 - Test: `tests/nature-gains.test.ts`
 
@@ -1023,3 +1023,25 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Steps: search `dist/` for `tuning-gain-` and `Sound tuning`.
 - Result: neither is found.
 - Checked: 2026-12-22.
+
+### Stored Values Default To The Shipped Table
+
+- Input: a browser that stored 0 dB for every recording with the earlier screen.
+- Steps: open the tuning screen.
+- Result: every recording shows its shipped value; a value changed by hand is kept after a reload.
+- Test: `tests/nature-gains.test.ts`
+
+### Boosted Recording Stays Under The Ceiling
+
+- Input: the built heartbeat beats at +18 dB and airplane chunks at +4 dB, speaker volume 1, distance 0.
+- Steps: limit each decoded file with `limitBoost()`, render 120 s with the bed or beat planner, measure with ffmpeg.
+- Result: no sample reaches full scale and the true peak of the recording is -5 dBFS or lower.
+- Test: `tests/boost-limiter.test.ts`
+- Checked: 2026-12-22 (heartbeat -24.8 to -20.5 LUFS, airplane -21.2 to -17.2 LUFS, both true peak -5.0 dBTP).
+
+### Recordings Without A Boost Are Unchanged
+
+- Input: a rain recording at 0 dB.
+- Steps: play it.
+- Result: the decoded samples are used as they are.
+- Test: `tests/boost-limiter.test.ts`

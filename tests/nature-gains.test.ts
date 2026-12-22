@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { GAIN_DB_RANGE, RECORDING_GAIN_DB, dbToGain, formatGainTable, gainDbOf, migrateSourceGains, normalizeGains } from "../src/audio/natureGains";
+import { GAIN_DB_RANGE, RECORDING_GAIN_DB, dbToGain, editsOf, formatGainTable, gainDbOf, migrateFullTable, migrateSourceGains, normalizeGains } from "../src/audio/natureGains";
 import { RECORDINGS } from "../src/domain/recordings";
 import { NATURE_SOURCES } from "../src/domain/sound";
 
@@ -29,11 +29,27 @@ test("each recording keeps its own clamped gain", () => {
 });
 
 test("per-source values go to every recording of the source", () => {
-  const gains = migrateSourceGains({ rain: 6, heartbeat: 14 });
+  const gains = migrateSourceGains({ rain: 6, heartbeat: 14, stream: 0 });
   assert.equal(gains[rainA], 6);
   assert.equal(gains[rainB], 6);
   assert.equal(gains[heartbeat], 14);
-  assert.equal(gains[RECORDINGS.stream[0].id], 0);
+  assert.equal(gains[RECORDINGS.stream[0].id], RECORDING_GAIN_DB[RECORDINGS.stream[0].id]);
+});
+
+test("the shipped table has the owner's values", () => {
+  assert.equal(RECORDING_GAIN_DB[heartbeat], 18);
+  assert.equal(RECORDING_GAIN_DB[RECORDINGS.airplane[0].id], 4);
+  assert.equal(RECORDING_GAIN_DB[rainA], 0);
+});
+
+test("stored browser values default to the shipped table and keep later edits", () => {
+  const untouched = Object.fromEntries(IDS.map((id) => [id, 0]));
+  assert.deepEqual(migrateFullTable(untouched), RECORDING_GAIN_DB);
+  assert.equal(migrateFullTable({ ...untouched, [rainB]: 2 })[rainB], 2);
+  assert.deepEqual(editsOf(RECORDING_GAIN_DB), {});
+  const edited = { ...RECORDING_GAIN_DB, [heartbeat]: 0 };
+  assert.deepEqual(editsOf(edited), { [heartbeat]: 0 });
+  assert.deepEqual(normalizeGains(editsOf(edited)), edited);
 });
 
 test("the copied table lists every recording id", () => {

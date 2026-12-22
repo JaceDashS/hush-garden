@@ -42,7 +42,7 @@
 
 ## Recording Gain
 - Definition: The level trim in dB the audio engine applies to one nature recording, set by ear in the development-only sound tuning screen.
-- Code: `RECORDING_GAIN_DB`, `setRecordingGains()`, `SoundTuning`
+- Code: `RECORDING_GAIN_DB`, `setRecordingGains()`, `limitBoost()`, `SoundTuning`
 - Avoid: "volume" (the speaker's own setting)
 
 ## Test Garden

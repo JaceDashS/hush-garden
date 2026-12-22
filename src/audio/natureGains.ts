@@ -1,7 +1,7 @@
 /**
- * The level trim of each nature recording, in dB, applied by the audio engine to that recording only (not to
- * oscillators). It changes neither the reach nor the mix normalisation. Tuned by ear in the development-only
- * sound tuning screen: paste its copied table here, no sound file is rebuilt or downloaded again.
+ * The level trim of each nature recording, in dB, tuned by the owner by ear with rain as the 0 dB reference, and applied by the audio engine to that recording only (not to
+ * oscillators). It changes neither the reach nor the mix normalisation; a boosted recording is peak limited (see
+ * boostLimiter.ts). Tuned in the development-only sound tuning screen: paste its copied table here, no sound file is rebuilt or downloaded again.
  */
 import { RECORDINGS } from "../domain/recordings";
 import { NATURE_SOURCES } from "../domain/sound";
@@ -15,11 +15,11 @@ export const RECORDING_GAIN_DB: RecordingGains = {
   "fs-369547": 0,
   "fs-737691": 0,
   // stream
-  "fs-517145": 0,
+  "fs-517145": -2.5,
   "fs-185987": 0,
-  "fs-730828": 0,
+  "fs-730828": -1.5,
   // waterfall
-  "fs-693486": 0,
+  "fs-693486": -2,
   "fs-135927": 0,
   "fs-660266": 0,
   // reeds
@@ -27,24 +27,24 @@ export const RECORDING_GAIN_DB: RecordingGains = {
   "fs-808211": 0,
   "fs-737579": 0,
   // airplane
-  "fs-457065": 0,
+  "fs-457065": 4,
   // campfire
-  "fs-501417": 0,
-  "fs-410917": 0,
-  "fs-528079": 0,
+  "fs-501417": 0.5,
+  "fs-410917": 3.5,
+  "fs-528079": 2.5,
   // waves
-  "fs-362300": 0,
+  "fs-362300": 1.5,
   "fs-635404": 0,
   "fs-868990": 0,
   // cafe
-  "fs-190941": 0,
-  "fs-732984": 0,
+  "fs-190941": 1.5,
+  "fs-732984": 3,
   // train
-  "fs-569165": 0,
-  "fs-838070": 0,
-  "fs-525057": 0,
+  "fs-569165": 1,
+  "fs-838070": 1.5,
+  "fs-525057": -0.5,
   // heartbeat
-  "fs-266531": 0,
+  "fs-266531": 18,
 };
 
 /** 調整画面の範囲 */
@@ -70,10 +70,23 @@ export function normalizeGains(value: unknown): RecordingGains {
   );
 }
 
-/** A table stored by the earlier per-source version: each source's value goes to all of its recordings. */
+/** The entries of a table that differ from the shipped one: what the tuning screen stores. */
+export function editsOf(gains: RecordingGains): RecordingGains {
+  return Object.fromEntries(Object.entries(gains).filter(([id, db]) => db !== gainDbOf(RECORDING_GAIN_DB, id)));
+}
+
+/**
+ * A full table stored by an earlier version of the screen, whose default was 0 dB everywhere: a 0 there was never
+ * set by hand, so it takes the shipped value; other values are kept.
+ */
+export function migrateFullTable(value: unknown): RecordingGains {
+  return normalizeGains(Object.fromEntries(Object.entries(record(value)).filter(([, db]) => db !== 0)));
+}
+
+/** A table stored per source by the first version: each source's value goes to all of its recordings. */
 export function migrateSourceGains(value: unknown): RecordingGains {
   const stored = record(value);
-  return normalizeGains(Object.fromEntries(NATURE_SOURCES.flatMap((source) => RECORDINGS[source].map(({ id }) => [id, stored[source]]))));
+  return migrateFullTable(Object.fromEntries(NATURE_SOURCES.flatMap((source) => RECORDINGS[source].map(({ id }) => [id, stored[source]]))));
 }
 
 /** The table as TypeScript, ready to paste over RECORDING_GAIN_DB. */

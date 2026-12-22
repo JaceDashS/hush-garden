@@ -8,7 +8,7 @@ import * as Clipboard from "expo-clipboard";
 import React, { useEffect, useMemo, useState } from "react";
 import { Platform, ScrollView, View } from "react-native";
 import type { GardenAudio } from "../audio/engine";
-import { GAIN_DB_RANGE, GAIN_DB_STEP, RECORDING_GAIN_DB, formatGainTable, gainDbOf, migrateSourceGains, normalizeGains, type RecordingGains } from "../audio/natureGains";
+import { GAIN_DB_RANGE, GAIN_DB_STEP, RECORDING_GAIN_DB, editsOf, formatGainTable, gainDbOf, migrateFullTable, migrateSourceGains, normalizeGains, type RecordingGains } from "../audio/natureGains";
 import { startPatch, usePatchState } from "../audio/patchSession";
 import { SOUNDS_URL } from "../config";
 import { flatEqualizer } from "../domain/equalizer";
@@ -17,9 +17,13 @@ import { NATURE_SOURCES, natureSound, type Speaker } from "../domain/sound";
 import { showMessage } from "../toasts";
 import { Btn, Card, DragLockContext, Slider, T, colors } from "../ui";
 
-const STORAGE_KEY = "hush-garden.sound-tuning.recordings";
-/** 音源ごとに保存していた旧キー */
+/** コード上の表と違う値だけを保存する */
+const STORAGE_KEY = "hush-garden.sound-tuning.edits";
+/** 旧版のキー: 全録音の表と音源ごとの表 */
+const FULL_STORAGE_KEY = "hush-garden.sound-tuning.recordings";
 const SOURCE_STORAGE_KEY = "hush-garden.sound-tuning";
+/** A boosted recording is decoded and limited again for a new gain, so the engine waits for the slider to rest. */
+const APPLY_DELAY_MS = 300;
 const LISTENER = { x: 10, y: 10 };
 const TITLE_LENGTH = 44;
 
@@ -35,10 +39,11 @@ const nameOf = (id: string) => {
 const loadGains = (): RecordingGains => {
   if (Platform.OS !== "web") return RECORDING_GAIN_DB;
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) return normalizeGains(JSON.parse(stored));
-    const old = localStorage.getItem(SOURCE_STORAGE_KEY);
-    return old ? migrateSourceGains(JSON.parse(old)) : RECORDING_GAIN_DB;
+    const read = (key: string): unknown => JSON.parse(localStorage.getItem(key) ?? "null");
+    const edits = read(STORAGE_KEY);
+    if (edits) return normalizeGains(edits);
+    const full = read(FULL_STORAGE_KEY);
+    return full ? migrateFullTable(full) : migrateSourceGains(read(SOURCE_STORAGE_KEY));
   } catch {
     return RECORDING_GAIN_DB;
   }
@@ -65,10 +70,13 @@ export function SoundTuning({ audio, volume, mono, onExit }: { audio: GardenAudi
   }, [audio]);
 
   useEffect(() => {
-    audio.setRecordingGains(gains);
-    if (Platform.OS !== "web") return;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(gains));
-    localStorage.removeItem(SOURCE_STORAGE_KEY);
+    const timer = setTimeout(() => audio.setRecordingGains(gains), APPLY_DELAY_MS);
+    if (Platform.OS === "web") {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(editsOf(gains)));
+      localStorage.removeItem(FULL_STORAGE_KEY);
+      localStorage.removeItem(SOURCE_STORAGE_KEY);
+    }
+    return () => clearTimeout(timer);
   }, [audio, gains]);
 
   const speakers = useMemo<Speaker[]>(

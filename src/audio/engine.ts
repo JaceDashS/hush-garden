@@ -268,6 +268,14 @@ export class GardenAudio {
     return isSynth(sound) ? 1 : dbToGain(gainDbOf(this.recordingGains, sound.recording));
   }
 
+  /**
+   * The trim above unity that the recording's samples are limited for (see boostLimiter.ts). A change rebuilds the
+   * voice; trims at or below 0 dB leave the samples alone.
+   */
+  private boostOf(sound: SpeakerSound): number {
+    return Math.max(1, this.trimOf(sound));
+  }
+
   /** Whether a nature source's recording can play now. */
   private hasRecording(sound: SpeakerSound): boolean {
     return !isSynth(sound) && !!this.library?.has(sound.recording);
@@ -280,7 +288,7 @@ export class GardenAudio {
 
   /** Changes when the nodes must be rebuilt: noise colour or recording (and whether it is here), oscillator waves. */
   private shapeOf(sound: SpeakerSound): string {
-    return (isSynth(sound) ? sound.noise.color : sound.source + ":" + sound.recording + ":" + this.hasRecording(sound)) + "|" + waves(sound);
+    return (isSynth(sound) ? sound.noise.color : sound.source + ":" + sound.recording + ":" + this.hasRecording(sound) + ":" + this.boostOf(sound)) + "|" + waves(sound);
   }
 
   /** Moves the listener; speaker levels and balance follow. */
@@ -494,7 +502,7 @@ export class GardenAudio {
     baseGain.connect(sum);
     nodes.push(baseGain);
     const noiseStream = isSynth(sound) ? new NoiseStream(context, sound.noise.color, baseGain) : null;
-    const player = !isSynth(sound) && this.library && this.hasRecording(sound) ? new NaturePlayer(context, this.library, sound.recording, baseGain, sound.tempo ?? null) : null;
+    const player = !isSynth(sound) && this.library && this.hasRecording(sound) ? new NaturePlayer(context, this.library, sound.recording, baseGain, sound.tempo ?? null, this.boostOf(sound)) : null;
     const tones = sound.oscillators.map((item) => {
       const oscillator = context.createOscillator();
       oscillator.type = item.wave;

@@ -4,6 +4,7 @@
  * 44.1 kHz stereo is about 21 MB), so only the most recently used few are kept.
  */
 import type { AudioBuffer, AudioContext } from "react-native-audio-api";
+import { limitBoost } from "./boostLimiter";
 
 export interface ManifestFile {
   path: string;
@@ -42,6 +43,12 @@ export function isManifest(value: unknown): value is SoundManifest {
   return !!v && typeof v.version === "string" && typeof v.totalBytes === "number" && Array.isArray(v.recordings) && v.recordings.every((r) => typeof r.id === "string" && Array.isArray(r.files));
 }
 
+/** Applies the boost limiter to a freshly decoded buffer. */
+function limited(buffer: AudioBuffer, boost: number): AudioBuffer {
+  if (boost > 1) limitBoost(Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel)), boost, buffer.sampleRate);
+  return buffer;
+}
+
 export class SoundLibrary {
   private chunks = new Map<string, Promise<AudioBuffer>>();
   private beats = new Map<string, Promise<AudioBuffer[]>>();
@@ -62,34 +69,39 @@ export class SoundLibrary {
     return entry?.kind === "chunks" ? entry.files.length : 0;
   }
 
-  /** One decoded chunk of a long recording. Least recently used chunks are forgotten beyond the limit. */
-  chunk(context: AudioContext, id: string, index: number): Promise<AudioBuffer> {
+  /**
+   * One decoded chunk of a long recording. Least recently used chunks are forgotten beyond the limit. `boost` is
+   * the linear level trim the chunk will play with; above 1 its peaks are limited for it.
+   */
+  chunk(context: AudioContext, id: string, index: number, boost = 1): Promise<AudioBuffer> {
     const entry = this.entry(id);
     const file = entry?.files[index];
     if (!entry || !file) return Promise.reject(new Error("no chunk " + index + " of " + id));
-    const cached = this.chunks.get(file.path);
+    const key = file.path + "@" + boost;
+    const cached = this.chunks.get(key);
     if (cached) {
       // Move to the end: most recently used.
-      this.chunks.delete(file.path);
-      this.chunks.set(file.path, cached);
+      this.chunks.delete(key);
+      this.chunks.set(key, cached);
       return cached;
     }
-    const decoded = this.files.source(file.path).then((input) => context.decodeAudioData(input as ArrayBuffer));
-    decoded.catch(() => this.chunks.delete(file.path));
-    this.chunks.set(file.path, decoded);
+    const decoded = this.files.source(file.path).then((input) => context.decodeAudioData(input as ArrayBuffer)).then((buffer) => limited(buffer, boost));
+    decoded.catch(() => this.chunks.delete(key));
+    this.chunks.set(key, decoded);
     while (this.chunks.size > this.maxChunks) this.chunks.delete(this.chunks.keys().next().value as string);
     return decoded;
   }
 
-  /** All single beats of a beat recording, decoded once and kept (they are small). */
-  beatBuffers(context: AudioContext, id: string): Promise<AudioBuffer[]> {
+  /** All single beats of a beat recording, decoded once per boost and kept (they are small). */
+  beatBuffers(context: AudioContext, id: string, boost = 1): Promise<AudioBuffer[]> {
     const entry = this.entry(id);
     if (!entry || entry.kind !== "beats") return Promise.reject(new Error("no beats for " + id));
-    let decoded = this.beats.get(id);
+    const key = id + "@" + boost;
+    let decoded = this.beats.get(key);
     if (!decoded) {
-      decoded = Promise.all(entry.files.map((file) => this.files.source(file.path).then((input) => context.decodeAudioData(input as ArrayBuffer))));
-      decoded.catch(() => this.beats.delete(id));
-      this.beats.set(id, decoded);
+      decoded = Promise.all(entry.files.map((file) => this.files.source(file.path).then((input) => context.decodeAudioData(input as ArrayBuffer)).then((buffer) => limited(buffer, boost))));
+      decoded.catch(() => this.beats.delete(key));
+      this.beats.set(key, decoded);
     }
     return decoded;
   }

@@ -36,18 +36,18 @@ Key points in text: recordings are chosen and listed in `src/domain/recordings.t
 
 ## Loudness Tuning
 
-Each recording has its own level trim in dB, keyed by its id, in `src/audio/natureGains.ts` (`RECORDING_GAIN_DB`, 0 by default; an id without an entry is 0 dB). Tune it by ear in the development-only screen:
+Each recording has its own level trim in dB, keyed by its id, in `src/audio/natureGains.ts` (`RECORDING_GAIN_DB`; an id without an entry is 0 dB). The shipped values were tuned by ear with rain as the 0 dB reference. A recording above 0 dB is peak limited to -5 dBFS by the engine and the tuning screen alike (`src/audio/boostLimiter.ts`). Tune it by ear in the development-only screen:
 
 1. In the repository run `npm run tune:sounds`. The first run downloads the built files (about 231 MB) into `dist-sounds/`; it then serves them on `http://localhost:8790` and starts the web app on port 8095 (`WEB_PORT`, `SOUND_PORT` override).
 2. Open `http://localhost:8095/?sound-tuning` (or the first screen's "Sound tuning (test)" button).
 3. Play, solo or A/B any recordings (also across sources) and drag each one's gain slider. Listen on the kind of device players use.
 4. Press "Copy values" and paste the table over `RECORDING_GAIN_DB`. Nothing is rebuilt or downloaded again.
 
-The limiter after the master rounds off peaks, so past some gain a source gets denser rather than louder. The heartbeat has almost no energy above 200 Hz (measured about -50 LUFS there, 2026-12-22), so small phone and laptop speakers stay quiet whatever the gain.
+A boosted recording's peaks are held on their own, so past some gain it gets denser rather than louder. The heartbeat has almost no energy above 200 Hz (measured about -50 LUFS there, 2026-12-22), so small phone and laptop speakers stay quiet whatever the gain.
 
 - Input: the heartbeat is much quieter than rain.
 - Steps: run the screen → A = heartbeat, B = rain → raise the heartbeat gain while switching → copy the values → paste into `natureGains.ts`.
-- Result: the game plays the heartbeat louder by that many dB.
+- Result: the game plays the heartbeat as the screen did; loudness grows by less than the dB value once its peaks reach the ceiling.
 
 ## Local Development
 

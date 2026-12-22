@@ -34,6 +34,7 @@ export class NaturePlayer {
     private recording: string,
     private output: AudioNode,
     private tempo: number | null,
+    private boost = 1,
     private random: () => number = Math.random,
   ) {}
 
@@ -84,7 +85,7 @@ export class NaturePlayer {
 
   private scheduleLayer(layer: Layer): void {
     const when = this.origin + layer.start;
-    this.library.chunk(this.context, this.recording, layer.chunk).then(
+    this.library.chunk(this.context, this.recording, layer.chunk, this.boost).then(
       (buffer) => {
         if (this.stopped) return;
         const late = Math.max(0, this.context.currentTime + 0.05 - when);
@@ -116,7 +117,7 @@ export class NaturePlayer {
       this.nextBeatAt = nextBeat(this.nextBeatAt, tempo, this.random);
     }
     if (!due.length) return;
-    this.library.beatBuffers(this.context, this.recording).then(
+    this.library.beatBuffers(this.context, this.recording, this.boost).then(
       (beats) => {
         if (this.stopped || !beats.length) return;
         for (const at of due) {

@@ -163,9 +163,22 @@ flowchart LR
 - Spec: none; this is a developer tool and players never see it.
 - Input: the recording gains in dB, speaker volume, distance and the player's master volume and mono setting.
 - Output: the recordings as the game plays them, and a gain table to paste into the code.
-- Code: `src/audio/natureGains.ts` → `RECORDING_GAIN_DB`, `dbToGain()`, `gainDbOf()`, `normalizeGains()`, `migrateSourceGains()`, `formatGainTable()`; `src/audio/engine.ts` → `GardenAudio.setRecordingGains()`; `src/screens/SoundTuning.tsx`; `src/App.tsx` (mode `tuning`); `scripts/sound-tuning.mjs`.
+- Code: `src/audio/natureGains.ts` → `RECORDING_GAIN_DB`, `dbToGain()`, `gainDbOf()`, `normalizeGains()`, `editsOf()`, `migrateFullTable()`, `migrateSourceGains()`, `formatGainTable()`; `src/audio/boostLimiter.ts` → `limitBoost()`, `BOOST_CEILING`; `src/audio/library.ts` → `SoundLibrary`; `src/audio/engine.ts` → `GardenAudio.setRecordingGains()`; `src/screens/SoundTuning.tsx`; `src/App.tsx` (mode `tuning`); `scripts/sound-tuning.mjs`.
 - The engine multiplies a nature voice's base gain (the Sound tab volume) by `dbToGain()` of the recording it plays (an id without an entry is 0 dB). Oscillators, the synthesiser, the reach and the mix normalisation are unchanged, so with every gain at 0 dB the sound is as before.
-- The screen places one test speaker per playing recording straight in front of the listener (no pan) and drives the app's own `GardenAudio`. Its live gains are kept in `localStorage` (`hush-garden.sound-tuning.recordings`; values stored per source by the first version are copied to each of that source's recordings once); leaving the screen restores the code table. Its text is English only.
+- The shipped table was tuned by the owner by ear with rain as the 0 dB reference (2026-12-22); the heartbeat is +18 dB.
+- A recording with a trim above 0 dB is peak limited on its own, so it does not drive the shared master limiter harder than its ceiling when speakers overlap. `SoundLibrary` runs `limitBoost()` on each freshly decoded chunk or beat: where `sample × trim` would pass `BOOST_CEILING` (0.56, -5 dBFS, under the master limiter's knee of 0.6) a gain envelope turns the samples down, with 5 ms look-ahead, 30 ms hold and 120 ms release. The trim stays on the gain node, before the speaker's level and pan, and the voice is rebuilt when a trim above 0 dB changes. Recordings at or below 0 dB are not touched.
+- A look-ahead envelope was chosen because react-native-audio-api has no compressor and a wave shaper driven 18 dB over its threshold distorts; an envelope keeps the wave shape and behaves the same in the browser and the apps. The cost is that a recording with tall short peaks gains less loudness than its trim: the heartbeat at +18 dB is about 4 LU louder, not 18, and adds no harmonics for small speakers.
+- The ceiling holds for one voice at full speaker level before the master chain. The master's +12 dB makeup still brings loud speakers, boosted or not, into the master limiter. Crossfaded sections of one long recording are limited separately, so coinciding peaks can add up past the ceiling.
+
+```mermaid
+flowchart LR
+    D["Decode chunk or beat"] --> B{"Trim above 0 dB"}
+    B -- Yes --> L["limitBoost on the samples"] --> G["Base gain: volume x trim"]
+    B -- No --> G
+    G --> S["EQ, distance, pan, bus, master limiter"]
+```
+
+- The screen places one test speaker per playing recording straight in front of the listener (no pan) and drives the app's own `GardenAudio`. Its live gains are kept in `localStorage` (`hush-garden.sound-tuning.edits`; only values that differ from the shipped table are stored, after a 300 ms pause before the engine takes a new value; tables stored by earlier versions are converted once, where their 0 means the shipped value); leaving the screen restores the code table. Its text is English only.
 - It exists only when `__DEV__` is true: `App.tsx` requires the module behind that literal, so production bundles do not contain it. It opens from the first screen or with `?sound-tuning`.
 - The screen lists every recording grouped by source with its shortened title and id; any two recordings can be compared.
 - Scenario: rain `fs-369547` is set to +6 dB and A/B switched with rain `fs-757276` → only `fs-369547` plays 6 dB stronger.
