@@ -991,8 +991,16 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 ### Gains Default To Zero
 
 - Input: the gain table as committed, and a stored table with missing, invalid or out-of-range values.
-- Steps: read `NATURE_GAIN_DB`; pass the stored table to `normalizeGains()`.
-- Result: every nature source has an entry; missing or invalid values take the code table's value and others are clamped to -24 to +30 dB.
+- Steps: read `RECORDING_GAIN_DB`; pass the stored table to `normalizeGains()`.
+- Result: every recording has an entry and an unknown id is 0 dB; missing or invalid values take the code table's value and others are clamped to -24 to +30 dB.
+- Test: `tests/nature-gains.test.ts`
+
+### Per Source Values Are Migrated
+
+- Input: a browser that stored `{rain: 6}` with the per-source version of the screen.
+- Steps: open the tuning screen; `migrateSourceGains()` reads the old value.
+- Result: all three rain recordings start at +6 dB, the others at 0 dB, and the old storage key is removed.
+- Test: `tests/nature-gains.test.ts`
 - Test: `tests/nature-gains.test.ts`
 
 ### Gain Heard In The Tuning Screen

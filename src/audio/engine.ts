@@ -15,7 +15,7 @@ import { baseLevel, gainAt, isMono, isSynth, loudnessOf, mixFor, panFor, reachOf
 import { distance, type Point } from "../domain/world";
 import { LIMIT_RANGE, limiterCurve, outputClampCurve } from "./limiter";
 import { SoundLibrary, type SoundFiles } from "./library";
-import { NATURE_GAIN_DB, dbToGain, type NatureGains } from "./natureGains";
+import { RECORDING_GAIN_DB, dbToGain, gainDbOf, type RecordingGains } from "./natureGains";
 import { NaturePlayer } from "./naturePlayer";
 import { NOISE_CHUNK_SECONDS, NOISE_CROSSFADE_SECONDS, createNoiseState, fillNoise, fillNoiseChunk } from "./noise";
 import { AudioRunningTracker } from "./state";
@@ -158,7 +158,7 @@ export class GardenAudio {
   private master!: GainNode;
   private volume = 1;
   private mono = false;
-  private natureGains: NatureGains = NATURE_GAIN_DB;
+  private recordingGains: RecordingGains = RECORDING_GAIN_DB;
   private tackleSlideBuffer: AudioBuffer | null = null;
   private mixAnalyser: AnalyserNode | null = null;
   private spectrumData: Float32Array | null = null;
@@ -257,15 +257,15 @@ export class GardenAudio {
     this.refresh();
   }
 
-  /** Replaces the per-source level trim; used by the development tuning screen. */
-  setNatureGains(gains: NatureGains): void {
-    this.natureGains = gains;
+  /** Replaces the per-recording level trim; used by the development tuning screen. */
+  setRecordingGains(gains: RecordingGains): void {
+    this.recordingGains = gains;
     this.refresh();
   }
 
   /** Linear level trim of a sound's recording; the synthesiser has none. */
   private trimOf(sound: SpeakerSound): number {
-    return isSynth(sound) ? 1 : dbToGain(this.natureGains[sound.source]);
+    return isSynth(sound) ? 1 : dbToGain(gainDbOf(this.recordingGains, sound.recording));
   }
 
   /** Whether a nature source's recording can play now. */

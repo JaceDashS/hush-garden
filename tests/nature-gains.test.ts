@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { GAIN_DB_RANGE, NATURE_GAIN_DB, dbToGain, formatGainTable, normalizeGains } from "../src/audio/natureGains";
+import { GAIN_DB_RANGE, RECORDING_GAIN_DB, dbToGain, formatGainTable, gainDbOf, migrateSourceGains, normalizeGains } from "../src/audio/natureGains";
+import { RECORDINGS } from "../src/domain/recordings";
 import { NATURE_SOURCES } from "../src/domain/sound";
 
-test("every nature source has a gain", () => {
-  assert.deepEqual(Object.keys(NATURE_GAIN_DB), [...NATURE_SOURCES]);
+const IDS = NATURE_SOURCES.flatMap((source) => RECORDINGS[source].map((item) => item.id));
+const [rainA, rainB] = RECORDINGS.rain.map((item) => item.id);
+const heartbeat = RECORDINGS.heartbeat[0].id;
+
+test("every recording has a gain and unknown ids play at 0 dB", () => {
+  assert.deepEqual(Object.keys(RECORDING_GAIN_DB), IDS);
+  assert.equal(gainDbOf(RECORDING_GAIN_DB, "fs-unknown"), 0);
 });
 
 test("dB converts to a linear gain", () => {
@@ -13,17 +19,26 @@ test("dB converts to a linear gain", () => {
   assert.ok(Math.abs(dbToGain(-20) - 0.1) < 1e-9);
 });
 
-test("stored gains are clamped and missing ones fall back to the code table", () => {
-  const gains = normalizeGains({ rain: 99, stream: -99, cafe: "loud", heartbeat: 12.5 });
-  assert.equal(gains.rain, GAIN_DB_RANGE[1]);
-  assert.equal(gains.stream, GAIN_DB_RANGE[0]);
-  assert.equal(gains.cafe, NATURE_GAIN_DB.cafe);
-  assert.equal(gains.heartbeat, 12.5);
-  assert.deepEqual(normalizeGains(null), NATURE_GAIN_DB);
+test("each recording keeps its own clamped gain", () => {
+  const gains = normalizeGains({ [rainA]: 99, [rainB]: -99, [heartbeat]: "loud", "fs-unknown": 5 });
+  assert.equal(gains[rainA], GAIN_DB_RANGE[1]);
+  assert.equal(gains[rainB], GAIN_DB_RANGE[0]);
+  assert.equal(gains[heartbeat], RECORDING_GAIN_DB[heartbeat]);
+  assert.equal("fs-unknown" in gains, false);
+  assert.deepEqual(normalizeGains(null), RECORDING_GAIN_DB);
 });
 
-test("the copied table lists every source in order", () => {
-  const text = formatGainTable(normalizeGains({ heartbeat: 14 }));
-  assert.ok(text.startsWith("export const NATURE_GAIN_DB: NatureGains = {\n  rain: "));
-  assert.ok(text.includes("  heartbeat: 14,\n};"));
+test("per-source values go to every recording of the source", () => {
+  const gains = migrateSourceGains({ rain: 6, heartbeat: 14 });
+  assert.equal(gains[rainA], 6);
+  assert.equal(gains[rainB], 6);
+  assert.equal(gains[heartbeat], 14);
+  assert.equal(gains[RECORDINGS.stream[0].id], 0);
+});
+
+test("the copied table lists every recording id", () => {
+  const text = formatGainTable(normalizeGains({ [rainB]: 3.5 }));
+  assert.ok(text.startsWith("export const RECORDING_GAIN_DB: RecordingGains = {\n  // rain\n"));
+  assert.ok(text.includes(`  "${rainB}": 3.5,`));
+  assert.ok(IDS.every((id) => text.includes(`"${id}": `)));
 });

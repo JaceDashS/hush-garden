@@ -40,9 +40,9 @@
 - Code: `NATURE_SOURCES`, `NatureSound`, `NatureArt`, `NATURE_TINT`, `withSource()`
 - Avoid: "nature speaker" in code (use source); "ambience" (too broad)
 
-## Source Gain
-- Definition: The level trim in dB the audio engine applies to one nature source's recording, set by ear in the development-only sound tuning screen.
-- Code: `NATURE_GAIN_DB`, `setNatureGains()`, `SoundTuning`
+## Recording Gain
+- Definition: The level trim in dB the audio engine applies to one nature recording, set by ear in the development-only sound tuning screen.
+- Code: `RECORDING_GAIN_DB`, `setRecordingGains()`, `SoundTuning`
 - Avoid: "volume" (the speaker's own setting)
 
 ## Test Garden

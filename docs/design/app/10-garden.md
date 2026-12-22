@@ -161,13 +161,14 @@ flowchart LR
 ## Sound Level Tuning
 
 - Spec: none; this is a developer tool and players never see it.
-- Input: the nature source gains in dB, the chosen recordings, speaker volume, distance and the player's master volume and mono setting.
-- Output: the sources as the game plays them, and a gain table to paste into the code.
-- Code: `src/audio/natureGains.ts` → `NATURE_GAIN_DB`, `dbToGain()`, `normalizeGains()`, `formatGainTable()`; `src/audio/engine.ts` → `GardenAudio.setNatureGains()`; `src/screens/SoundTuning.tsx`; `src/App.tsx` (mode `tuning`); `scripts/sound-tuning.mjs`.
-- The engine multiplies a nature voice's base gain (the Sound tab volume) by `dbToGain()` of its source. Oscillators, the synthesiser, the reach and the mix normalisation are unchanged, so with every gain at 0 dB the sound is as before.
-- The screen places one test speaker per playing source straight in front of the listener (no pan) and drives the app's own `GardenAudio`. Its live gains are kept in `localStorage` (`hush-garden.sound-tuning`); leaving the screen restores the code table. Its text is English only.
+- Input: the recording gains in dB, speaker volume, distance and the player's master volume and mono setting.
+- Output: the recordings as the game plays them, and a gain table to paste into the code.
+- Code: `src/audio/natureGains.ts` → `RECORDING_GAIN_DB`, `dbToGain()`, `gainDbOf()`, `normalizeGains()`, `migrateSourceGains()`, `formatGainTable()`; `src/audio/engine.ts` → `GardenAudio.setRecordingGains()`; `src/screens/SoundTuning.tsx`; `src/App.tsx` (mode `tuning`); `scripts/sound-tuning.mjs`.
+- The engine multiplies a nature voice's base gain (the Sound tab volume) by `dbToGain()` of the recording it plays (an id without an entry is 0 dB). Oscillators, the synthesiser, the reach and the mix normalisation are unchanged, so with every gain at 0 dB the sound is as before.
+- The screen places one test speaker per playing recording straight in front of the listener (no pan) and drives the app's own `GardenAudio`. Its live gains are kept in `localStorage` (`hush-garden.sound-tuning.recordings`; values stored per source by the first version are copied to each of that source's recordings once); leaving the screen restores the code table. Its text is English only.
 - It exists only when `__DEV__` is true: `App.tsx` requires the module behind that literal, so production bundles do not contain it. It opens from the first screen or with `?sound-tuning`.
-- Scenario: the heartbeat gain is set to +12 dB and A/B switched with rain → the heartbeat plays 12 dB stronger into the makeup gain and limiter; rain is unchanged.
+- The screen lists every recording grouped by source with its shortened title and id; any two recordings can be compared.
+- Scenario: rain `fs-369547` is set to +6 dB and A/B switched with rain `fs-757276` → only `fs-369547` plays 6 dB stronger.
 - How to run: [Nature Sounds](../../guides/30-nature-sounds.md#loudness-tuning). All scenarios: [Sound Level Tuning Scenarios](../../testing/test-cases/app/10-garden.md#sound-level-tuning-scenarios).
 
 ## Nature Sound Patch
