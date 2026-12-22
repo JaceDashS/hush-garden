@@ -8,7 +8,7 @@ import React, { useEffect, useRef } from "react";
 import { Animated, View } from "react-native";
 import { GardenSvg } from "./GardenSvg";
 import { Circle, Ellipse, G, Line, Path, Rect } from "react-native-svg";
-import { beatPeriodMs, natureIntensity, type NatureSource } from "../domain/sound";
+import { beatPeriodMs, natureIntensity, seaWave, type NatureSource } from "../domain/sound";
 
 const W = 60;
 const H = 76;
@@ -318,24 +318,65 @@ function Campfire({ still, shadow, intensity }: ArtProps) {
   );
 }
 
+/** A wave seen from the side, curling over toward the shore on the right; its foot is at the bottom of 34 × 42. */
+const BREAKER = "M1 42 Q5 17 19 7 Q32 -1 33 12 Q33 19 26 19 Q30 13 24 12 Q18 13 20 24 Q22 35 33 42 Z";
+
 function Waves({ still, shadow, intensity }: ArtProps) {
-  // 소리가 클수록 물결이 높고 빨라진다. 0이면 물마루 없이 잔잔한 수면만 남는다.
-  const calm = !still && intensity <= 0;
-  const rise = useSwing(Math.round(by(intensity, 4200, 1800)), still || calm);
-  const low = still ? 0.78 : by(intensity, 0.62, 0.78);
-  const high = still ? 1.06 : by(intensity, 0.72, 1.14);
+  // 소리가 클수록 파도가 높고 빨라지며 해안에서 더 세게 부서진다. 0이면 파도 없는 잔잔한 바다가 된다.
+  const sea = seaWave(still ? 0.7 : intensity);
+  const calm = sea.height <= 0;
+  const roll = useLoop(sea.period, still || calm);
+  const { height, breaking } = sea;
   return (
     <>
       <GardenSvg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
         {shadow && <Shadow rx={24} />}
-        <Path d="M4 62 q26 -10 52 0 q-26 12 -52 0 z" fill="#f3dfb0" stroke={INK} strokeWidth={1.8} />
-        <Path d="M6 60 q24 -8 48 0 q-24 6 -48 0 z" fill="#7cc6e0" stroke={INK} strokeWidth={1.5} />
       </GardenSvg>
-      {!calm && <Part x={6} y={20} w={48} h={42} origin="24px 42px" style={{ transform: [{ scaleY: swing(rise, low, high) }, { translateX: swing(rise, -2, 2) }] }}>
-        <Path d="M2 40 q4 -26 24 -34 q16 -6 20 6 q-10 -4 -14 4 q8 2 10 10 q4 10 -2 14 z" fill={NATURE_TINT.waves} stroke={INK} strokeWidth={2.2} strokeLinejoin="round" />
-        <Path d="M30 16 q-2 -6 6 -8 q8 0 8 6" stroke="#ffffff" strokeWidth={2.5} fill="none" strokeLinecap="round" />
-        <Face x={18} y={28} size={0.8} />
-      </Part>}
+      {!calm && (
+        <Part x={6} y={16} w={34} h={42} origin="17px 42px" style={still ? { transform: [{ translateX: 4 }, { scale: 0.95 }] } : {
+          opacity: range(roll, [0, 0.12, 0.72, 0.9, 1], [0, 1, 1, 0, 0]),
+          transform: [
+            { translateX: range(roll, [0, 1], [-4, 18]) },
+            { rotate: roll.interpolate({ inputRange: [0, 0.55, 0.9, 1], outputRange: ["0deg", "0deg", 26 * breaking + "deg", 26 * breaking + "deg"] }) },
+            { scaleX: range(roll, [0, 0.5, 1], [0.8, 1, 1.1]) },
+            { scaleY: range(roll, [0, 0.55, 0.72, 1], [0.35 * height, height, height * (1 - 0.25 * breaking), 0.2 * height]) },
+          ],
+        }}>
+          <Path d={BREAKER} fill={NATURE_TINT.waves} stroke={INK} strokeWidth={2.2} strokeLinejoin="round" />
+          <Path d="M7 36 Q10 21 19 14" stroke="#9fd8f0" strokeWidth={2.2} fill="none" strokeLinecap="round" />
+          {breaking > 0 && (
+            <G fill="#ffffff">
+              <Path d="M17 9 Q29 -1 33 11 Q33 17 28 18 Q30 9 17 9 Z" />
+              <Circle cx={31} cy={17} r={1 + 2 * breaking} />
+              <Circle cx={26} cy={19} r={0.5 + 1.8 * breaking} />
+            </G>
+          )}
+        </Part>
+      )}
+      {/* 앞쪽 물과 모래는 움직이지 않으며, 파도의 밑동을 가린다. */}
+      <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0 }}>
+        <GardenSvg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
+          <Path d="M3 57 Q16 54 30 57 T57 57 Q57 71 30 71 Q3 71 3 57 Z" fill="#7cc6e0" stroke={INK} strokeWidth={2} strokeLinejoin="round" />
+          <Path d="M38 69 Q42 59 57 58 Q56 68 38 69 Z" fill="#f3dfb0" stroke={INK} strokeWidth={1.8} strokeLinejoin="round" />
+          <Path d="M7 59 h7 M34 61 h7" stroke="#ffffff" strokeWidth={1.6} strokeLinecap="round" />
+          <Face x={23} y={62} size={0.75} />
+        </GardenSvg>
+      </View>
+      {breaking > 0 && (
+        <Part x={28} y={32} w={32} h={28} origin="16px 28px" style={still ? { opacity: 1, transform: [{ scale: 0.55 }] } : {
+          opacity: range(roll, [0, 0.62, 0.74, 0.9, 1], [0, 0, 1, 0.85, 0]),
+          transform: [{ scale: range(roll, [0, 0.62, 0.86, 1], [0.3, 0.3, 0.4 + 0.6 * breaking, 0.45 + 0.65 * breaking]) }],
+        }}>
+          <Path d="M4 28 Q1 20 8 20 Q7 11 15 14 Q18 6 23 14 Q30 13 27 20 Q32 22 28 28 Z" fill="#ffffff" stroke={INK} strokeWidth={1.6} strokeLinejoin="round" />
+          {breaking >= 0.5 && (
+            <G fill="#ffffff" stroke={INK} strokeWidth={1}>
+              <Circle cx={5} cy={11} r={2} />
+              <Circle cx={17} cy={3} r={2.2} />
+              <Circle cx={28} cy={8} r={1.7} />
+            </G>
+          )}
+        </Part>
+      )}
     </>
   );
 }

@@ -12,7 +12,7 @@ import { BAND_COUNT, BAND_TYPES, EQ_LIMITS, MAX_BANDS, MIN_BANDS, NEUTRAL_Q, add
 import { NOISE_CHUNK_SECONDS, NOISE_CROSSFADE_SECONDS, createNoiseState, fillNoiseChunk } from "../src/audio/noise.ts";
 import { BUILT_IN_PRESETS, addSpeaker, applyPreset, defaultSpeakerName, deletePreset, initialGarden, moveSpeaker, normalizeMyGarden, removeSpeaker, resetGarden, savePreset, updateSpeaker } from "../src/domain/garden.ts";
 import { DEFAULT_TEMPO, RECORDINGS, TEMPO, defaultRecording } from "../src/domain/recordings.ts";
-import { MAX_OSCILLATORS, MAX_PAN, MAX_SPEAKERS, NATURE_SOURCES, beatPeriodMs, natureIntensity, REACH, WAVES, audibleCount, baseLevel, defaultSound, gainAt, isMono, isSynth, lookOf, loudnessAt, loudnessOf, mixFor, normalizeSound, reachOf, waveShape, withMono, withSource, type Speaker, type SpeakerSound, type SynthSound } from "../src/domain/sound.ts";
+import { MAX_OSCILLATORS, MAX_PAN, MAX_SPEAKERS, NATURE_SOURCES, beatPeriodMs, natureIntensity, seaWave, REACH, WAVES, audibleCount, baseLevel, defaultSound, gainAt, isMono, isSynth, lookOf, loudnessAt, loudnessOf, mixFor, normalizeSound, reachOf, waveShape, withMono, withSource, type Speaker, type SpeakerSound, type SynthSound } from "../src/domain/sound.ts";
 import { FLICK_MS, GARDEN_SIZE, MAX_ZOOM, MIN_ZOOM, SCREEN_PX_PER_TILE, TACKLE_START_MAX, flickDirection, joystickToInput, keysToInput, nextZoom, step, stickStage, toGarden, toScreen, trackStick, updateMovementKey, zoomDeltaFromKey, type StickTrack } from "../src/domain/world.ts";
 import { TACKLE_EFFECT_MS, TACKLE_MS, slidePose, tackleDust, tackleTarget } from "../src/domain/tackle.ts";
 import { carriedState, heldSoundOf, speakerIdsBeingPutDown } from "../src/domain/carried.ts";
@@ -1297,4 +1297,17 @@ test("only speakers another present player is putting down are left off the grou
   const sound = heldSoundOf(campfire(0), []);
   const actions = { a: { name: "putDown", sound }, b: { name: "lift", sound }, c: { name: "putDown" }, gone: { name: "putDown", sound }, d: undefined };
   assert.deepEqual(speakerIdsBeingPutDown(actions, { a: {}, b: {}, c: {}, d: {} }), ["fire"]);
+});
+
+test("the sea is calm at volume 0 and its waves grow, speed up and break harder with the volume", () => {
+  assert.deepEqual(seaWave(0), { period: 0, height: 0, breaking: 0 });
+  let last = seaWave(0.1);
+  assert.ok(last.height > 0 && last.breaking === 0);
+  for (let tenth = 2; tenth <= 10; tenth++) {
+    const wave = seaWave(tenth / 10);
+    assert.ok(wave.period < last.period && wave.height > last.height && wave.breaking >= last.breaking);
+    last = wave;
+  }
+  assert.equal(last.height, 1);
+  assert.equal(last.breaking, 1);
 });

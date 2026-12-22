@@ -298,5 +298,15 @@ export function beatPeriodMs(tempo?: number): number {
   return Math.round(60000 / bpm);
 }
 
+/**
+ * How the sea of the waves object moves at a volume: one wave's time from swell to shore in ms, its height (0 to 1 of
+ * the tallest) and how hard it breaks (0 none, 1 the biggest). At volume 0 there is no wave.
+ */
+export function seaWave(intensity: number): { period: number; height: number; breaking: number } {
+  const level = natureIntensity(intensity);
+  if (level <= 0) return { period: 0, height: 0, breaking: 0 };
+  return { period: Math.round(3800 - 2200 * level), height: 0.3 + 0.7 * level, breaking: Math.max(0, (level - 0.2) / 0.8) };
+}
+
 /** A speaker sound's heartbeat tempo, or undefined for sources without one. */
 export const soundTempo = (sound: SpeakerSound): number | undefined => (isSynth(sound) ? undefined : sound.tempo);
