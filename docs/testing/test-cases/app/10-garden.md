@@ -1067,7 +1067,7 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 
 ### Boosted Recording Stays Under The Ceiling
 
-- Input: the built heartbeat beats at +18 dB, airplane chunks at +4 dB and campfire chunks at +3.5 dB.
+- Input: the built heartbeat beats at +30 dB, airplane chunks at +4 dB and campfire chunks at +3.5 dB.
 - Steps: limit each decoded file with `limitBoost()`, render the beats at 60 per minute or two chunks in a row, measure with ffmpeg.
 - Result: no sample of the boosted recording passes -2 dBFS.
 - Test: `tests/boost-limiter.test.ts`
@@ -1075,11 +1075,11 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 
 ### Boost Makes A Beat Louder
 
-- Input: the built heartbeat at +18 dB.
+- Input: the built heartbeat at +30 dB.
 - Steps: limit the beats and measure the loudness of the recording before the master chain.
 - Result: clearly louder than unboosted, with the body of each beat raised, not only the gaps.
 - Test: `tests/boost-limiter.test.ts`
-- Checked: 2026-12-22 (-24.8 LUFS unboosted, -20.5 with the earlier limiter, -17.0 now).
+- Checked: 2026-12-22 (-24.8 LUFS unboosted, -16.2 boosted without the band filters).
 
 ### Low Tone Is Not Modulated
 
@@ -1096,11 +1096,11 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 
 ### Heartbeat Sub Bass Is Removed
 
-- Input: the built heartbeat beats at +18 dB with the 35 Hz high-pass.
+- Input: the built heartbeat beats at +30 dB with the 35 Hz high-pass.
 - Steps: filter each beat with `highPass()`, limit it, render 60 per minute and measure the recording with ffmpeg.
 - Result: louder than without the filter at the same trim, with no sound ahead of the thump.
 - Test: `tests/band-limit.test.ts`
-- Checked: 2026-12-22 (-17.0 LUFS without, -15.5 with).
+- Checked: 2026-12-22 (-16.2 LUFS without, -14.3 with).
 
 ### Other Recordings Are Not Filtered
 
@@ -1111,11 +1111,11 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 
 ### Heartbeat Is Only The Thump
 
-- Input: the built heartbeat beats at +18 dB with the 35 Hz high-pass and the 150 Hz low-pass.
+- Input: the built heartbeat beats at +30 dB with the 35 Hz high-pass and the 150 Hz low-pass.
 - Steps: filter and limit each beat, render 60 per minute, measure the recording above 150 Hz between the thumps.
 - Result: the noise there is lower than with the high-pass alone, the thump is as loud, and nothing sounds ahead of it.
 - Test: `tests/band-limit.test.ts`
-- Checked: 2026-12-22 (-15.5 LUFS with and without the low-pass; 150 Hz and up between thumps -43.2 dB without, -47.9 dB with).
+- Checked: 2026-12-22 (-14.3 LUFS with and without the low-pass; 150 Hz and up between thumps -36.8 dB without, -42.0 dB with).
 
 ### Band Controls In The Tuning Screen
 

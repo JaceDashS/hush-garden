@@ -37,9 +37,16 @@ test("per-source values go to every recording of the source", () => {
 });
 
 test("the shipped table has the owner's values", () => {
-  assert.equal(RECORDING_GAIN_DB[heartbeat], 18);
+  assert.equal(RECORDING_GAIN_DB[heartbeat], 30);
   assert.equal(RECORDING_GAIN_DB[RECORDINGS.airplane[0].id], 4);
   assert.equal(RECORDING_GAIN_DB[rainA], 0);
+});
+
+test("the slider reaches the shipped heartbeat trim and a browser that stored it keeps it", () => {
+  assert.ok(RECORDING_GAIN_DB[heartbeat] <= GAIN_DB_RANGE[1]);
+  assert.equal(normalizeGains({ [heartbeat]: 30 })[heartbeat], 30);
+  // a value set by hand before the table changed stays
+  assert.equal(normalizeGains({ [heartbeat]: 24 })[heartbeat], 24);
 });
 
 test("stored browser values default to the shipped table and keep later edits", () => {

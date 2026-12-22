@@ -44,7 +44,7 @@ export const RECORDING_GAIN_DB: RecordingGains = {
   "fs-838070": 1.5,
   "fs-525057": -0.5,
   // heartbeat
-  "fs-266531": 18,
+  "fs-266531": 30,
 };
 
 /** 調整画面の範囲 */
