@@ -10,7 +10,12 @@ import type { SourceLook } from "../domain/sound";
 import { TACKLE_SPEED } from "../domain/tackle";
 import { clampToGarden, type Point } from "../domain/world";
 
-const MOVE_INTERVAL_MS = 60;
+/**
+ * Positions go out 20 times a second: every three display frames at 60 Hz. Casual walking games use 10 to 20 a
+ * second, and the mesh's traffic grows with the number of players, so this is the top of that range. The room
+ * server relays up to 40 messages a second from one member.
+ */
+const MOVE_INTERVAL_MS = 50;
 /** The last position is sent again, reliably, this long after the movement stops. */
 const SETTLE_MS = 150;
 /**

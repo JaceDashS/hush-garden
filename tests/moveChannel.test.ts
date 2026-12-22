@@ -158,9 +158,9 @@ test("the last position is repeated reliably after the movement stops", (context
   reliable.receive({ t: "caps", moves: true });
   reliable.sent.length = 0;
   mesh.move({ x: 1, y: 2 }, 3.2);
-  context.mock.timers.tick(60);
+  context.mock.timers.tick(50);
   mesh.move({ x: 2, y: 2 }, 3.2);
-  context.mock.timers.tick(60);
+  context.mock.timers.tick(50);
   assert.deepEqual(kinds(moves), ["move", "move"]);
   assert.equal(reliable.sent.length, 0);
 
@@ -175,9 +175,23 @@ test("leaving cancels the pending repeat", (context) => {
   context.mock.timers.enable({ apis: ["setTimeout"] });
   const { mesh, reliable } = offered();
   mesh.move({ x: 1, y: 2 });
-  context.mock.timers.tick(60);
+  context.mock.timers.tick(50);
   reliable.sent.length = 0;
   mesh.closeAll();
   context.mock.timers.tick(500);
   assert.equal(reliable.sent.length, 0);
+});
+
+test("a walk is sent 20 times a second", (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const { mesh, reliable } = offered();
+  reliable.sent.length = 0;
+  // 1 ms씩 진행하며 매번 위치를 알려, 간격이 전송 제한만으로 정해지게 한다.
+  for (let ms = 0; ms < 1000; ms++) {
+    mesh.move({ x: 1 + ms / 1000, y: 2 });
+    context.mock.timers.tick(1);
+  }
+  const moves = reliable.sent.filter((message) => message.t === "move");
+  assert.equal(moves.length, 20);
+  mesh.closeAll();
 });

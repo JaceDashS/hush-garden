@@ -1190,3 +1190,9 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Result: the speaker is replaced in place or added at the end, or removed; unreadable messages are ignored; a speaker being edited keeps its local name and sound until its save is refused.
 - Test: `tests/speakerSave.test.ts` → "room messages for one speaker are read and applied to the list", "a changed speaker that is being edited here keeps the local sound"
 
+### Walking Is Sent Twenty Times A Second
+- Input: a player walking for one second, reporting its position all the time.
+- Steps: the throttle sends the latest position every 50 ms.
+- Result: 20 `move` messages in that second.
+- Test: `tests/moveChannel.test.ts` → "a walk is sent 20 times a second"
+

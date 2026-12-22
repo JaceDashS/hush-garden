@@ -21,7 +21,7 @@ export const FOLLOW_IDLE_MS = 150;
 /** 追いつきの開始(秒分の距離)と上限倍率 */
 const SLACK_SECONDS = 0.1;
 const MAX_CATCH_UP = 3;
-/** 送信間隔の実測値(秒)。速度を送らない旧版の推定に使う。 */
+/** 速度を送らない旧版の送信間隔の実測値(秒)。旧版は 60 ms 間隔なので、今の間隔を変えても変えない。 */
 const SEND_SECONDS = 0.064;
 
 /** Distance in screen tiles, the unit of the walking speeds. */
