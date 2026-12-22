@@ -1183,3 +1183,10 @@ The web checks used two Test Garden tabs and a 320 px touch viewport. Both tabs 
 - Steps: the waiting value is dropped.
 - Result: nothing more is sent for it and later broadcasts apply as they are.
 - Test: `tests/speakerSave.test.ts` → "removing a speaker cancels the value still waiting", "broadcasts apply as they are once another player takes the speaker"
+
+### One Speaker Reported At A Time
+- Input: `speaker`, `speakerRemoved` and `error` messages from a room that sends changes one speaker at a time.
+- Steps: the messages are read and applied to the local list.
+- Result: the speaker is replaced in place or added at the end, or removed; unreadable messages are ignored; a speaker being edited keeps its local name and sound until its save is refused.
+- Test: `tests/speakerSave.test.ts` → "room messages for one speaker are read and applied to the list", "a changed speaker that is being edited here keeps the local sound"
+

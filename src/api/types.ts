@@ -235,4 +235,6 @@ export type RoomServerMessage =
   | { t: "holdDenied"; id: string }
   | { t: "release"; playerId: string; id: string; x?: number; y?: number; facing?: 1 | -1 }
   | { t: "speakers"; speakers: Speaker[] }
-  | { t: "error"; error: string };
+  | { t: "speaker"; speaker: Speaker }
+  | { t: "speakerRemoved"; id: string }
+  | { t: "error"; error: string; speakerId?: string };

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
+import { parseRoomServerMessage } from "../src/api/roomSocket.ts";
+import { removeSpeaker, upsertSpeaker } from "../src/domain/garden.ts";
 import { ECHO_WINDOW_MS, SpeakerSaves } from "../src/domain/speakerSave.ts";
 import { baseLevel, defaultSound, type Speaker } from "../src/domain/sound.ts";
 
@@ -67,4 +69,34 @@ test("broadcasts apply as they are once another player takes the speaker", (cont
   saves.push(speaker(9));
   saves.forget("s1");
   assert.deepEqual(saves.keepLocal([speaker(3)], [speaker(9)]), [speaker(3)]);
+});
+
+test("room messages for one speaker are read and applied to the list", () => {
+  const read = (message: object) => parseRoomServerMessage(JSON.stringify(message));
+  const changed = read({ t: "speaker", speaker: speaker(0.5, { ownerKey: "key-1" }) });
+  assert.ok(changed?.t === "speaker");
+  assert.equal(changed.speaker.ownerKey, "key-1");
+  assert.equal(baseLevel(changed.speaker.sound), 0.5);
+  assert.equal(read({ t: "speaker", speaker: { name: "no id" } }), null);
+  assert.equal(read({ t: "speaker" }), null);
+  assert.deepEqual(read({ t: "speakerRemoved", id: "s1" }), { t: "speakerRemoved", id: "s1" });
+  assert.equal(read({ t: "speakerRemoved" }), null);
+  assert.deepEqual(read({ t: "error", error: "FORBIDDEN", speakerId: "s1" }), { t: "error", error: "FORBIDDEN", speakerId: "s1" });
+
+  const list = [speaker(0.1), speaker(0.2, { id: "s2" })];
+  assert.deepEqual(upsertSpeaker(list, speaker(0.9)), [speaker(0.9), list[1]]);
+  assert.deepEqual(upsertSpeaker(list, speaker(0.3, { id: "s3" })), [...list, speaker(0.3, { id: "s3" })]);
+  assert.deepEqual(removeSpeaker(list, "s1"), [list[1]]);
+  assert.deepEqual(removeSpeaker(list, "none"), list);
+});
+
+test("a changed speaker that is being edited here keeps the local sound", (context) => {
+  const { saves } = setup(context);
+  const mine = [speaker(0.9)];
+  saves.push(mine[0]!);
+  assert.deepEqual(saves.keepLocal(upsertSpeaker(mine, speaker(0.3, { x: 4 })), mine), [speaker(0.9, { x: 4 })]);
+
+  // 거절되면 표시를 지우므로 뒤따르는 서버의 값이 그대로 적용된다.
+  saves.forget("s1");
+  assert.deepEqual(saves.keepLocal([speaker(0.3)], mine), [speaker(0.3)]);
 });

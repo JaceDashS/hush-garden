@@ -36,7 +36,8 @@ export const KICKED_CODE = 4002;
 export const ADMIN_KICKED_CODE = 4003;
 
 export function roomSocketUrl(apiOrigin: string, ticket: string): string {
-  return apiOrigin.replace(/^http/, "ws") + "/hush-garden/room-socket?ticket=" + encodeURIComponent(ticket);
+  // speakerDeltas asks for changed speakers one at a time. A server without it ignores the parameter.
+  return apiOrigin.replace(/^http/, "ws") + "/hush-garden/room-socket?ticket=" + encodeURIComponent(ticket) + "&speakerDeltas=1";
 }
 
 function toCountry(raw: unknown): CountryInfo {
@@ -232,8 +233,14 @@ export function parseRoomServerMessage(text: string): RoomServerMessage | null {
       };
     case "speakers":
       return { t: "speakers", speakers: toRoomSpeakers(m.speakers) };
+    case "speaker": {
+      const [speaker] = toRoomSpeakers([m.speaker]);
+      return speaker ? { t: "speaker", speaker } : null;
+    }
+    case "speakerRemoved":
+      return typeof m.id === "string" ? { t: "speakerRemoved", id: m.id } : null;
     case "error":
-      return typeof m.error === "string" ? { t: "error", error: m.error } : null;
+      return typeof m.error === "string" ? { t: "error", error: m.error, ...(typeof m.speakerId === "string" ? { speakerId: m.speakerId } : {}) } : null;
     default:
       return null;
   }

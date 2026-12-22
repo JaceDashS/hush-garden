@@ -645,7 +645,7 @@ test("room socket preserves speaker ownership and personalized block state", () 
 });
 
 test("room signaling and mesh messages parse defensively", () => {
-  assert.equal(roomSocketUrl("https://api.jace-s.com", "tk 1"), "wss://api.jace-s.com/hush-garden/room-socket?ticket=tk%201");
+  assert.equal(roomSocketUrl("https://api.jace-s.com", "tk 1"), "wss://api.jace-s.com/hush-garden/room-socket?ticket=tk%201&speakerDeltas=1");
   const hello = parseRoomServerMessage(JSON.stringify({
     t: "roomHello",
     peerId: "p1",

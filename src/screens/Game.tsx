@@ -78,7 +78,7 @@ import {
   type SeatApproach,
   type StructureEdits,
 } from "../domain/chairs";
-import { addSpeaker, applyPreset, deletePreset, moveSpeaker, removeSpeaker, resetGarden, savePreset, updateSpeaker, type MyGarden } from "../domain/garden";
+import { addSpeaker, applyPreset, deletePreset, moveSpeaker, removeSpeaker, resetGarden, savePreset, updateSpeaker, upsertSpeaker, type MyGarden } from "../domain/garden";
 import { MAX_SPEAKERS, audibleCount, defaultSound, lookOf, type Speaker, type SpeakerSound } from "../domain/sound";
 import { MAX_STAMINA, RUN_SPEED, initialStaminaState, spendTackleStamina, stepStamina, type StaminaState } from "../domain/stamina";
 import { TEST_GARDEN_START_MINUTES, TEST_TIME_STEP, daylightAt, daylightNow, formatClock, type Daylight, type RoomTime } from "../domain/daylight";
@@ -1705,6 +1705,13 @@ export function Game({
         case "speakers":
           setPublicSpeakers((current) => speakerSaves.keepLocal(message.speakers, current));
           break;
+        case "speaker":
+          setPublicSpeakers((current) => speakerSaves.keepLocal(upsertSpeaker(current, message.speaker), current));
+          break;
+        case "speakerRemoved":
+          speakerSaves.forget(message.id);
+          setPublicSpeakers((current) => removeSpeaker(current, message.id));
+          break;
         case "hold": {
           if (message.playerId === myId.current) {
             const pending = pendingHold.current;
@@ -1768,6 +1775,8 @@ export function Game({
           }
           break;
         case "error":
+          // The server's list follows a refused save; it must not be overridden by the refused values.
+          if (message.speakerId) speakerSaves.forget(message.speakerId);
           if (NAME_ERRORS[message.error]) {
             setNameError(NAME_ERRORS[message.error]);
             break;

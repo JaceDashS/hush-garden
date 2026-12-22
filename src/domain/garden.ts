@@ -144,6 +144,13 @@ export function removeSpeaker(speakers: readonly Speaker[], id: string): Speaker
   return speakers.filter((speaker) => speaker.id !== id);
 }
 
+/** A speaker reported by the server: replaces the one with its id in place, or goes to the end of the list. */
+export function upsertSpeaker(speakers: readonly Speaker[], speaker: Speaker): Speaker[] {
+  return speakers.some((item) => item.id === speaker.id)
+    ? speakers.map((item) => (item.id === speaker.id ? speaker : item))
+    : [...speakers, speaker];
+}
+
 /** Every preset the user can pick: built-in ones first, then their own. */
 export function allPresets(garden: MyGarden): Preset[] {
   return [...BUILT_IN_PRESETS, ...garden.presets];
